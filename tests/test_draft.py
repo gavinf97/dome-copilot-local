@@ -5,7 +5,7 @@ import pytest
 
 from dome_copilot.core import prompts2
 from dome_copilot.core.fields import PATHS
-from dome_copilot.draft import BadRequest, draft, model, version
+from dome_copilot.draft import BadRequest, draft, model, time_limits, version
 
 from .conftest import of
 from .make_pdf import PAPER, paper
@@ -118,3 +118,84 @@ def test_a_bad_request_raises_before_any_call(fake, over):
 def test_a_bad_model_raises_before_any_call(fake, address, name, key):
     with pytest.raises(BadRequest):
         run(model(address, name, key))
+
+
+TIME_NAMES = ("DOME_COPILOT_RUN_SECONDS", "DOME_COPILOT_CALL_SECONDS")
+
+
+@pytest.fixture
+def no_time_settings(monkeypatch):
+    for name in TIME_NAMES:
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.mark.usefixtures("no_time_settings")
+@pytest.mark.parametrize(
+    ("address", "limits"),
+    [
+        ("http://127.0.0.1:11434/v1", (3 * 3600, 1800)),
+        ("http://localhost:8080", (3 * 3600, 1800)),
+        ("http://192.168.1.20:8000/v1", (3 * 3600, 1800)),
+        ("https://10.0.0.5/v1", (3 * 3600, 1800)),
+        ("https://api.openai.com/v1", (1200, 300)),
+        ("https://models.example.org/v1", (1200, 300)),
+    ],
+)
+def test_a_local_model_gets_more_time(address, limits):
+    assert time_limits(model(address, "m-1")) == limits
+
+
+@pytest.mark.usefixtures("no_time_settings")
+def test_the_time_limits_can_be_set(monkeypatch):
+    local = "http://127.0.0.1:11434/v1"
+    monkeypatch.setenv("DOME_COPILOT_RUN_SECONDS", "36000")
+    monkeypatch.setenv("DOME_COPILOT_CALL_SECONDS", " 7200 ")
+    assert time_limits(model(local, "m-1")) == (36000, 7200)
+    assert time_limits(model("https://api.openai.com", "m-1")) == (36000, 7200)
+    chosen = model(local, "m-1", run_seconds=600, call_seconds=60.5)
+    assert time_limits(chosen) == (600, 60.5)
+    assert time_limits(chosen, run_seconds=90, call_seconds=30) == (90, 30)
+    assert time_limits(model(local, "m-1"), environ={}) == (3 * 3600, 1800)
+
+
+@pytest.mark.parametrize("value", ["", "  "])
+def test_an_empty_setting_is_left_out(monkeypatch, value):
+    monkeypatch.setenv("DOME_COPILOT_RUN_SECONDS", value)
+    monkeypatch.delenv("DOME_COPILOT_CALL_SECONDS", raising=False)
+    assert time_limits(model("https://api.openai.com", "m-1")) == (1200, 300)
+
+
+@pytest.mark.parametrize("value", ["soon", "0", "-5", "nan", "inf", "999999999"])
+def test_a_bad_time_setting_is_refused(monkeypatch, value):
+    monkeypatch.setenv("DOME_COPILOT_CALL_SECONDS", value)
+    with pytest.raises(BadRequest) as caught:
+        time_limits(model("https://api.openai.com", "m-1"))
+    assert "DOME_COPILOT_CALL_SECONDS" in caught.value.message
+
+
+@pytest.mark.parametrize("value", [0, -1, True, "60", float("nan"), 10**9])
+def test_a_bad_time_limit_is_refused(fake, value):
+    with pytest.raises(BadRequest):
+        model(fake.url, "m-1", run_seconds=value)
+    with pytest.raises(BadRequest):
+        run(model(fake.url, "m-1"), call_seconds=value)
+    assert fake.requests == []
+
+
+@pytest.mark.usefixtures("no_time_settings")
+def test_the_run_limit_stops_a_slow_run(fake):
+    fake.delay = 2
+    events = run(model(fake.url, "m-1"), run_seconds=0.5)
+    assert events[-1]["type"] == "error"
+    assert events[-1]["fatal"] is True
+    assert events[-1]["message"] == "The run took too long and was stopped."
+
+
+@pytest.mark.usefixtures("no_time_settings")
+def test_the_call_limit_reaches_each_call(fake, monkeypatch):
+    monkeypatch.setenv("DOME_COPILOT_CALL_SECONDS", "0.3")
+    fake.delay = 1.5
+    events = run(model(fake.url, "m-1"))
+    assert events[-1]["type"] == "error"
+    assert events[-1]["code"] == "provider_down"
+    assert events[-1]["message"] != "The run took too long and was stopped."

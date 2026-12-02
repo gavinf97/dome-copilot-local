@@ -10,21 +10,23 @@ is read or sent.
 
 import asyncio
 import math
+import os
 import tempfile
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import httpx
 
+from .core import run as core_run
 from .core.cost import Ledger, now_utc, rate_for
 from .core.details import schema as details_schema
 from .core.errors import RunError
 from .core.pdf import has_magic
 from .core.pipeline2 import make, prompt_version
 from .core.run import Job
-from .providers import Caller, Provider, Refused, new_http_client, provider_for
+from .providers import Caller, Provider, Refused, address, caller, new_http_client, provider_for
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 
@@ -35,6 +37,9 @@ MAX_TITLE = 1000
 PIPELINES = ("1", "2")
 TASKS = ("answers", "details")
 DEFAULT_PIPELINE = "2"
+RUN_SECONDS_ENV = "DOME_COPILOT_RUN_SECONDS"
+CALL_SECONDS_ENV = "DOME_COPILOT_CALL_SECONDS"
+MAX_SECONDS = 7 * 24 * 60 * 60
 
 
 class BadRequest(ValueError):
@@ -53,14 +58,82 @@ class Model:
     name: str
     key: str = field(default="", repr=False)
     thinking: bool = False
+    # The longest a run and one call may take. None takes the default for the address.
+    run_seconds: float | None = None
+    call_seconds: float | None = None
 
 
-def model(base_url: str, name: str, key: str = "", *, thinking: bool = False) -> Model:
+def model(
+    base_url: str,
+    name: str,
+    key: str = "",
+    *,
+    thinking: bool = False,
+    run_seconds: float | None = None,
+    call_seconds: float | None = None,
+) -> Model:
     """A model at a typed address, with the profile of its host when the host is a known one."""
     try:
-        return Model(provider_for(base_url), name, key, thinking)
+        provider = provider_for(base_url)
     except Refused as refused:
         raise BadRequest(refused.message) from None
+    _seconds(run_seconds, "The run time limit")
+    _seconds(call_seconds, "The call time limit")
+    return Model(provider, name, key, thinking, run_seconds, call_seconds)
+
+
+def _seconds(value: Any, what: str) -> float | None:
+    if value is None:
+        return None
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int | float)
+        or not math.isfinite(value)
+        or not 0 < value <= MAX_SECONDS
+    ):
+        raise BadRequest(f"{what} must be a number of seconds above 0 and up to 7 days.")
+    return float(value)
+
+
+def _from_environment(name: str, environ: Mapping[str, str]) -> float | None:
+    text = environ.get(name, "").strip()
+    if not text:
+        return None
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    return _seconds(value, name)
+
+
+def time_limits(
+    chosen: Model,
+    run_seconds: float | None = None,
+    call_seconds: float | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> tuple[float, float]:
+    """The longest a run and one call may take, in seconds.
+
+    An argument of draft() comes first, then the model's own, then DOME_COPILOT_RUN_SECONDS and
+    DOME_COPILOT_CALL_SECONDS, then the default. A model on this computer or a private network
+    gets 3 hours a run and 30 minutes a call, because it may run slowly on a laptop and waiting
+    costs nothing. A company's model gets 20 minutes and 5, so that a stuck run is not paid for.
+    """
+    environ = os.environ if environ is None else environ
+    local = address.check(chosen.provider.base_url).local
+    run = (
+        _seconds(run_seconds, "The run time limit")
+        or chosen.run_seconds
+        or _from_environment(RUN_SECONDS_ENV, environ)
+        or (core_run.LOCAL_RUN_SECONDS if local else core_run.RUN_SECONDS)
+    )
+    call = (
+        _seconds(call_seconds, "The call time limit")
+        or chosen.call_seconds
+        or _from_environment(CALL_SECONDS_ENV, environ)
+        or (caller.LOCAL_CALL_SECONDS if local else caller.CALL_SECONDS)
+    )
+    return run, call
 
 
 def version(pipeline: str = DEFAULT_PIPELINE) -> str:
@@ -121,6 +194,8 @@ async def draft(
     task: str = "answers",
     publication: bool = False,
     max_cost_usd: float | None = None,
+    run_seconds: float | None = None,
+    call_seconds: float | None = None,
     http: httpx.AsyncClient | None = None,
     pdf_gate: asyncio.Semaphore | None = None,
 ) -> None:
@@ -130,16 +205,26 @@ async def draft(
     the title, authors and identifiers printed in the paper. `max_cost_usd` is a spending limit,
     and it holds only for a model whose price is in models.json; without one the run has no cost.
     A server that runs several drafts passes one `http` client and one `pdf_gate` to all of them,
-    so that only one PDF is read at a time.
+    so that only one PDF is read at a time. `run_seconds` and `call_seconds` are the longest the
+    run and one call may take; time_limits() says what holds when they are not given.
     """
     _check(pdfs, text, title, pipeline, task, publication, max_cost_usd)
+    try:
+        run_limit, call_limit = time_limits(chosen, run_seconds, call_seconds)
+    except Refused as refused:
+        raise BadRequest(refused.message) from None
     details_schema()  # A changed schema file stops the run before anything is read.
     own_client = http is None
-    client = http or new_http_client()
+    client = http or new_http_client(call_limit)
     try:
         try:
-            caller = Caller(
-                client, chosen.provider, chosen.key, chosen.name, thinking=chosen.thinking
+            asker = Caller(
+                client,
+                chosen.provider,
+                chosen.key,
+                chosen.name,
+                thinking=chosen.thinking,
+                call_seconds=call_limit,
             )
         except Refused as refused:
             raise BadRequest(refused.message) from None
@@ -154,7 +239,7 @@ async def draft(
                 path.write_bytes(bytes(data))
                 paths.append(path)
             job = Job(
-                caller=caller,
+                caller=asker,
                 ledger=ledger,
                 pdf_gate=pdf_gate or asyncio.Semaphore(1),
                 pdfs=paths,
@@ -163,6 +248,7 @@ async def draft(
                 task=task,
                 publication=publication,
                 thinking=chosen.thinking,
+                run_seconds=run_limit,
             )
             await make(job, emit, pipeline).execute()
     finally:

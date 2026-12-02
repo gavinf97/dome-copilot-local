@@ -19,12 +19,12 @@ git diff e555901b06b98d26ab4ad401d026820686d4c0d5 HEAD -- registry-copilot/copil
 | `src/dome_copilot/core/textutil.py`, `hostile.py`, `parse.py`, `fields.py`, `publication.py`, `licences.py`, `detail_values.py`, `prompts2.py`, `errors.py` | `registry-copilot/copilot/` | None |
 | `src/dome_copilot/core/prompts.py` | `registry-copilot/copilot/prompts.py` | Reads the vendored files through `importlib.resources`. The words are unchanged |
 | `src/dome_copilot/core/details.py` | `registry-copilot/copilot/details.py` | Reads `schema/details` and its lock through `importlib.resources` |
-| `src/dome_copilot/core/run.py` | `registry-copilot/copilot/run.py` | Imports `providers` from its new place, a `TypeVar` in place of the Python 3.12 generic, logger name, comments |
+| `src/dome_copilot/core/run.py` | `registry-copilot/copilot/run.py` | Imports `providers` from its new place, a `TypeVar` in place of the Python 3.12 generic, logger name, comments, the run time limit comes from the `Job` |
 | `src/dome_copilot/core/pipeline2.py` | `registry-copilot/copilot/pipeline2.py` | Logger name |
 | `src/dome_copilot/core/cost.py` | `registry-copilot/copilot/cost.py` | One comment |
 | `src/dome_copilot/core/config_file.py`, `models.json` | `registry-copilot/copilot/` | Read through `importlib.resources`. The `default` model is gone |
 | `src/dome_copilot/core/logs.py` | `registry-copilot/copilot/logs.py` | Logger names start with `dome_copilot` |
-| `src/dome_copilot/providers/caller.py` | `registry-copilot/copilot/providers.py` | No relay, no shared default, no own key flag, no Authorization header without a key, the new address rule |
+| `src/dome_copilot/providers/caller.py` | `registry-copilot/copilot/providers.py` | No relay, no shared default, no own key flag, no Authorization header without a key, the new address rule, the call time limit comes from the `Caller`, and a local address never goes through a proxy |
 | `src/dome_copilot/providers/address.py` | `registry-copilot/copilot/address.py` | Written again for a local app: https to any host and port, plain http only to this computer and private networks |
 | `src/dome_copilot/draft.py` | `registry-copilot/copilot/app.py` (`_job`) and `upload.py` (limits) | New library entry point in place of the HTTP service |
 | `src/dome_copilot/entry.py` | none | New |

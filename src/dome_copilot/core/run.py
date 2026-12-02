@@ -23,7 +23,10 @@ Emit = Callable[[dict[str, Any]], Awaitable[None]]
 
 PARALLEL_SECTIONS = 2
 HEARTBEAT_SECONDS = 15
+# The longest a whole run may take: a company's model, and a model on this computer or network,
+# which may draft slowly on a laptop and costs nothing to wait for. draft.py chooses.
 RUN_SECONDS = 1200
+LOCAL_RUN_SECONDS = 3 * 60 * 60
 GATE_TOKENS = 4_000
 SECTION_TOKENS = 12_000
 # A priced model. The longest of 30 real section replies took 872, and a hostile paper asks for
@@ -54,6 +57,8 @@ class Job:
     task: str = "answers"
     # True when the entry has no title or identifier yet.
     publication: bool = False
+    # The longest the run may take, RUN_SECONDS when not given.
+    run_seconds: float | None = None
 
 
 class Run:
@@ -83,7 +88,7 @@ class Run:
         """Runs to the end. Faults become events. Only a cancel gets out."""
         beat = asyncio.create_task(self._heartbeat())
         try:
-            async with asyncio.timeout(RUN_SECONDS):
+            async with asyncio.timeout(self._job.run_seconds or RUN_SECONDS):
                 await self._steps()
         except RunError as error:
             await self._last_usage()

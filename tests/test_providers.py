@@ -365,3 +365,48 @@ def test_odd_token_counts_do_no_harm(fake, count):
     result = through_generic(fake)
     assert 0 <= result.input_miss <= 10**9
     assert 0 <= result.output <= 10**9
+
+
+def test_a_local_model_is_never_sent_through_the_proxy(fake, monkeypatch):
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.setenv(name, "http://127.0.0.1:9")
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+    result = ask(ALL["openai"], fake.url)
+    assert result.output == 200
+    assert len(fake.requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("url", "direct"),
+    [
+        ("http://localhost:11434/v1", True),
+        ("http://127.0.0.1:8000/v1", True),
+        ("http://[::1]:8000/v1", True),
+        ("http://10.1.2.3:8000/v1", True),
+        ("http://192.168.0.7/v1", True),
+        ("http://ollama:11434/v1", True),
+        ("http://gpu.lan/v1", True),
+        ("https://api.openai.com/v1", False),
+        ("https://models.example.org/v1", False),
+    ],
+)
+def test_the_proxy_is_used_only_for_the_internet(monkeypatch, url, direct):
+    monkeypatch.setenv("HTTPS_PROXY", "http://egress.example.org:3128")
+    monkeypatch.setenv("HTTP_PROXY", "http://egress.example.org:3128")
+    client = new_http_client()
+    chosen = client._transport_for_url(httpx.URL(url))
+    assert (chosen is client._transport) is direct
+    asyncio.run(client.aclose())
+
+
+def test_a_call_limit_holds_on_a_client_that_waits_longer(fake):
+    fake.delay = 2
+
+    async def go():
+        async with new_http_client(600) as http:
+            custom = replace(CUSTOM, base_url=fake.url)
+            await Caller(http, custom, KEY, "m-1", call_seconds=0.3, sleep=_nap).ask(CALL)
+
+    with pytest.raises(LostCall):
+        asyncio.run(go())

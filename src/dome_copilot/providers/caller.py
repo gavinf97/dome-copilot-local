@@ -22,7 +22,11 @@ KEY = re.compile(r"[\x21-\x7e]{1,512}")
 MODEL_ID = re.compile(r"(?!.*(?://|\.\.))[A-Za-z0-9@](?:[A-Za-z0-9._:/@+-]{0,198}[A-Za-z0-9])?")
 ANTHROPIC_VERSION = "2026-10-21"
 MAX_RESPONSE = 2 * 1024 * 1024
+# The longest one call may take: a company's model, and a model on this computer or network.
+# A local model may run on a laptop without a graphics card, where one long section can take
+# twenty minutes, and it costs nothing to wait for. draft.py chooses between the two.
 CALL_SECONDS = 300
+LOCAL_CALL_SECONDS = 30 * 60
 MAX_TRIES = 3
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504, 529})
 
@@ -326,13 +330,32 @@ def _fault(status: int, body: bytes) -> RunError:
     )
 
 
-def new_http_client() -> httpx.AsyncClient:
-    # trust_env stays on, so a proxy that the person has set in HTTPS_PROXY and NO_PROXY is used.
-    # Redirects are not followed, because a redirect could take the key to another host.
-    return httpx.AsyncClient(
+def _timeout(seconds: float) -> httpx.Timeout:
+    return httpx.Timeout(seconds, connect=15, write=60, pool=30)
+
+
+class _Client(httpx.AsyncClient):
+    """Uses the proxy of the environment, but never for this computer or a private network.
+
+    A proxy set for the internet would otherwise get http://localhost too, and with it the paper,
+    or it would refuse it. NO_PROXY cannot name every private network, so the host decides here.
+    This overrides a private method of httpx, and tests/test_providers.py checks that it holds.
+    """
+
+    def _transport_for_url(self, url: httpx.URL) -> httpx.AsyncBaseTransport:
+        if address.is_local(url.host):
+            return self._transport
+        return super()._transport_for_url(url)
+
+
+def new_http_client(call_seconds: float | None = None) -> httpx.AsyncClient:
+    # trust_env stays on, so a proxy that the person has set in HTTPS_PROXY and NO_PROXY is used
+    # for a model on the internet. Redirects are not followed, because a redirect could take the
+    # key to another host.
+    return _Client(
         follow_redirects=False,
         trust_env=True,
-        timeout=httpx.Timeout(CALL_SECONDS, connect=15, write=60, pool=30),
+        timeout=_timeout(call_seconds or CALL_SECONDS),
         limits=httpx.Limits(max_connections=10, max_keepalive_connections=0),
         headers={"User-Agent": "dome-copilot-local", "Accept-Encoding": "identity"},
     )
@@ -349,8 +372,10 @@ class Caller:
         model: str,
         *,
         thinking: bool = False,
+        call_seconds: float | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
+        """`call_seconds` is the longest one call may take, CALL_SECONDS when not given."""
         if not MODEL_ID.fullmatch(model):
             raise RunError("internal", "This model name is not valid.")
         if key and not KEY.fullmatch(key):
@@ -362,6 +387,7 @@ class Caller:
         self._thinking = thinking
         self._style = Style()
         self._sleep = sleep
+        self._call_seconds = call_seconds
         self.model = model
 
     async def ask(self, call: Call) -> Completion:
@@ -409,9 +435,13 @@ class Caller:
     async def _send(
         self, url: str, headers: dict[str, str], body: dict[str, Any]
     ) -> tuple[int, float, bytes]:
+        # Set for each call too, as a shared client may have been made with a shorter wait.
+        seconds = self._call_seconds or CALL_SECONDS
         async with (
-            asyncio.timeout(CALL_SECONDS),
-            self._http.stream("POST", url, headers=headers, json=body) as response,
+            asyncio.timeout(seconds),
+            self._http.stream(
+                "POST", url, headers=headers, json=body, timeout=_timeout(seconds)
+            ) as response,
         ):
             data = bytearray()
             async for chunk in response.aiter_bytes(65_536):
