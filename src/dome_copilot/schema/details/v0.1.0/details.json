@@ -1,0 +1,572 @@
+{
+  "version": "0.1.0",
+  "description": "Optional details beside the 21 answers of DOME schema v1.0.0. They never change the score or the v1.0.0 export.",
+  "basis": "dome-registry-v2 schema, by G. Farrell, commit ec3a64d",
+  "types": {
+    "yes_no": {
+      "values": [
+        "yes",
+        "no",
+        "not_reported",
+        "not_applicable"
+      ]
+    },
+    "integer": {
+      "minimum": 0,
+      "maximum": 1000000000000000
+    },
+    "text": {
+      "maxLength": 1000
+    },
+    "text_list": {
+      "maxItems": 30,
+      "maxLength": 200
+    },
+    "url_list": {
+      "maxItems": 30,
+      "maxLength": 500,
+      "schemes": [
+        "https",
+        "http"
+      ]
+    },
+    "licence_list": {
+      "maxItems": 10,
+      "maxLength": 64
+    }
+  },
+  "groups": [
+    {
+      "path": "dataset/provenance",
+      "details": [
+        {
+          "key": "sources",
+          "type": "text_list",
+          "label": "Data sources",
+          "help": "Databases or studies the data came from, one on each line.",
+          "v2": "data.provenance.datasetSource"
+        },
+        {
+          "key": "pointsPerClass",
+          "type": "text",
+          "label": "Points in each class",
+          "help": "For classification, such as: binding 1200, not binding 3400.",
+          "v2": "data.provenance.pointsPerClass"
+        },
+        {
+          "key": "regressionPoints",
+          "type": "integer",
+          "label": "Points for regression",
+          "help": "Total number of data points.",
+          "v2": "data.provenance.regressionPoints"
+        },
+        {
+          "key": "usedBefore",
+          "type": "yes_no",
+          "label": "Used in earlier work",
+          "help": "Has this dataset been used in earlier publications?",
+          "v2": "data.provenance.previouslyUsed"
+        }
+      ]
+    },
+    {
+      "path": "dataset/splits",
+      "details": [
+        {
+          "key": "trainTestPoints",
+          "type": "text",
+          "label": "Points in training and test sets",
+          "help": "Such as: training 800, test 200.",
+          "v2": "data.dataSplits.trainTestPoints"
+        },
+        {
+          "key": "validationUsed",
+          "type": "yes_no",
+          "label": "Separate validation set",
+          "help": "Was a validation set used apart from the test set?",
+          "v2": "data.dataSplits.validationUsed"
+        },
+        {
+          "key": "validationPoints",
+          "type": "integer",
+          "label": "Points in the validation set",
+          "help": "Number of data points.",
+          "v2": "data.dataSplits.validationSize"
+        },
+        {
+          "key": "distributionsDiffer",
+          "type": "yes_no",
+          "label": "Distributions differ",
+          "help": "Do the types of data differ between the training and test sets?",
+          "v2": "data.dataSplits.distributionsDifferent"
+        },
+        {
+          "key": "distributionsPlotted",
+          "type": "yes_no",
+          "label": "Distributions plotted",
+          "help": "Are the distributions shown in a plot?",
+          "v2": "data.dataSplits.distributionsPlotted"
+        }
+      ]
+    },
+    {
+      "path": "dataset/redundancy",
+      "details": [
+        {
+          "key": "splitMethod",
+          "type": "text",
+          "label": "How the sets were split",
+          "help": "Such as clustering at 30% sequence identity.",
+          "v2": "data.redundancy.splitMethod"
+        },
+        {
+          "key": "setsIndependent",
+          "type": "yes_no",
+          "label": "Sets independent",
+          "help": "Are the training and test sets independent?",
+          "v2": "data.redundancy.setsIndependent"
+        },
+        {
+          "key": "independenceMethod",
+          "type": "text",
+          "label": "How independence was enforced",
+          "help": "The tool or threshold.",
+          "v2": "data.redundancy.independenceEnforcement"
+        },
+        {
+          "key": "comparedWithOthers",
+          "type": "text",
+          "label": "Comparison with other datasets",
+          "help": "How the distribution compares with published machine learning datasets.",
+          "v2": "data.redundancy.distributionComparison"
+        }
+      ]
+    },
+    {
+      "path": "dataset/availability",
+      "details": [
+        {
+          "key": "isPublic",
+          "type": "yes_no",
+          "label": "Data are public",
+          "help": "Can anyone get the data?",
+          "v2": "data.availability.isDataPublic"
+        },
+        {
+          "key": "links",
+          "type": "url_list",
+          "label": "Links to the data",
+          "help": "One web address on each line.",
+          "v2": "data.availability.dataUrl"
+        },
+        {
+          "key": "licences",
+          "type": "licence_list",
+          "label": "Data licences",
+          "help": "SPDX ids, such as CC-BY-4.0.",
+          "v2": "data.availability.dataLicence"
+        }
+      ]
+    },
+    {
+      "path": "optimization/algorithm",
+      "details": [
+        {
+          "key": "classes",
+          "type": "text_list",
+          "label": "Algorithm class",
+          "help": "Such as random forest or transformer.",
+          "v2": "optimization.algorithm.algorithmClass"
+        },
+        {
+          "key": "isNew",
+          "type": "yes_no",
+          "label": "New algorithm",
+          "help": "Is the algorithm new?",
+          "v2": "optimization.algorithm.isAlgorithmNew"
+        },
+        {
+          "key": "whyChosen",
+          "type": "text",
+          "label": "Why it was chosen",
+          "help": "For a new algorithm: why it was chosen over better known ones.",
+          "v2": "optimization.algorithm.newAlgorithmJustification"
+        }
+      ]
+    },
+    {
+      "path": "optimization/meta",
+      "details": [
+        {
+          "key": "usesOtherPredictors",
+          "type": "yes_no",
+          "label": "Uses other predictors as input",
+          "help": "Does the model take the output of other machine learning methods?",
+          "v2": "optimization.metaPredictions.usesMetaPredictions"
+        },
+        {
+          "key": "predictors",
+          "type": "text_list",
+          "label": "Which predictors",
+          "help": "One on each line.",
+          "v2": "optimization.metaPredictions.metaPredictionAlgorithms"
+        },
+        {
+          "key": "trainingIndependent",
+          "type": "yes_no",
+          "label": "Training data independent",
+          "help": "Are the training data of those methods independent of the test set?",
+          "v2": "optimization.metaPredictions.metaPredictorIndependence"
+        }
+      ]
+    },
+    {
+      "path": "optimization/encoding",
+      "details": [
+        {
+          "key": "method",
+          "type": "text",
+          "label": "Encoding method",
+          "help": "Such as one-hot encoding or embeddings.",
+          "v2": "optimization.encoding.dataEncodingMethod"
+        }
+      ]
+    },
+    {
+      "path": "optimization/parameters",
+      "details": [
+        {
+          "key": "count",
+          "type": "integer",
+          "label": "Number of parameters",
+          "help": "Parameters in the model.",
+          "v2": "optimization.parameters.numberOfParameters"
+        },
+        {
+          "key": "selection",
+          "type": "text",
+          "label": "How the number was chosen",
+          "help": "Such as grid search with cross-validation.",
+          "v2": "optimization.parameters.parameterSelectionMethod"
+        }
+      ]
+    },
+    {
+      "path": "optimization/features",
+      "details": [
+        {
+          "key": "count",
+          "type": "integer",
+          "label": "Number of features",
+          "help": "Input features used.",
+          "v2": "optimization.features.numberOfFeatures"
+        },
+        {
+          "key": "selected",
+          "type": "yes_no",
+          "label": "Feature selection done",
+          "help": "Was feature selection performed?",
+          "v2": "optimization.features.featureSelectionPerformed"
+        },
+        {
+          "key": "trainingOnly",
+          "type": "yes_no",
+          "label": "Selection on training data only",
+          "help": "Was it done with the training data only?",
+          "v2": "optimization.features.featureSelectionTrainingOnly"
+        }
+      ]
+    },
+    {
+      "path": "optimization/fitting",
+      "details": [
+        {
+          "key": "moreParametersThanData",
+          "type": "yes_no",
+          "label": "More parameters than data points",
+          "help": "Is the number of parameters larger than the number of training points?",
+          "v2": "optimization.fitting.parametersExceedData"
+        },
+        {
+          "key": "overfittingCheck",
+          "type": "text",
+          "label": "How overfitting was ruled out",
+          "help": "",
+          "v2": "optimization.fitting.overfittingPrevention"
+        },
+        {
+          "key": "underfittingCheck",
+          "type": "text",
+          "label": "How underfitting was ruled out",
+          "help": "",
+          "v2": "optimization.fitting.underfittingPrevention"
+        }
+      ]
+    },
+    {
+      "path": "optimization/regularization",
+      "details": [
+        {
+          "key": "used",
+          "type": "yes_no",
+          "label": "Regularisation used",
+          "help": "",
+          "v2": "optimization.regularization.regularizationUsed"
+        },
+        {
+          "key": "techniques",
+          "type": "text_list",
+          "label": "Techniques",
+          "help": "Such as dropout or early stopping, one on each line.",
+          "v2": "optimization.regularization.regularizationTechniques"
+        }
+      ]
+    },
+    {
+      "path": "optimization/config",
+      "details": [
+        {
+          "key": "reported",
+          "type": "yes_no",
+          "label": "Configuration reported",
+          "help": "Are hyperparameters, schedule and model files reported?",
+          "v2": "optimization.configAvailability.configReported"
+        },
+        {
+          "key": "links",
+          "type": "url_list",
+          "label": "Links to the configuration",
+          "help": "One web address on each line.",
+          "v2": "optimization.configAvailability.configUrl"
+        },
+        {
+          "key": "licences",
+          "type": "licence_list",
+          "label": "Configuration licences",
+          "help": "SPDX ids, such as MIT.",
+          "v2": "optimization.configAvailability.configLicence"
+        }
+      ]
+    },
+    {
+      "path": "model/interpretability",
+      "details": [
+        {
+          "key": "types",
+          "type": "text_list",
+          "label": "Type",
+          "help": "Such as black box, transparent or explained afterwards.",
+          "v2": "model.interpretability.interpretabilityType"
+        },
+        {
+          "key": "examples",
+          "type": "text",
+          "label": "Examples",
+          "help": "Clear examples of what the model shows.",
+          "v2": "model.interpretability.interpretabilityExamples"
+        },
+        {
+          "key": "methods",
+          "type": "text_list",
+          "label": "Explanation methods",
+          "help": "Such as SHAP, one on each line.",
+          "v2": "model.interpretability.xaiMethods"
+        }
+      ]
+    },
+    {
+      "path": "model/output",
+      "details": [
+        {
+          "key": "types",
+          "type": "text_list",
+          "label": "Output type",
+          "help": "Such as classification or regression.",
+          "v2": "model.output.outputType"
+        },
+        {
+          "key": "target",
+          "type": "text",
+          "label": "Target variable",
+          "help": "What the model predicts.",
+          "v2": "model.output.targetVariable"
+        }
+      ]
+    },
+    {
+      "path": "model/duration",
+      "details": [
+        {
+          "key": "trainingTime",
+          "type": "text",
+          "label": "Training time",
+          "help": "With the unit.",
+          "v2": "model.execution.trainingTime"
+        },
+        {
+          "key": "inferenceTime",
+          "type": "text",
+          "label": "Prediction time",
+          "help": "For one example, with the unit.",
+          "v2": "model.execution.inferenceTime"
+        },
+        {
+          "key": "hardware",
+          "type": "text",
+          "label": "Hardware",
+          "help": "Processor, graphics card and memory.",
+          "v2": "model.execution.hardwareUsed"
+        },
+        {
+          "key": "energy",
+          "type": "text",
+          "label": "Energy",
+          "help": "Use for training or for a typical prediction, with the unit.",
+          "v2": "model.execution.energyConsumption"
+        }
+      ]
+    },
+    {
+      "path": "model/availability",
+      "details": [
+        {
+          "key": "sourceReleased",
+          "type": "yes_no",
+          "label": "Source code released",
+          "help": "",
+          "v2": "model.softwareAvailability.sourceCodeReleased"
+        },
+        {
+          "key": "runnableReleased",
+          "type": "yes_no",
+          "label": "Runnable version released",
+          "help": "An executable, web server, virtual machine or container.",
+          "v2": "model.softwareAvailability.executableReleased"
+        },
+        {
+          "key": "links",
+          "type": "url_list",
+          "label": "Links to the software",
+          "help": "One web address on each line.",
+          "v2": "model.softwareAvailability.softwareUrl"
+        },
+        {
+          "key": "licences",
+          "type": "licence_list",
+          "label": "Software licences",
+          "help": "SPDX ids, such as Apache-2.0.",
+          "v2": "model.softwareAvailability.softwareLicence"
+        }
+      ]
+    },
+    {
+      "path": "evaluation/method",
+      "details": [
+        {
+          "key": "methods",
+          "type": "text_list",
+          "label": "Evaluation methods",
+          "help": "Such as cross-validation or an independent dataset.",
+          "v2": "evaluation.method.evaluationMethod"
+        }
+      ]
+    },
+    {
+      "path": "evaluation/measure",
+      "details": [
+        {
+          "key": "metrics",
+          "type": "text_list",
+          "label": "Performance measures",
+          "help": "One on each line.",
+          "v2": "evaluation.performanceMeasures.performanceMetrics"
+        },
+        {
+          "key": "representative",
+          "type": "yes_no",
+          "label": "Measures are representative",
+          "help": "Compared with the literature.",
+          "v2": "evaluation.performanceMeasures.metricsRepresentative"
+        }
+      ]
+    },
+    {
+      "path": "evaluation/comparison",
+      "details": [
+        {
+          "key": "withPublicMethods",
+          "type": "yes_no",
+          "label": "Compared with public methods",
+          "help": "On benchmark datasets.",
+          "v2": "evaluation.comparison.comparisonPublicMethods"
+        },
+        {
+          "key": "withBaselines",
+          "type": "yes_no",
+          "label": "Compared with simple baselines",
+          "help": "",
+          "v2": "evaluation.comparison.comparisonBaselines"
+        },
+        {
+          "key": "compared",
+          "type": "text_list",
+          "label": "What it was compared with",
+          "help": "One on each line.",
+          "v2": "evaluation.comparison.comparedToolsAndBaselines"
+        }
+      ]
+    },
+    {
+      "path": "evaluation/confidence",
+      "details": [
+        {
+          "key": "hasIntervals",
+          "type": "yes_no",
+          "label": "Confidence intervals given",
+          "help": "",
+          "v2": "evaluation.confidence.hasConfidenceIntervals"
+        },
+        {
+          "key": "significant",
+          "type": "yes_no",
+          "label": "Significance tested",
+          "help": "Are the results statistically significant?",
+          "v2": "evaluation.confidence.statisticallySignificant"
+        },
+        {
+          "key": "values",
+          "type": "text",
+          "label": "Values",
+          "help": "Intervals or p values as reported.",
+          "v2": "evaluation.confidence.confidenceNumericalValues"
+        }
+      ]
+    },
+    {
+      "path": "evaluation/availability",
+      "details": [
+        {
+          "key": "rawFilesReleased",
+          "type": "yes_no",
+          "label": "Raw evaluation files released",
+          "help": "Such as predictions and assignments.",
+          "v2": "evaluation.evaluationAvailability.rawFilesAvailable"
+        },
+        {
+          "key": "links",
+          "type": "url_list",
+          "label": "Links to the files",
+          "help": "One web address on each line.",
+          "v2": "evaluation.evaluationAvailability.rawFilesUrl"
+        },
+        {
+          "key": "licences",
+          "type": "licence_list",
+          "label": "File licences",
+          "help": "SPDX ids, such as CC-BY-4.0.",
+          "v2": "evaluation.evaluationAvailability.rawFilesLicence"
+        }
+      ]
+    }
+  ]
+}

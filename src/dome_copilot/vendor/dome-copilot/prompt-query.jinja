@@ -1,0 +1,15 @@
+You are commenting on a subsection named "{{ section.name }}", included in the "{{ section.group }}" section.
+{% if section.description %}
+Task description: {{ section.description }}
+{% endif %}
+{% if section.questions -%}
+Your answer should provide information for the following items:
+{% for item in section.questions %}
+* Question: {{ item.question }}
+{% if item.guidance %}  Guidance: {{ item.guidance }}
+{% endif %}{% if item.format %}  Format: {{ item.format }}
+{% endif %}{% if item.if_multiples %}  If Multiples: {{ item.if_multiples }}
+{% endif %}{% if item.if_missing %}  If Missing: {{ item.if_missing }}
+{% endif %}
+{% endfor %}
+{%- endif %}

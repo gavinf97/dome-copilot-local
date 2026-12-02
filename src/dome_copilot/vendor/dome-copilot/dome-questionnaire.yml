@@ -1,0 +1,318 @@
+# Manually created from records available at https://registry.dome-ml.org/
+
+publication:
+
+  title:
+    name: Title
+    description: Provide the title of the article.
+    questions:
+      - question: What is the title of the article?
+        guidance: The title is usually located just before the list of contributing authors, in full names, separated by a comma.
+        format: Title only, with no Markdown styling introducing it.
+
+  authors:
+    name: Authors
+    description: Name the authors who contributed to the article.
+    questions:
+      - question: Who are the authors?
+        guidance: Identify all listed contributors.
+        format: Authors Full names in [Surname, Initial] format. Return in a semicolon separated format, with no text introducing it.
+
+  journal:
+    name: Publication Journal
+    description: Provide the name of the journal or conference.
+    questions:
+      - question: In which journal was the paper published?
+        guidance: Identify the formal name of the publishing entity.
+        format: Publication Journal Name only; omit volume/issue, with no Markdown styling introducing it.
+
+  year:
+    name: Publication Year
+    description: Provide the year of the publication.
+    questions:
+      - question: What is the year of publication?
+        guidance: Extract the year of final publication or print.
+        format: Publication Year as [YYYY]. Return only the number, with no text introducing it.
+
+  pmid:
+    name: PMID
+    description: Provide the PubMed ID.
+    questions:
+      - question: What is the PMID of the article?
+        guidance: Extract the numerical identifier assigned by PubMed. Do not infer if missing.
+        format: PMID Numerical value.
+        if_missing: Not enough information is available
+
+  pmcid:
+    name: PMCID
+    description: Provide the PubMed Central ID.
+    questions:
+      - question: What is the PMCID of the article?
+        guidance: Extract the identifier typically starting with "PMC". Do not infer if missing.
+        format: PMCID String.
+        if_missing: Not enough information is available
+
+  doi:
+    name: DOI
+    description: Provide the DOI of the published article.
+    questions:
+      - question: What is the DOI of the article?
+        guidance: Extract the Digital Object Identifier. Do not attempt to guess or generate this if missing.
+        format: DOI String.
+        if_missing: Not enough information is available
+
+  tags:
+    name: Tags
+    description: Produce descriptive keywords.
+    questions:
+      - question: What tags best describe this article?
+        guidance: Provide a mix of domain-specific terms and technical AI/ML approaches. Avoid generic AI/ML terms like "accuracy", or "sensitivity".
+        format: Tags bulleted list of maximum 7 tags, with no Markdown styling introducing it.
+
+dataset:
+
+  provenance:
+    name: Dataset Source
+    description: Identify the origin, volume, and history of the data.
+    questions:
+      - question: What is the specific name and source of the dataset?
+        guidance: Identify databases, publications, or experimental sources. Examples include public repositories, previous literature, or author-generated data.
+        format: "Data Source Name: [Name]."
+        if_multiples: Provide a bulleted list for each unique source identified (e.g. primary training source vs secondary validation source).
+      - question: Provide a breakdown of N total data points.
+        guidance: Extract the total sample size across all datasets used.
+        format: "Total Data Points: [Exact integer, e.g. N=10,500]. Do not provide only percentages."
+        if_multiples: List the count for each dataset separately in a bulleted format.
+      - question: Has this dataset been used in previous publications or benchmarks?
+        guidance: Look for references to established benchmarks or citations of prior community use.
+        format: "Previous Use: [Yes/No + Info/Citation]."
+        if_multiples: Specify the community use for each dataset in a bulleted list if available.
+
+  splits:
+    name: Dataset Splits
+    description: Detail on how data was partitioned.
+    questions:
+      - question: How many splits were created?
+        guidance: Identify sets such as Training, Testing, Validation, or independent hold-out sets.
+        format: "Number of Splits: [List names]."
+      - question: What are the exact numerical counts for each split?
+        guidance: Extract integer values. Prioritize raw counts over percentages.
+        format: "Split Counts: [Train: N, Test: N, Validation: N]."
+        if_multiples: If different split strategies were used for different models/datasets, list each breakdown in a separate bullet.
+      - question: What is the class distribution or balance within each split?
+        guidance: Look for the ratio of samples per category (e.g. case vs control).
+        format: "Class Distribution: [Label: N, Label: N] or descriptive summary."
+        if_multiples: Provide the distribution for each split (Train, Test, Val) as separate entries.
+
+  redundancy:
+    name: Dataset Independence (Redundancy)
+    description: Make an assessment of data leakage.
+    questions:
+      - question: What methodology was used to ensure non-redundancy between splits?
+        guidance: Examples include identity thresholds, group-level partitioning, or time-series splitting.
+        format: "Redundancy Methodology: [Description]."
+      - question: Are the training and test sets strictly independent?
+        guidance: Evaluate mentions of overlaps or steps taken to prevent leakage.
+        format: "Independent Sets: [Yes/No] + [Evidence]."
+      - question: How was this independence enforced?
+        guidance: Identify specific filters or logical rules used during partitioning.
+        format: "Independence Enforcement: [Description]."
+        if_missing: Not enough information is available
+
+  availability:
+    name: Dataset Availability
+    description: Comment on the public access to the specific data used.
+    questions:
+      - question: Is the dataset (specifically the splits used) publicly available?
+        guidance: Verify if the processed data or partitions are accessible.
+        format: "Dataset Publicly Available: [Yes/No]."
+      - question: Provide the direct URL and specific License type.
+        guidance: Look for repository links and licensing terms (e.g. CC-BY).
+        format: "Dataset URL/License: [URL] | [License]."
+        if_multiples: List the URL and License for each dataset in a bulleted list.
+
+optimization:
+
+  algorithm:
+    name: Optimization Algorithm
+    description: Comment on the  machine learning methods employed.
+    questions:
+      - question: What specific class of ML algorithm is used?
+        guidance: "Identify the model architecture (e.g. Random Forest, CNN, Transformer). Caution: Do not conflate data encoding or feature vectorization steps (e.g. k-mers, Z-scales) with the primary algorithm class."
+        format: "ML Algorithm Class: [Name]."
+        if_multiples: Provide a bulleted list identifying each unique algorithm class mentioned.
+      - question: Is the algorithm a novel contribution or an application of existing methods?
+        guidance: Determine if the paper proposes a brand-new framework or applies existing tools to a new problem.
+        format: "Algorithm Novelty: [Novel Algorithm / Application of existing method]."
+
+  meta:
+    name: Meta-predictor
+    description: Comment on the ensemble or stacked model architectures.
+    questions:
+      - question: Does the model use outputs from other AI/ML models as input?
+        guidance: Look for indicators of ensemble learning or stacking.
+        format: "Meta-predictor: [Yes/No]."
+      - question: List the specific constituent algorithms.
+        guidance: Identify the individual base learners in the ensemble.
+        format: Constituent Algorithms as bulleted list.
+
+  encoding:
+    name: Data Encoding
+    description: Comment on the feature engineering and pre-processing.
+    questions:
+      - question: How was raw data pre-processed and encoded?
+        guidance: Examples include Normalization, One-Hot encoding, or domain-specific vectorization.
+        format: "Data Encoding Method: [Technical summary]."
+        if_multiples: If different encodings are used for different inputs/models, list each as a separate bullet.
+
+  parameters:
+    name: Input Parameters
+    description: Comment on the internal model parameters (weights).
+    questions:
+      - question: What is the count of learnable parameters (p) in the model?
+        guidance: Refers to weights and biases. Do not confuse with hyperparameters.
+        format: "Parameter Count (p): [Numerical metric, e.g. 1.2M]."
+        if_multiples: Provide the parameter count for each model/architecture variant in a bulleted list.
+      - question: How was the model architecture selected?
+        guidance: Examples include Grid Search, Bayesian optimization, or manual tuning.
+        format: "Architecture Selection: [Summary of logic]."
+
+  features:
+    name: Input Features
+    description: Comment on the input variables and dimensionality.
+    questions:
+      - question: What is the exact number of input features (f)?
+        guidance: Identify the dimensionality of the initial input vector.
+        format: "Number of Features (f): [Integer]."
+      - question: Was feature selection restricted to the training set only?
+        guidance: Look for "nested cross-validation" or statements preventing leakage.
+        format: "Training-Restricted Selection: [Yes/No/Unclear]."
+
+  fitting:
+    name: Fitting Method
+    description: Make an assessment of model complexity vs data volume.
+    questions:
+      - question: Is the parameter count (p) larger than the training set size (N)?
+        guidance: Compare learnable weights against the number of training samples.
+        format: "p > N: [Yes/No]."
+      - question: What specific evidence rules out over-fitting?
+        guidance: Examples include Dropout, Early Stopping, or regularization.
+        format: "Over-fitting Evidence: [List]."
+        if_missing: Not enough information is available
+
+  regularization:
+    name: Regularization Method
+    description: Techniques applied to reduce generalization error and prevent over-fitting of the model.
+    questions:
+      - question: What specific regularization techniques were applied during model optimization?
+        guidance: Identify specific relevant regularization methods such as Dropout, L1/L2 weight decay, Early Stopping, Batch Normalization, or Data Augmentation.
+        format: "Regularization Techniques: [List]."
+        if_missing: Not enough information is available
+
+  config:
+    name: Configuration Available
+    description: Availability of experimental settings, hyper-parameters, and configuration files necessary for reproducibility, covering both external files and textual descriptions.
+    questions:
+      - question: Provide information available on the model configuration and any related URL or file locations mentioned in the text. Additionally provide any corresponding configuration licensing information where available.
+        guidance: Extract the direct URL for configuration files availability or identify the specific text section or table where these details are provided.
+        format: "Configuration Source: [URL] | [License] OR [Specific Text Section/Table]."
+        if_missing: Not enough information is available
+
+model:
+
+  interpretability:
+    name: Interpretability
+    description: Comment on the explainability of predictions.
+    questions:
+      - question: Is the model inherently interpretable or a black-box?
+        guidance: Simple classical models are typically transparent; deep networks are typically black-boxes.
+        format: "Model Interpretability: [Transparent/Black-box]."
+        if_multiples: If an ensemble contains both types, list each component's interpretability in a bulleted list.
+      - question: Were specific XAI methods used?
+        guidance: Examples include Feature Importance scores or specific explainability algorithms.
+        format: "XAI Methods: [Name or None]."
+
+  output:
+    name: Output
+    description: Comment on the the nature of the prediction.
+    questions:
+      - question: Is the model task e.g. Output Classification, Regression, or Generative?
+        guidance: Determine the nature of the predicted value.
+        format: "Prediction Task: [Type]."
+      - question: What specifically is being predicted?
+        guidance: Identify the target variable and units.
+        format: "Target Variable: [Description and units]."
+        if_multiples: If the model has multi-task outputs, list each target and its units as separate bullets.
+
+  duration:
+    name: Execution Time
+    description: Comment on the computational cost.
+    questions:
+      - question: What is the model training time vs inference time?
+        guidance: Separate the time taken to build the model from the time required to predict for a single input.
+        format: "Execution Time: [Training: Time | Inference: Time/input]."
+        if_multiples: Provide training and inference timings for each model variant identified.
+      - question: What hardware was used for these timings?
+        guidance: Identify specific CPU, GPU, or TPU specifications.
+        format: "Hardware Used: [Name]."
+
+  availability:
+    name: Software Availability
+    description: Comment on the access to code/tools.
+    questions:
+      - question: Is the source code released?
+        guidance: Look for repositories such as GitHub, GitLab, or equivalent.
+        format: "Source Code Released: [Yes/No]."
+      - question: Provide the direct URL and License.
+        guidance: Mandatory extraction of the code link and license type.
+        format: "Code URL/License: [Source: URL | License: Type]."
+        if_multiples: List URLs and Licenses for each repository or software component in a bulleted list.
+      - question: Is there a simplified method to run the tool?
+        guidance: "Examples include Web Servers, Docker containers, or package managers. Priority: Search for 'Web Server' or 'Online Tool' mentions in the Abstract or 'Availability' sections."
+        format: "Simplified Run Method: [Tool Type: URL]."
+        if_multiples: List each unique tool or deployment method as a separate bullet point.
+
+evaluation:
+
+  method:
+    name: Evaluation Method
+    description: Comment on the model validation strategy.
+    questions:
+      - question: How was the method evaluated?
+        guidance: Examples include k-fold Cross-Validation or Independent hold-out sets.
+        format: "Evaluation Strategy: [Name]."
+        if_multiples: List each validation method used (e.g. internal CV and external test set).
+
+  measure:
+    name: Performance Measures
+    description: Comment on the metrics used.
+    questions:
+      - question: Which specific metrics are reported?
+        guidance: Identify acronyms (e.g. AUC, F1, RMSE).
+        format: "Performance Metrics: [List of acronyms and any related metrics reported for the model]."
+        if_multiples: List each performance metric related to the respective models.
+
+  comparison:
+    name: Methods Comparison
+    description: Comment on the benchmarking.
+    questions:
+      - question: Was the method compared to publicly available tools or simpler baselines?
+        guidance: Identify state-of-the-art tools or simpler baseline models used for comparison.
+        format: "Comparison Performed: [Yes/No] + [List of tools/baselines]."
+        if_multiples: Provide a clear bulleted list of each tool and baseline compared against.
+
+  confidence:
+    name: Evaluation Confidence
+    description: Comment on the statistical robustness.
+    questions:
+      - question: Are Confidence Intervals (CIs) or p-values reported?
+        guidance: Check for error bars or statistical significance testing.
+        format: "Statistical Confidence: [CIs: Yes/No | p-values: Yes/No - for both provide any corresponding numerical values available]."
+
+  availability:
+    name: Evaluation Availability
+    description: Comment on the raw results access.
+    questions:
+      - question: Are the raw evaluation logs available?
+        guidance: Check for access to prediction outputs or confusion matrices.
+        format: Evaluation Logs source if in publication (e.g. supplementary), or URL and License if available online (e.g. on the code repository such as GitHub).

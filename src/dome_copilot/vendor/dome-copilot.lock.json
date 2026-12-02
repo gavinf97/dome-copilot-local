@@ -1,0 +1,12 @@
+{
+  "repository": "IFCA-Advanced-Computing/dome-copilot",
+  "commit": "e157c7b56b2ef326dd9b3523b270591ba65a3542",
+  "path": "etc/v2",
+  "files": {
+    "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "dome-questionnaire.yml": "a321b10d9d96c043e575d842870e49f16aa8f2cd409c16a2ba479b0009e0056e",
+    "prompt-preprocessing.jinja": "59daeca21ed6f8ccdcdd539de05a1138e3d5d84d301f60d6bf93e1897433b2b9",
+    "prompt-query.jinja": "46df8e6e0f1357896a4c47d717aa4693888f4fe8ead8ef60b4c05abeb43e2f3d",
+    "prompt-system.jinja": "cd7da31acf925adeb794e6dd0deb383fda2bc8a46839c2a197bf7ce2e8ec8c83"
+  }
+}

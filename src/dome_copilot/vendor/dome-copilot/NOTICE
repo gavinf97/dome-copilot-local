@@ -1,0 +1,15 @@
+These files come from dome-copilot by IFCA Advanced Computing.
+
+Repository: https://github.com/IFCA-Advanced-Computing/dome-copilot
+Commit:     e157c7b56b2ef326dd9b3523b270591ba65a3542
+Folder:     etc/v2
+Licence:    Apache License 2.0, in the LICENSE file beside this one
+
+Files, copied without change:
+  dome-questionnaire.yml
+  prompt-system.jinja
+  prompt-query.jinja
+  prompt-preprocessing.jinja
+  LICENSE
+
+The wrapper around these prompts is ours. It is in src/dome_copilot/core/prompts.py.

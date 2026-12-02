@@ -1,0 +1,36 @@
+{
+  "checkedOn": "2026-11-30",
+  "sources": {
+    "deepseek": "https://api-docs.deepseek.com/quick_start/pricing",
+    "openai": "https://developers.openai.com/api/docs/models",
+    "anthropic": "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "gemini": "https://aistudio.google.com/docs/models",
+    "mistral": "https://docs.mistral.ai/models"
+  },
+  "prices": {
+    "deepseek-flash": {
+      "unit": "USD per 1M tokens",
+      "offPeak": {
+        "inputMiss": 0.15,
+        "inputHit": 0.003,
+        "output": 0.6
+      },
+      "peak": {
+        "inputMiss": 0.3,
+        "inputHit": 0.006,
+        "output": 1.2
+      },
+      "peakHoursUtc": [
+        [
+          1,
+          4
+        ],
+        [
+          6,
+          10
+        ]
+      ],
+      "peakDays": "Monday to Friday"
+    }
+  }
+}

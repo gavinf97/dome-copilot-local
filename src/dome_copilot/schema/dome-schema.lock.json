@@ -1,0 +1,16 @@
+{
+  "repository": "BioComputingUP/dome-schema",
+  "version": "1.0.0",
+  "path": "releases/v1.0.0",
+  "commit": "e32303ae4550ab395bed38215aebadafcd49bae2",
+  "files": {
+    "dome-registry-entry-annotated.json": "e60e1f0258bec38100687d5aee9f6f3eecff08f57cf1c7c8a151debe3c9af84c",
+    "dome-registry-entry-example.json": "6b274f5ccc534a06eb6c56212c156ddb05bc1ddcbc6988e0176cc7f7e9886abd",
+    "dome-registry-entry-template.json": "44058642b485eacaf5b9203b50b00758a5c23fba4994354a536853a6e70272d7",
+    "dome-registry-schema.json": "f93badf4d455973ff9820994063311d2454096b6ed534c2c51fa023897626bed",
+    "dome-registry-user-annotated.json": "540c8fc38f50c65cb00407b179585c106a53b9d26308cede084b6b172fbe4647",
+    "dome-registry-user-example.json": "3ea1af77e54e26cc63d0c3bfbf855873fd7ebcf9965d328af5b052678452d8f7",
+    "dome-registry-user-schema.json": "1282d8041accb276dc7e62dd56c228cd5da39c37cf415c5658346ea95b77a621",
+    "dome-registry-user-template.json": "3cfa0f840ada8373a65227a970b66a1dfc9161630bb7826a8d2ecd1b110706f0"
+  }
+}
