@@ -17,7 +17,7 @@ DOME Copilot on a person's own computer. It reads a machine learning paper, asks
 | `src/dome_copilot/vendor/dome-copilot/` | IFCA prompts and questionnaire, Apache-2.0, with a lock file of sha256 sums |
 | `src/dome_copilot/schema/` | DOME schema v1.0.0 and the details schema, each with a lock file |
 | `src/dome_copilot/resources.py` | Finds the files above through `importlib.resources`, never by a path from the repository root |
-| `src/dome_copilot/cli.py` | The `dome-copilot` command. Only `--version` so far |
+| `src/dome_copilot/cli.py` | The `dome-copilot` command: `run`, `validate`, and the hidden `--pdf-worker` that a frozen app uses to read a PDF. Each command adds its own subparser through `COMMANDS` |
 | `tests/` | `fake_provider.py` stands in for every model, `make_pdf.py` makes invented papers |
 
 The events follow `contracts/copilot-events.md` in DOME Registry v3.

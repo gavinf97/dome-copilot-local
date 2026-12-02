@@ -1,7 +1,16 @@
+import json
+
 import pytest
 
-from dome_copilot import __version__
+from dome_copilot import __version__, cli
 from dome_copilot.cli import main
+from dome_copilot.core.fields import PATHS
+from dome_copilot.entry import validate
+
+from .fake_provider import FakeProvider, openai_reply, section_of
+from .make_pdf import CANARY_SENTENCE, paper
+
+KEY = "sk-cli-canary-0123456789"
 
 
 def test_version(capsys):
@@ -13,4 +22,169 @@ def test_version(capsys):
 
 def test_no_command_shows_the_help(capsys):
     assert main([]) == 0
-    assert "dome-copilot" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "dome-copilot" in out
+    assert all(name in out for name in ("run", "validate", "serve", "providers", "mcp"))
+
+
+@pytest.fixture
+def files(tmp_path, monkeypatch):
+    monkeypatch.delenv("DOME_COPILOT_KEY", raising=False)
+    (tmp_path / "paper.pdf").write_bytes(paper())
+    (tmp_path / "supplement.pdf").write_bytes(paper())
+    return tmp_path
+
+
+def run(fake, folder, *more, supplements=()):
+    return main(
+        [
+            "run",
+            str(folder / "paper.pdf"),
+            *supplements,
+            "--base-url",
+            f"{fake.url}/v1",
+            "--model",
+            "qwen3:8b",
+            "--out",
+            str(folder / "entry.json"),
+            *more,
+        ]
+    )
+
+
+def test_a_run_saves_the_entry_evidence_and_events(fake, files, capsys):
+    code = run(
+        fake,
+        files,
+        "--evidence",
+        str(files / "evidence.json"),
+        "--events",
+        str(files / "events.ndjson"),
+        supplements=[str(files / "supplement.pdf")],
+    )
+    assert code == 0
+    entry = json.loads((files / "entry.json").read_text())
+    validate(entry)
+    assert entry["dataset"]["splits"] == "Split Counts: Train: 3000, Test: 1321"
+    evidence = json.loads((files / "evidence.json").read_text())
+    assert evidence["model"] == "qwen3:8b"
+    assert evidence["host"] == "127.0.0.1"
+    assert evidence["finished"] is True
+    events = [json.loads(line) for line in (files / "events.ndjson").read_text().splitlines()]
+    assert events[-1] == {"type": "done", "answers": len(PATHS)}
+    err = capsys.readouterr().err
+    assert "Reading the paper." in err
+    assert f"Finished with {len(PATHS)} answers." in err
+    assert f"Saved {files / 'entry.json'}." in err
+    assert CANARY_SENTENCE not in err
+
+
+def test_pipeline_1_and_thinking_can_be_chosen(fake, files):
+    assert run(fake, files, "--pipeline", "1", "--thinking") == 0
+    assert json.loads((files / "entry.json").read_text())["isAiGenerated"] is True
+    assert not (files / "evidence.json").exists()
+
+
+def test_the_key_comes_from_the_environment(fake, files, monkeypatch, capsys):
+    monkeypatch.setenv("DOME_COPILOT_KEY", KEY)
+    assert run(fake, files) == 0
+    assert {r["headers"]["Authorization"] for r in fake.requests} == {f"Bearer {KEY}"}
+    fake.requests.clear()
+    monkeypatch.setenv("MY_MODEL_KEY", KEY + "x")
+    assert run(fake, files, "--key-env", "MY_MODEL_KEY") == 0
+    assert {r["headers"]["Authorization"] for r in fake.requests} == {f"Bearer {KEY}x"}
+    assert KEY not in capsys.readouterr().err
+
+
+def test_no_key_sends_none(fake, files):
+    assert run(fake, files) == 0
+    assert all("Authorization" not in r["headers"] for r in fake.requests)
+
+
+@pytest.mark.parametrize("option", ["--key", "--api-key", "--k"])
+def test_a_key_is_never_taken_on_the_command_line(fake, files, capsys, option):
+    with pytest.raises(SystemExit) as caught:
+        run(fake, files, option, KEY)
+    assert caught.value.code == 2
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize("name", ["NOT_SET_ANYWHERE", KEY])
+def test_a_missing_key_variable_is_a_bad_request(fake, files, capsys, name):
+    assert run(fake, files, "--key-env", name) == 2
+    assert KEY not in capsys.readouterr().err
+    assert fake.requests == []
+
+
+def test_bad_requests_exit_2(fake, files, capsys):
+    (files / "notes.pdf").write_text("not a pdf")
+    base = ["run", "--base-url", fake.url, "--model", "m-1", "--out", str(files / "e.json")]
+    assert main([*base, str(files / "missing.pdf")]) == 2
+    assert main([*base, str(files / "notes.pdf")]) == 2
+    assert "The paper is not a PDF." in capsys.readouterr().err
+    assert main([*base, str(files / "paper.pdf"), "--out", str(files / "no" / "e.json")]) == 2
+    insecure = ["run", str(files / "paper.pdf"), "--base-url", "http://api.example.org"]
+    assert main([*insecure, "--model", "m-1"]) == 2
+    assert "use https" in capsys.readouterr().err
+    assert main([*base, str(files / "paper.pdf"), "--max-cost-usd", "-1"]) == 2
+    assert fake.requests == []
+    assert not (files / "e.json").exists()
+
+
+def test_a_paper_without_machine_learning_exits_3(fake, files, capsys):
+    gate = json.dumps({"isMachineLearning": False, "reason": "It is a survey."})
+
+    def script(entry, _):
+        if section_of(FakeProvider.task(entry)) is None:
+            return 200, {"content-type": "application/json"}, openai_reply(gate)
+        return None
+
+    fake.script = script
+    assert run(fake, files) == 3
+    assert "no machine learning method" in capsys.readouterr().err
+    assert not (files / "entry.json").exists()
+
+
+@pytest.mark.parametrize("status", [401, 404, 503])
+def test_a_provider_fault_exits_4(fake, files, capsys, status):
+    fake.script = lambda *_: (status, {}, b'{"error": "invalid api key"}')
+    assert run(fake, files) == 4
+    assert "Stopped: " in capsys.readouterr().err
+    assert not (files / "entry.json").exists()
+
+
+def test_a_cancel_exits_130(fake, files, monkeypatch, capsys):
+    async def interrupted(*_, **__):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("dome_copilot.draft.draft", interrupted)
+    assert run(fake, files) == 130
+    assert "Cancelled" in capsys.readouterr().err
+    assert not (files / "entry.json").exists()
+
+
+def test_validate(fake, files, capsys):
+    assert run(fake, files) == 0
+    good = files / "entry.json"
+    assert main(["validate", str(good)]) == 0
+    assert "fits DOME schema v1.0.0" in capsys.readouterr().err
+    entry = json.loads(good.read_text())
+    del entry["optimization"]["algorithm"]
+    entry["public"] = "yes"
+    bad = files / "bad.json"
+    bad.write_text(json.dumps(entry))
+    assert main(["validate", str(bad)]) == 1
+    err = capsys.readouterr().err
+    assert "optimization/algorithm: missing" in err
+    assert "public" in err
+    (files / "list.json").write_text("[]")
+    assert main(["validate", str(files / "list.json")]) == 1
+    (files / "broken.json").write_text("{")
+    assert main(["validate", str(files / "broken.json")]) == 2
+    assert main(["validate", str(files / "missing.json")]) == 2
+
+
+@pytest.mark.parametrize("name", sorted(cli.COMING))
+def test_commands_still_to_come_say_so(capsys, name):
+    assert main([name]) == 2
+    assert capsys.readouterr().err.strip() == "Coming in this release: not wired yet"

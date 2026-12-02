@@ -1,21 +1,139 @@
-"""The `dome-copilot` command. Only `--version` for now; the other commands come later."""
+"""The `dome-copilot` command.
+
+    dome-copilot run PAPER.pdf [SUPPLEMENT.pdf ...] --base-url URL --model NAME
+    dome-copilot validate entry.json
+
+Each command is a function that adds its own subparser and sets `handler`, and is listed in
+COMMANDS. A handler takes the parsed arguments and returns the exit code. The commands in COMING
+are not wired yet: to wire one, write its adder, put it in COMMANDS and take its name out of
+COMING.
+
+The modules that do the work are imported inside the handlers, so that `--pdf-worker` and
+`--version` start quickly.
+"""
 
 import argparse
+import asyncio
+import json
+import os
+import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any
 
 from . import __version__
 
 # A frozen app starts itself again with this first argument to read a PDF. See core/pdf.py.
 PDF_WORKER = "--pdf-worker"
+KEY_ENV = "DOME_COPILOT_KEY"
+ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
+
+DONE = 0
+NOT_VALID = 1
+BAD_REQUEST = 2
+NOT_ML = 3
+MODEL_FAULT = 4
+CANCELLED = 130
+
+# Fatal error codes of a run that come from the files given, not from the model.
+INPUT_CODES = frozenset({"bad_pdf", "no_text", "too_long"})
+
+COMING = {
+    "serve": "Open Copilot in your browser.",
+    "providers": "List the model providers Copilot knows.",
+    "save-draft": "Save a draft to DOME Registry.",
+    "mcp": "Offer Copilot to an AI assistant as an MCP server.",
+}
+
+
+def say(line: str) -> None:
+    print(line, file=sys.stderr, flush=True)
+
+
+def _add_run(commands: Any) -> None:
+    found = commands.add_parser(
+        "run",
+        allow_abbrev=False,
+        help="Draft a DOME entry from a paper.",
+        description=(
+            "Draft a DOME entry from a paper. The key is read from the environment variable "
+            f"named by --key-env, or from {KEY_ENV}, and never from the command line, so that "
+            "it stays out of your shell history. Exit codes: 0 done, 2 a bad request, 3 not a "
+            "machine learning paper, 4 a fault of the model or provider, 130 cancelled."
+        ),
+        epilog=(
+            "A model on your own computer or network may take 3 hours a run and 30 minutes a "
+            "call, and any other model 20 minutes and 5. Set DOME_COPILOT_RUN_SECONDS and "
+            "DOME_COPILOT_CALL_SECONDS to change that."
+        ),
+    )
+    found.add_argument(
+        "pdfs", nargs="+", type=Path, metavar="PDF", help="the paper, then any supplements"
+    )
+    found.add_argument("--base-url", required=True, metavar="URL", help="the address of the model")
+    found.add_argument("--model", required=True, metavar="NAME", help="the name of the model")
+    found.add_argument("--key-env", metavar="VAR", help="the environment variable with the key")
+    found.add_argument(
+        "--pipeline",
+        choices=("1", "2"),
+        default="2",
+        help="which pipeline drafts the answers, 2 if not given",
+    )
+    found.add_argument(
+        "--out",
+        type=Path,
+        default=Path("entry.json"),
+        metavar="FILE",
+        help="where to save the entry, entry.json if not given",
+    )
+    found.add_argument(
+        "--evidence", type=Path, metavar="FILE", help="where to save the quotes and their pages"
+    )
+    found.add_argument(
+        "--events", type=Path, metavar="FILE", help="where to save every event, one to a line"
+    )
+    found.add_argument(
+        "--max-cost-usd",
+        type=float,
+        metavar="N",
+        help="stop at N US dollars, for a model with a known price",
+    )
+    found.add_argument("--thinking", action="store_true", help="let the model think first")
+    found.set_defaults(handler=_run)
+
+
+def _add_validate(commands: Any) -> None:
+    found = commands.add_parser(
+        "validate",
+        allow_abbrev=False,
+        help="Check an entry against DOME schema v1.0.0.",
+        description="Check an entry against DOME schema v1.0.0. Exits 0 when it fits, 1 if not.",
+    )
+    found.add_argument("entry", type=Path, metavar="ENTRY.json")
+    found.set_defaults(handler=_validate)
+
+
+def _add_coming(commands: Any, name: str, about: str) -> None:
+    found = commands.add_parser(name, help=about, description=about)
+    found.set_defaults(handler=_coming)
+
+
+COMMANDS: list[Callable[[Any], None]] = [_add_run, _add_validate]
 
 
 def parser() -> argparse.ArgumentParser:
     found = argparse.ArgumentParser(
         prog="dome-copilot",
+        allow_abbrev=False,
         description="Draft a DOME entry from a paper with the model of your choice.",
     )
     found.add_argument("--version", action="version", version=f"dome-copilot {__version__}")
+    commands = found.add_subparsers(dest="command", metavar="COMMAND")
+    for add in COMMANDS:
+        add(commands)
+    for name, about in COMING.items():
+        _add_coming(commands, name, about)
     return found
 
 
@@ -26,6 +144,214 @@ def main(argv: Sequence[str] | None = None) -> int:
         from .core import pdfworker
 
         return pdfworker.main(args[1:])
-    parser().parse_args(args)
-    parser().print_help()
-    return 0
+    found = parser()
+    chosen = found.parse_args(args)
+    if chosen.command is None:
+        found.print_help()
+        return DONE
+    return chosen.handler(chosen)
+
+
+def _coming(_: argparse.Namespace) -> int:
+    say("Coming in this release: not wired yet")
+    return BAD_REQUEST
+
+
+def _validate(args: argparse.Namespace) -> int:
+    from .entry import Invalid, validate
+
+    try:
+        document = json.loads(args.entry.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        say(f"{args.entry} was not found.")
+        return BAD_REQUEST
+    except (OSError, UnicodeDecodeError, ValueError):
+        say(f"{args.entry} could not be read as JSON.")
+        return BAD_REQUEST
+    if not isinstance(document, dict):
+        say(f"{args.entry} does not hold one JSON object, so it does not fit DOME schema v1.0.0.")
+        return NOT_VALID
+    try:
+        validate(document)
+    except Invalid as invalid:
+        say(f"{args.entry} does not fit DOME schema v1.0.0:")
+        for problem in invalid.problems:
+            say(f"  {problem}")
+        return NOT_VALID
+    say(f"{args.entry} fits DOME schema v1.0.0.")
+    return DONE
+
+
+def _key(args: argparse.Namespace) -> str | None:
+    """The key from the environment. None after a message when it cannot be found."""
+    if args.key_env is None:
+        return os.environ.get(KEY_ENV, "")
+    # The value is never shown, in case it is the key itself.
+    if not ENV_NAME.fullmatch(args.key_env):
+        say("--key-env takes the name of an environment variable, not the key itself.")
+        return None
+    key = os.environ.get(args.key_env, "")
+    if not key:
+        say(f"{args.key_env} is not set, so set it to your key or leave out --key-env.")
+        return None
+    return key
+
+
+def _read_pdfs(paths: Sequence[Path]) -> list[bytes] | None:
+    from .draft import MAX_FILE
+
+    found = []
+    for path in paths:
+        try:
+            with open(path, "rb") as handle:
+                # One byte more than allowed is enough for draft() to refuse a file too large.
+                found.append(handle.read(MAX_FILE + 1))
+        except FileNotFoundError:
+            say(f"{path} was not found.")
+            return None
+        except OSError:
+            say(f"{path} could not be read.")
+            return None
+    return found
+
+
+class Progress:
+    """Keeps each event, saves it to the events file, and writes a short line to stderr."""
+
+    def __init__(self, events_file: Any) -> None:
+        self.events: list[dict[str, Any]] = []
+        self._file = events_file
+        self._done = -1
+
+    async def __call__(self, event: dict[str, Any]) -> None:
+        self.events.append(event)
+        if self._file is not None:
+            self._file.write(json.dumps(event, ensure_ascii=False) + "\n")
+            self._file.flush()
+        line = self._line(event)
+        if line:
+            say(line)
+
+    def _line(self, event: dict[str, Any]) -> str | None:
+        kind = event.get("type")
+        if kind == "stage":
+            return str(event.get("message", ""))
+        if kind == "started":
+            pages = event.get("pages") or 0
+            read = f", {pages} pages read" if pages else ""
+            return f"Model {event.get('model')}{read}."
+        if kind == "progress" and event.get("done") != self._done:
+            self._done = event.get("done", 0)
+            return f"{self._done} of {event.get('total')} done."
+        if kind == "warning":
+            return f"Warning: {event.get('message')}"
+        if kind == "error":
+            return f"{'Stopped' if event.get('fatal') else 'Note'}: {event.get('message')}"
+        if kind == "done":
+            return f"Finished with {event.get('answers')} answers."
+        return None
+
+    def fatal(self) -> dict[str, Any] | None:
+        return next((e for e in self.events if e.get("type") == "error" and e.get("fatal")), None)
+
+    def finished(self) -> bool:
+        return any(e.get("type") == "done" for e in self.events)
+
+    def cost(self) -> float | None:
+        used = [e for e in self.events if e.get("type") == "usage"]
+        value = used[-1].get("costUsd") if used else None
+        return value if isinstance(value, int | float) else None
+
+
+def _run(args: argparse.Namespace) -> int:
+    from .draft import BadRequest, model
+    from .providers import address
+
+    for path in (args.out, args.evidence, args.events):
+        if path is not None and not path.parent.is_dir():
+            say(f"The folder for {path} does not exist, so create it or choose another.")
+            return BAD_REQUEST
+    key = _key(args)
+    if key is None:
+        return BAD_REQUEST
+    try:
+        chosen = model(args.base_url, args.model, key, thinking=args.thinking)
+    except BadRequest as bad:
+        say(bad.message)
+        return BAD_REQUEST
+    pdfs = _read_pdfs(args.pdfs)
+    if pdfs is None:
+        return BAD_REQUEST
+    events_file = None
+    if args.events is not None:
+        try:
+            events_file = open(args.events, "w", encoding="utf-8")  # noqa: SIM115
+        except OSError:
+            say(f"{args.events} could not be written.")
+            return BAD_REQUEST
+    try:
+        progress = Progress(events_file)
+        code = _draft(args, chosen, pdfs, progress)
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        say("Cancelled, and nothing was saved.")
+        return CANCELLED
+    finally:
+        if events_file is not None:
+            events_file.close()
+    if code is not None:
+        return code
+    return _write(args, progress, address.check(args.base_url).host)
+
+
+def _draft(
+    args: argparse.Namespace, chosen: Any, pdfs: list[bytes], progress: Progress
+) -> int | None:
+    """Runs the draft. The exit code when it did not finish, None when it did."""
+    from . import draft as library
+
+    try:
+        asyncio.run(
+            library.draft(
+                chosen,
+                progress,
+                pdfs=pdfs,
+                pipeline=args.pipeline,
+                max_cost_usd=args.max_cost_usd,
+            )
+        )
+    except library.BadRequest as bad:
+        say(bad.message)
+        return BAD_REQUEST
+    fatal = progress.fatal()
+    if fatal is not None:
+        code = fatal.get("code")
+        if code == "not_ml":
+            return NOT_ML
+        return BAD_REQUEST if code in INPUT_CODES else MODEL_FAULT
+    if not progress.finished():
+        say("The run ended before it finished, please try again.")
+        return MODEL_FAULT
+    return None
+
+
+def _write(args: argparse.Namespace, progress: Progress, host: str) -> int:
+    from .entry import Invalid, build
+
+    try:
+        made = build(progress.events, host=host)
+    except Invalid:
+        say("The draft does not fit DOME schema v1.0.0, so it was not saved.")
+        return MODEL_FAULT
+    for path, document in ((args.out, made.entry), (args.evidence, made.evidence)):
+        if path is None:
+            continue
+        try:
+            path.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", "utf-8")
+        except OSError:
+            say(f"{path} could not be written.")
+            return BAD_REQUEST
+        say(f"Saved {path}.")
+    cost = progress.cost()
+    if cost is not None:
+        say(f"The run cost about {cost:.4f} US dollars.")
+    return DONE
