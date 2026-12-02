@@ -1,0 +1,25 @@
+DOME Copilot Local
+Copyright (c) 2026 DOME Registry contributors
+Licensed under the MIT License, in the LICENSE file.
+
+This repository includes files that are not ours.
+
+1. Prompts and questionnaire from dome-copilot by IFCA Advanced Computing
+
+   Source:   https://github.com/IFCA-Advanced-Computing/dome-copilot
+   Commit:   e157c7b56b2ef326dd9b3523b270591ba65a3542, folder etc/v2
+   Licence:  Apache License 2.0
+   Here:     src/dome_copilot/vendor/dome-copilot/, with the Apache licence beside the files
+
+   The files are copied without change. src/dome_copilot/vendor/dome-copilot.lock.json holds
+   their sha256 sums and a test checks them. The wrapper around these prompts is ours and is in
+   src/dome_copilot/core/prompts.py and prompts2.py.
+
+2. DOME schema v1.0.0 from BioComputingUP/dome-schema
+
+   Source:   https://github.com/BioComputingUP/dome-schema
+   Commit:   e32303ae4550ab395bed38215aebadafcd49bae2, folder releases/v1.0.0
+   Here:     src/dome_copilot/schema/v1.0.0/, with sums in src/dome_copilot/schema/dome-schema.lock.json
+
+The rest of the Copilot code comes from DOME Registry v3, under the same MIT licence as this
+repository. UPSTREAM.md says from which commit and which files.
