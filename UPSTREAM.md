@@ -1,0 +1,56 @@
+# Upstream
+
+Most of the Copilot code here comes from DOME Registry v3 (`gavinf97/dome-registry-v3`, private), so that a fix made there can be carried across, and the other way round.
+
+Lifted from commit `e555901b06b98d26ab4ad401d026820686d4c0d5` on 2 December 2026.
+
+To see what changed upstream since then, run this in a v3 checkout:
+
+```
+git diff e555901b06b98d26ab4ad401d026820686d4c0d5 HEAD -- registry-copilot/copilot registry-copilot/tests registry-copilot/vendor schema
+```
+
+## Code
+
+| Here | From v3 | Changes |
+|---|---|---|
+| `src/dome_copilot/core/pdfworker.py` | `registry-copilot/copilot/pdfworker.py` | Wording of one comment |
+| `src/dome_copilot/core/pdf.py`, `textutil.py`, `hostile.py`, `parse.py`, `fields.py`, `publication.py`, `licences.py`, `detail_values.py`, `prompts2.py`, `errors.py` | `registry-copilot/copilot/` | None |
+| `src/dome_copilot/core/prompts.py` | `registry-copilot/copilot/prompts.py` | Reads the vendored files through `importlib.resources`. The words are unchanged |
+| `src/dome_copilot/core/details.py` | `registry-copilot/copilot/details.py` | Reads `schema/details` and its lock through `importlib.resources` |
+| `src/dome_copilot/core/run.py` | `registry-copilot/copilot/run.py` | Imports `providers` from its new place, a `TypeVar` in place of the Python 3.12 generic, logger name, comments |
+| `src/dome_copilot/core/pipeline2.py` | `registry-copilot/copilot/pipeline2.py` | Logger name |
+| `src/dome_copilot/core/cost.py` | `registry-copilot/copilot/cost.py` | One comment |
+| `src/dome_copilot/core/config_file.py`, `models.json` | `registry-copilot/copilot/` | Read through `importlib.resources`. The `default` model is gone |
+| `src/dome_copilot/core/logs.py` | `registry-copilot/copilot/logs.py` | Logger names start with `dome_copilot` |
+| `src/dome_copilot/providers/caller.py` | `registry-copilot/copilot/providers.py` | No relay, no shared default, no own key flag, no Authorization header without a key, the new address rule |
+| `src/dome_copilot/providers/address.py` | `registry-copilot/copilot/address.py` | Written again for a local app: https to any host and port, plain http only to this computer and private networks |
+| `src/dome_copilot/draft.py` | `registry-copilot/copilot/app.py` (`_job`) and `upload.py` (limits) | New library entry point in place of the HTTP service |
+| `src/dome_copilot/entry.py` | none | New |
+
+Not lifted: `app.py`, `upload.py`, `server.py`, `settings.py`, `relay.py`, `address.py`, `__main__.py`. They belong to the Registry service, its shared key, Docker secrets and the relay for typed addresses.
+
+## Files that are not ours
+
+| Here | From v3 | Changes |
+|---|---|---|
+| `src/dome_copilot/vendor/dome-copilot/` and `dome-copilot.lock.json` | `registry-copilot/vendor/` | None to the IFCA files. Our `NOTICE` names the new place of `prompts.py` |
+| `src/dome_copilot/schema/v1.0.0/` | `schema/vendor/v1.0.0/` | None |
+| `src/dome_copilot/schema/dome-schema.lock.json` | `schema/dome-schema.lock.json` | None |
+| `src/dome_copilot/schema/details/` | `schema/details/` (`CURRENT`, `v0.1.0/details.json`) | None |
+| `src/dome_copilot/schema/details.lock.json` | `registry-copilot/copilot/details.lock.json` | None |
+
+## Tests
+
+| Here | From v3 `registry-copilot/tests/` | Changes |
+|---|---|---|
+| `fake_provider.py`, `make_pdf.py` | same names | The fake no longer answers as the relay |
+| `conftest.py` | `conftest.py` and `serve.py` | Runs a draft in this process through `draft.py` in place of starting the HTTP service |
+| `test_pdf.py`, `test_text.py`, `test_parse.py`, `test_hostile.py`, `test_logs.py` | same names | Imports and logger names |
+| `test_pipeline2.py`, `test_publication.py` | same names | A bad request raises `BadRequest` in place of HTTP 400 |
+| `test_details.py`, `test_vendor.py` | same names | Paths inside the package. `test_vendor.py` also checks the schema files and that the package finds its files |
+| `test_cost.py` | `test_cost.py` | No default model |
+| `test_providers.py` | `test_providers.py` | Relay cases dropped. The step down of a weak host is tested by calling it directly |
+| `test_address.py`, `test_draft.py`, `test_entry.py` | none | New |
+
+Not lifted: `test_relay.py`, `test_service.py`, `test_settings.py`, `serve.py`, `addresses.json`, and the v3 `test_address.py`, because the parts they test are not here.

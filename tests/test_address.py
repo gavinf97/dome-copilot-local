@@ -84,8 +84,8 @@ def test_refused(typed):
     message = caught.value.message
     assert message.endswith(".")
     assert "secret" not in message
-    assert "—" not in message
-    assert "–" not in message
+    assert chr(0x2014) not in message
+    assert chr(0x2013) not in message
 
 
 def test_http_to_a_public_host_says_to_use_https():

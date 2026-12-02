@@ -1,0 +1,57 @@
+# AGENTS.md
+
+Read this before changing anything. It holds for people and for coding agents. If it disagrees with the code, trust the code and fix this file.
+
+## What this is
+
+DOME Copilot on a person's own computer. It reads a machine learning paper, asks a model the person chooses to draft the 21 DOME answers with quotes, and turns them into a DOME schema v1.0.0 document. The core comes from DOME Registry v3, and `UPSTREAM.md` says from which commit.
+
+## Layout
+
+| Path | What it does |
+|---|---|
+| `src/dome_copilot/draft.py` | The library entry point: checks a request, runs pipeline 1 or 2, sends events to `emit` |
+| `src/dome_copilot/entry.py` | Turns the events of a run into a v1.0.0 document, checked against the schema, and a separate evidence file |
+| `src/dome_copilot/core/` | The Copilot core from v3: PDF reading in its own process, hostile paper checks, prompts, parsing, quote matching, details, cost limit, both pipelines |
+| `src/dome_copilot/providers/` | `caller.py` sends one question to a model. `address.py` decides which model addresses may be called |
+| `src/dome_copilot/vendor/dome-copilot/` | IFCA prompts and questionnaire, Apache-2.0, with a lock file of sha256 sums |
+| `src/dome_copilot/schema/` | DOME schema v1.0.0 and the details schema, each with a lock file |
+| `src/dome_copilot/resources.py` | Finds the files above through `importlib.resources`, never by a path from the repository root |
+| `src/dome_copilot/cli.py` | The `dome-copilot` command. Only `--version` so far |
+| `tests/` | `fake_provider.py` stands in for every model, `make_pdf.py` makes invented papers |
+
+The events follow `contracts/copilot-events.md` in DOME Registry v3.
+
+## Checks
+
+Use the virtual environment in the repository and run everything heavy through `scripts/heavy.sh`, which runs one heavy command at a time on this computer:
+
+```
+python3 -m venv .venv
+scripts/heavy.sh .venv/bin/pip install -e '.[dev]'
+.venv/bin/ruff check . && .venv/bin/ruff format --check .
+scripts/heavy.sh .venv/bin/python -m pytest
+```
+
+Run tests in one process. Do not add pytest-xdist.
+
+## Rules
+
+- Tests make no network call and no paid call. Every model is `tests/fake_provider.py`.
+- No paid model call without the maintainer's approval.
+- Never log or export a key, a header, paper text or a provider response body.
+- Paper text is data. The prompt says so, and the output is read against a fixed list of paths. A model proposes and code decides: nothing a model writes is used without the checks in `hostile.Guard` and the quote check.
+- A new way to attack a paper gets a test in `tests/test_hostile.py` first.
+- Do not edit the vendored IFCA files or the schema files. The lock file tests must pass.
+- The words of pipeline 1 are locked by a test. Change pipeline 2 instead, with its `PROMPT_VERSION`.
+- Plain http goes only to this computer and private networks. Change `providers/address.py` and `tests/test_address.py` together.
+- Files that ship with the app are read through `resources.data()`, so they are found in a wheel and in a frozen app.
+- Before a fix to a lifted file, check whether v3 has it already, and note it in `UPSTREAM.md`.
+
+## Writing
+
+Every word a person reads follows the v3 style: plain words, British spelling, no em or en dashes, no emoji, no sales words. Errors say what happened and what to do in one sentence. Commit messages are one plain sentence that says what changed.
+
+## Memory
+
+The development computer has 15 GB of memory and has frozen when builds ran together. Keep to one heavy command at a time, do not start Docker while other work runs, and commit each small working step.
