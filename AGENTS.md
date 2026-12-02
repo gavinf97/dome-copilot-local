@@ -35,6 +35,8 @@ scripts/heavy.sh .venv/bin/python -m pytest
 
 Run tests in one process. Do not add pytest-xdist.
 
+CI in `.github/workflows/ci.yml` runs the same checks on Python 3.11, 3.12 and 3.13. Write for Python 3.11: no `type X =`, no generic `def f[T]`, no quotes of the same kind inside an f-string, and no library call newer than 3.11. Ruff has `target-version = "py311"` and flags the syntax.
+
 ## Rules
 
 - Tests make no network call and no paid call. Every model is `tests/fake_provider.py`.

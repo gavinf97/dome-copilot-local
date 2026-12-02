@@ -13,6 +13,9 @@ from dome_copilot.core.errors import RunError
 
 from .make_pdf import CANARY_SENTENCE, PAPER, make_pdf, paper
 
+# os.kill(pid, 0) ends a process on Windows, and Windows has no resource limits.
+posix_only = pytest.mark.skipif(os.name == "nt", reason="needs POSIX signals and limits")
+
 
 def read(tmp_path: Path, data: bytes) -> list[str]:
     path = tmp_path / "x.pdf"
@@ -70,6 +73,7 @@ def test_a_decompression_bomb_is_stopped(tmp_path):
     assert refused(tmp_path, bomb).code in ("bad_pdf", "no_text", "too_long")
 
 
+@posix_only
 def test_a_slow_file_is_killed(tmp_path, monkeypatch):
     pid_file = tmp_path / "pid"
     worker = tmp_path / "slow.py"
@@ -83,6 +87,7 @@ def test_a_slow_file_is_killed(tmp_path, monkeypatch):
         os.kill(int(pid_file.read_text()), 0)
 
 
+@posix_only
 def test_a_cancel_kills_the_reader(tmp_path, monkeypatch):
     pid_file = tmp_path / "pid"
     worker = tmp_path / "slow.py"
@@ -119,6 +124,7 @@ def test_odd_worker_output_is_refused(tmp_path, monkeypatch, output):
     assert refused(tmp_path, paper()).code in ("bad_pdf", "no_text")
 
 
+@posix_only
 def test_the_worker_has_limits_and_no_settings(tmp_path, monkeypatch):
     monkeypatch.setenv("HTTPS_PROXY", "http://egress:3128")
     worker = tmp_path / "look.py"
@@ -196,7 +202,7 @@ def test_the_reader_flag_counts_only_first_and_is_not_in_the_help(capsys):
     assert "pdf-worker" not in capsys.readouterr().out
 
 
-@pytest.mark.skipif(os.name == "nt", reason="the stand-in app is a shell script")
+@posix_only
 def test_a_frozen_app_reads_a_paper_through_its_own_command(tmp_path, monkeypatch):
     # A stand-in for the frozen app: a program that runs `dome-copilot` with what it is given.
     seen = tmp_path / "seen"
