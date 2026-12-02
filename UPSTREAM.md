@@ -14,8 +14,9 @@ git diff e555901b06b98d26ab4ad401d026820686d4c0d5 HEAD -- registry-copilot/copil
 
 | Here | From v3 | Changes |
 |---|---|---|
-| `src/dome_copilot/core/pdfworker.py` | `registry-copilot/copilot/pdfworker.py` | Wording of one comment |
-| `src/dome_copilot/core/pdf.py`, `textutil.py`, `hostile.py`, `parse.py`, `fields.py`, `publication.py`, `licences.py`, `detail_values.py`, `prompts2.py`, `errors.py` | `registry-copilot/copilot/` | None |
+| `src/dome_copilot/core/pdfworker.py` | `registry-copilot/copilot/pdfworker.py` | Wording of one comment. Runs on Windows without `resource`, leaves out a limit that macOS refuses, and `main` takes its arguments so a frozen app can call it |
+| `src/dome_copilot/core/pdf.py` | `registry-copilot/copilot/pdf.py` | Starts the reader on Linux, macOS and Windows, and as `--pdf-worker` of a frozen app |
+| `src/dome_copilot/core/textutil.py`, `hostile.py`, `parse.py`, `fields.py`, `publication.py`, `licences.py`, `detail_values.py`, `prompts2.py`, `errors.py` | `registry-copilot/copilot/` | None |
 | `src/dome_copilot/core/prompts.py` | `registry-copilot/copilot/prompts.py` | Reads the vendored files through `importlib.resources`. The words are unchanged |
 | `src/dome_copilot/core/details.py` | `registry-copilot/copilot/details.py` | Reads `schema/details` and its lock through `importlib.resources` |
 | `src/dome_copilot/core/run.py` | `registry-copilot/copilot/run.py` | Imports `providers` from its new place, a `TypeVar` in place of the Python 3.12 generic, logger name, comments |

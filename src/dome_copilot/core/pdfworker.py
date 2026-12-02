@@ -1,6 +1,7 @@
 """Reads one PDF and prints JSON. Runs in its own process, so a bad file cannot harm the app.
 
 Usage: python -I -B pdfworker.py FILE MAX_PAGES MAX_CHARACTERS [plain]
+       dome-copilot --pdf-worker FILE MAX_PAGES MAX_CHARACTERS [plain]   (a frozen app)
 It imports nothing from this package and gets no settings, keys or proxy address.
 
 Text that a reader cannot see is left out, because a paper can use it to give a model orders. With
@@ -9,9 +10,14 @@ Text that a reader cannot see is left out, because a paper can use it to give a 
 
 import ctypes
 import json
-import resource
 import sys
 import time
+from collections.abc import Sequence
+
+try:
+    import resource
+except ImportError:  # Windows has no resource limits. See limit().
+    resource = None  # type: ignore[assignment]
 
 MEMORY = 512 * 1024 * 1024
 CPU_SECONDS = 45
@@ -30,6 +36,16 @@ INVISIBLE_MODES = (3, 7)
 
 
 def limit() -> None:
+    """Limits memory, CPU time, files and open handles where the system offers it.
+
+    Linux must accept every limit, or the worker stops before it reads anything. macOS refuses
+    some of them, such as the address space, so a limit it refuses is left out there. Windows has
+    no resource module: there the parent's wall clock and its cap on the output are the only
+    limits, and the paper is already at most 20 MB. A job object could add a memory limit on
+    Windows later.
+    """
+    if resource is None:
+        return
     for kind, value in (
         (resource.RLIMIT_AS, MEMORY),
         (resource.RLIMIT_CPU, CPU_SECONDS),
@@ -37,14 +53,23 @@ def limit() -> None:
         (resource.RLIMIT_CORE, 0),
         (resource.RLIMIT_NOFILE, 32),
     ):
+        _set(kind, value)
+
+
+def _set(kind: int, value: int) -> None:
+    try:
         resource.setrlimit(kind, (value, value))
+    except (ValueError, OSError):
+        if sys.platform.startswith("linux"):
+            raise
 
 
 def read(path: str, max_pages: int, max_characters: int, draw: bool) -> dict:
     import pypdfium2 as pdfium
     import pypdfium2.raw as raw
 
-    resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
+    if resource is not None:
+        _set(resource.RLIMIT_NPROC, 0)
     with open(path, "rb") as handle:
         data = handle.read()
     if b"%PDF-" not in data[:1024]:
@@ -253,16 +278,20 @@ class Sheet:
         return " ".join("".join(self._char(i) for i in range(a, b)) for a, b in dropped)
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> int:
+    """FILE MAX_PAGES MAX_CHARACTERS [plain]. Any fault is a JSON error, never a traceback."""
+    args = list(sys.argv[1:] if argv is None else argv)
     limit()
     try:
-        result = read(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), "plain" not in sys.argv[4:])
+        result = read(args[0], int(args[1]), int(args[2]), "plain" not in args[3:])
     except MemoryError:
         result = {"error": "too_long"}
     except Exception:
         result = {"error": "malformed"}
     sys.stdout.write(json.dumps(result))
+    sys.stdout.flush()
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

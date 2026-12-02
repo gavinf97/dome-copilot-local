@@ -1,18 +1,36 @@
-"""Runs the PDF reader in a process of its own, with limits, and checks what comes back."""
+"""Runs the PDF reader in a process of its own, with limits, and checks what comes back.
+
+The reader is a new process started with subprocess, not multiprocessing: nothing is pickled,
+nothing of the app is imported again, and the parent can kill it whatever it is doing. From a
+source or wheel install it is `python -I -B pdfworker.py`. In a frozen app, such as a PyInstaller
+build, `sys.executable` is the app itself, so the app is started again with `--pdf-worker` and
+its entry point hands the rest to `pdfworker.main` before anything else runs.
+"""
 
 import asyncio
 import contextlib
 import json
 import os
 import signal
+import subprocess
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from .errors import RunError
 from .textutil import clean
 
 WORKER = Path(__file__).with_name("pdfworker.py")
+# The first argument that makes a frozen app run as the PDF reader. Not shown in any help.
+WORKER_FLAG = "--pdf-worker"
+# The root of the drive, so the reader finds no module in the folder it starts in.
+START_FOLDER = os.path.abspath(os.sep)
+# Windows needs these to start Python at all. Nothing else of the person's settings is passed on.
+WINDOWS_KEEP = ("SYSTEMROOT", "WINDIR", "TEMP", "TMP")
+# A one-file PyInstaller app sets these, so that a copy it starts uses the files it has unpacked.
+FROZEN_KEEP = ("_PYI_", "_MEIPASS")
 MAX_PAGES = 300
 MAX_CHARACTERS = 600_000
 WALL_SECONDS = 60
@@ -76,22 +94,62 @@ async def read_pages(path: Path) -> list[str]:
     return (await read_paper(path)).pages
 
 
+def is_frozen() -> bool:
+    return bool(getattr(sys, "frozen", False))
+
+
+def worker_command(*args: str, frozen: bool | None = None) -> list[str]:
+    """The command that starts the reader with these arguments."""
+    if is_frozen() if frozen is None else frozen:
+        return [sys.executable, WORKER_FLAG, *args]
+    return [sys.executable, "-I", "-B", str(WORKER), *args]
+
+
+def worker_environment(
+    environ: Mapping[str, str] | None = None,
+    *,
+    windows: bool | None = None,
+    frozen: bool | None = None,
+) -> dict[str, str]:
+    """A bare environment, so the reader gets no key, proxy address or Python settings."""
+    environ = os.environ if environ is None else environ
+    windows = os.name == "nt" if windows is None else windows
+    frozen = is_frozen() if frozen is None else frozen
+    if windows:
+        found = {name: environ[name] for name in WINDOWS_KEEP if name in environ}
+    else:
+        found = {"PATH": "/usr/bin:/bin"}
+    if frozen:
+        found |= {k: v for k, v in environ.items() if k.startswith(FROZEN_KEEP)}
+    return found
+
+
+def _start_options() -> dict[str, Any]:
+    if os.name == "nt":
+        # Its own process group and no console window. Windows has no sessions to start.
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+        return {"creationflags": flags}
+    return {"start_new_session": True}
+
+
+def _kill(process: asyncio.subprocess.Process) -> None:
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        if os.name == "nt":
+            process.kill()
+        else:
+            # The whole group, in case the reader started anything.
+            os.killpg(process.pid, signal.SIGKILL)
+
+
 async def _read(path: Path, *more: str) -> Paper:
     process = await asyncio.create_subprocess_exec(
-        sys.executable,
-        "-I",
-        "-B",
-        str(WORKER),
-        str(path),
-        str(MAX_PAGES),
-        str(MAX_CHARACTERS),
-        *more,
+        *worker_command(str(path), str(MAX_PAGES), str(MAX_CHARACTERS), *more),
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
-        env={"PATH": "/usr/bin:/bin"},
-        cwd="/",
-        start_new_session=True,
+        env=worker_environment(),
+        cwd=START_FOLDER,
+        **_start_options(),
     )
     # JSON escapes can make one character six bytes long.
     cap = MAX_CHARACTERS * 6 + 10_000
@@ -107,11 +165,12 @@ async def _read(path: Path, *more: str) -> Paper:
     except TimeoutError:
         raise fault("timeout") from None
     finally:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
+        _kill(process)
         await asyncio.shield(process.wait())
     if process.returncode != 0:
-        raise fault("timeout" if process.returncode == -signal.SIGXCPU else "malformed")
+        # The CPU limit ends the reader with SIGXCPU, which Windows does not have.
+        cpu = getattr(signal, "SIGXCPU", None)
+        raise fault("timeout" if cpu and process.returncode == -cpu else "malformed")
     try:
         result = json.loads(output)
     except ValueError:

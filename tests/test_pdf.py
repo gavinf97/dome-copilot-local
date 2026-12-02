@@ -1,10 +1,14 @@
 import asyncio
+import json
 import os
+import shlex
+import sys
 from pathlib import Path
 
 import pytest
 
-from dome_copilot.core import pdf
+from dome_copilot import cli
+from dome_copilot.core import pdf, pdfworker
 from dome_copilot.core.errors import RunError
 
 from .make_pdf import CANARY_SENTENCE, PAPER, make_pdf, paper
@@ -132,3 +136,79 @@ def test_the_worker_has_limits_and_no_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(pdf, "WORKER", worker)
     page = read(tmp_path, paper())[0]
     assert page.startswith("[[536870912, 45, 0, 0], false")
+
+
+def test_the_reader_is_this_python_from_a_source_install():
+    command = pdf.worker_command("x.pdf", "300", "600000", frozen=False)
+    assert command == [sys.executable, "-I", "-B", str(pdf.WORKER), "x.pdf", "300", "600000"]
+
+
+def test_a_frozen_app_starts_itself_as_the_reader():
+    command = pdf.worker_command("x.pdf", "300", "600000", "plain", frozen=True)
+    assert command == [sys.executable, "--pdf-worker", "x.pdf", "300", "600000", "plain"]
+    assert pdf.WORKER_FLAG == cli.PDF_WORKER
+
+
+def test_the_reader_gets_a_bare_environment():
+    person = {
+        "PATH": "/home/me/bin",
+        "HTTPS_PROXY": "http://egress:3128",
+        "DOME_COPILOT_KEY": "sk-canary",
+        "PYTHONPATH": "/home/me/evil",
+        "SYSTEMROOT": r"C:\Windows",
+        "TEMP": r"C:\Temp",
+        "_PYI_APPLICATION_HOME_DIR": "/home/me/_MEI1",
+        "_MEIPASS2": "/home/me/_MEI1",
+    }
+    assert pdf.worker_environment(person, windows=False, frozen=False) == {"PATH": "/usr/bin:/bin"}
+    assert pdf.worker_environment(person, windows=True, frozen=False) == {
+        "SYSTEMROOT": r"C:\Windows",
+        "TEMP": r"C:\Temp",
+    }
+    frozen = pdf.worker_environment(person, windows=True, frozen=True)
+    assert frozen["_PYI_APPLICATION_HOME_DIR"] == frozen["_MEIPASS2"] == "/home/me/_MEI1"
+    assert not {"PATH", "HTTPS_PROXY", "DOME_COPILOT_KEY", "PYTHONPATH"} & set(frozen)
+
+
+def test_the_command_reads_a_pdf_when_started_as_the_reader(tmp_path, monkeypatch, capsys):
+    # The limits would hold for the rest of the tests in this process, so they are left out here.
+    monkeypatch.setattr(pdfworker, "resource", None)
+    path = tmp_path / "x.pdf"
+    path.write_bytes(paper())
+    assert cli.main(["--pdf-worker", str(path), "300", "600000", "plain"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert CANARY_SENTENCE in result["pages"][0]
+
+
+@pytest.mark.parametrize("args", [[], ["x.pdf"], ["x.pdf", "many", "pages"]])
+def test_the_reader_gives_an_error_for_bad_arguments(monkeypatch, capsys, args):
+    monkeypatch.setattr(pdfworker, "resource", None)
+    assert cli.main(["--pdf-worker", *args]) == 0
+    assert json.loads(capsys.readouterr().out) == {"error": "malformed"}
+
+
+def test_the_reader_flag_counts_only_first_and_is_not_in_the_help(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["--version", "--pdf-worker"])
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    assert "pdf-worker" not in capsys.readouterr().out
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the stand-in app is a shell script")
+def test_a_frozen_app_reads_a_paper_through_its_own_command(tmp_path, monkeypatch):
+    # A stand-in for the frozen app: a program that runs `dome-copilot` with what it is given.
+    seen = tmp_path / "seen"
+    app = tmp_path / "dome-copilot"
+    app.write_text(
+        f'#!/bin/sh\necho "$1" > {shlex.quote(str(seen))}\n'
+        f'exec {shlex.quote(sys.executable)} -I -B -m dome_copilot "$@"\n'
+    )
+    app.chmod(0o755)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(app))
+    pages = read(tmp_path, paper())
+    assert len(pages) == len(PAPER)
+    assert CANARY_SENTENCE in pages[0]
+    assert seen.read_text().strip() == "--pdf-worker"
