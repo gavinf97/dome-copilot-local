@@ -15,6 +15,9 @@ from dome_copilot.core.details import schema as details_schema
 from dome_copilot.core.fields import NULL_TEXT, SECTIONS
 
 GATE = {"isMachineLearning": True, "reason": "It trains a random forest."}
+# A reply made with this count of prompt tokens gets a count from the size of the request in its
+# place, at least 3000, as a real service reads the whole prompt. Give a number to set it.
+AS_SENT = -1
 
 
 def section_of(task: str) -> str | None:
@@ -78,7 +81,7 @@ def good_answers(section: str) -> dict[str, Any]:
     return {"answers": answers}
 
 
-def openai_reply(text: str, finish: str = "stop", prompt: int = 3000, cached: int = 0) -> bytes:
+def openai_reply(text: str, finish: str = "stop", prompt: int = AS_SENT, cached: int = 0) -> bytes:
     return json.dumps(
         {
             "choices": [
@@ -93,14 +96,14 @@ def openai_reply(text: str, finish: str = "stop", prompt: int = 3000, cached: in
     ).encode()
 
 
-def anthropic_reply(text: str, stop: str = "end_turn") -> bytes:
+def anthropic_reply(text: str, stop: str = "end_turn", written: int = AS_SENT) -> bytes:
     return json.dumps(
         {
             "content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": text}],
             "stop_reason": stop,
             "usage": {
                 "input_tokens": 100,
-                "cache_creation_input_tokens": 2900,
+                "cache_creation_input_tokens": written,
                 "cache_read_input_tokens": 0,
                 "output_tokens": 200,
             },
@@ -109,7 +112,7 @@ def anthropic_reply(text: str, stop: str = "end_turn") -> bytes:
 
 
 def ollama_reply(
-    text: str, done_reason: str = "stop", prompt: int = 3000, cached: int = 0
+    text: str, done_reason: str = "stop", prompt: int = AS_SENT, cached: int = 0
 ) -> bytes:
     """The shape of a non-streamed /api/chat answer, from https://docs.ollama.com/api/chat."""
     return json.dumps(
@@ -135,6 +138,29 @@ def ollama_show(context_length: int | None = 131072, arch: str = "gemma4") -> by
 
 
 Reply = tuple[int, dict[str, str], bytes]
+
+
+def as_sent(entry: dict[str, Any], reply: Reply) -> Reply:
+    """The reply with each AS_SENT count of prompt tokens filled from the size of the request."""
+    status, headers, data = reply
+    try:
+        found = json.loads(data)
+    except ValueError:
+        return reply
+    if not isinstance(found, dict):
+        return reply
+    read = max(3000, len(json.dumps(entry["body"]).encode()) // 4)
+    usage = found.get("usage") if isinstance(found.get("usage"), dict) else {}
+    filled = False
+    for holder, name, value in (
+        (usage, "prompt_tokens", read),
+        (usage, "cache_creation_input_tokens", read - 100),
+        (found, "prompt_eval_count", read),
+    ):
+        if holder.get(name) == AS_SENT:
+            holder[name] = value
+            filled = True
+    return (status, headers, json.dumps(found).encode()) if filled else reply
 
 
 class FakeProvider:
@@ -180,7 +206,7 @@ class FakeProvider:
                 number = len(fake.requests)
                 time.sleep(fake.delay)
                 reply = fake.script(entry, number) if fake.script else None
-                self._send(reply or fake.default(entry))
+                self._send(as_sent(entry, reply or fake.default(entry)))
 
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._server.daemon_threads = True

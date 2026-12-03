@@ -110,9 +110,13 @@ def all_questions() -> str:
     return _ALL.format(count=len(PATHS), sections=len(SECTIONS), questions="\n\n".join(blocks))
 
 
+# The reason in the example of the review. A model that copies it has given no reason.
+EXAMPLE_REASON = "One short sentence."
+
+
 @lru_cache(maxsize=1)
 def draft_all_task() -> str:
-    sample = '{"value": "Label: content", "quote": "words copied from the paper", '
+    sample = f'{{"value": "{prompts.EXAMPLE_VALUE}", "quote": "{prompts.EXAMPLE_QUOTE}", '
     sample += '"page": 3, "document": 0}'
     rows = ",\n".join(f'  "{path}": {sample}' for path in PATHS)
     example = '{"answers": {\n' + rows + "\n}}"

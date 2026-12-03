@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, TypeVar
 
-from ..providers import Call, Caller, Completion, LostCall
+from ..providers import Call, Caller, Completion, CutPrompt, LostCall
 from . import detail_values, hostile, parse, prompts, publication
 from .cost import Ledger, estimate_tokens
 from .details import schema as details_schema
@@ -78,6 +78,8 @@ class Run:
         self._system = prompts.details_system_prompt() if self._details else prompts.system_prompt()
         self._has_pages = True
         self._documents: list[list[str]] = []
+        # Answers with a value and a quote that was found in the paper.
+        self._verified = 0
         self._paper = ""
         self._paper_tokens = 0
         self._findings = hostile.Findings()
@@ -151,6 +153,9 @@ class Run:
         await self._stage("drafting", "Drafting details." if self._details else "Drafting answers.")
         await self._progress()
         await self._draft()
+        if not self._details and not self._verified:
+            # Nothing the model wrote could be found in the paper, so the draft is of no use.
+            await self._warning({"code": "draft_unusable", "document": 0, "page": None})
         await self._emit({"type": "done", "answers": self._done})
 
     async def _read(self) -> None:
@@ -169,7 +174,7 @@ class Run:
         self._paper = prompts.paper_block(self._documents, title, pages=self._has_pages)
         self._paper_tokens = estimate_tokens(self._system + self._paper)
         self._finder = QuoteFinder(self._documents)
-        self._guard = hostile.Guard(self._documents, self._findings, self._system)
+        self._guard = hostile.Guard(self._documents, self._findings, self._system, prompts.EXAMPLES)
         if self._details:
             self._evidence = detail_values.Evidence(self._documents)
 
@@ -270,6 +275,12 @@ class Run:
             job.ledger.lost(held)
             await self._usage()
             raise lost.error from None
+        except CutPrompt as cut:
+            # The call was made, so it counts, but its answer rests on part of the prompt.
+            used = cut.completion
+            job.ledger.settle(held, used.input_miss, used.input_hit, used.output)
+            await self._usage()
+            raise
         except RunError:
             job.ledger.release(held)
             raise
@@ -387,14 +398,10 @@ class Run:
 
     async def _send(self, answer: parse.Answer) -> None:
         self._done += 1
-        await self._emit(
-            {
-                "type": "answer",
-                "path": answer.path,
-                "value": answer.value,
-                **self._source(answer, self._find(answer)),
-            }
-        )
+        source = self._source(answer, self._find(answer))
+        if answer.value != NULL_TEXT and source["quoteVerified"]:
+            self._verified += 1
+        await self._emit({"type": "answer", "path": answer.path, "value": answer.value, **source})
 
     async def _section_details(self, name: str) -> None:
         schema = details_schema()

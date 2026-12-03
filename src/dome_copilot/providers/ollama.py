@@ -303,9 +303,13 @@ class OllamaCaller:
                 raise LostCall(_cut_off()) from None
             if status == 200:
                 try:
-                    return parse(json.loads(data))
+                    result = parse(json.loads(data))
                 except (ValueError, RecursionError):
                     raise LostCall(_cut_off()) from None
+                # No check of the count read here: num_ctx is set from the size of the paper and a
+                # paper that cannot fit is refused before the call, while Ollama may count only
+                # the tokens it did not have in its cache, which would stop a whole prompt.
+                return result
             error = fault(status, data, base)
             words = _words(data)
             if status in RETRY_STATUS and attempt < MAX_TRIES:

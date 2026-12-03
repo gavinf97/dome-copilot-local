@@ -153,8 +153,15 @@ def questions(section: str, name: str) -> str:
     return _environment().from_string(_read("prompt-query.jinja")).render(section=values).strip()
 
 
+# The made-up values of the examples in the prompts. A model that copies them has drafted nothing,
+# so hostile.Guard refuses any answer that holds one, whatever its length.
+EXAMPLE_VALUE = "Label: content"
+EXAMPLE_QUOTE = "words copied from the paper"
+EXAMPLES = (EXAMPLE_VALUE, EXAMPLE_QUOTE)
+
+
 def _example(section: str) -> str:
-    sample = '{"value": "Label: content", "quote": "words copied from the paper", '
+    sample = f'{{"value": "{EXAMPLE_VALUE}", "quote": "{EXAMPLE_QUOTE}", '
     sample += '"page": 3, "document": 0}'
     rows = [f'  "{section}/{name}": {sample}' for name in SECTIONS[section]]
     return '{"answers": {\n' + ",\n".join(rows) + "\n}}"

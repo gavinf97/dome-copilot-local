@@ -209,3 +209,39 @@ def test_a_looked_up_paper_that_is_not_the_pdf_is_warned_about(fake):
     fits = {"title": "A random forest for sorting invented marbles"}
     events = run(model(fake.url, "m-1"), known=fits)
     assert "publication_mismatch" not in [w["code"] for w in of(events, "warning")]
+
+
+def test_a_cut_prompt_stops_the_run_and_counts_the_call(fake):
+    from .fake_provider import openai_reply
+
+    def script(entry, _):
+        return 200, {}, openai_reply(fake.text_for(entry), prompt=2051)
+
+    fake.script = script
+    events = run(model(f"{fake.url}/v1", "m-1"))
+    errors = of(events, "error")
+    assert len(errors) == 1
+    assert (errors[0]["code"], errors[0]["fatal"]) == ("too_long", True)
+    assert "read only 2,051 of about" in errors[0]["message"]
+    assert "context window of the model is too small" in errors[0]["message"]
+    assert of(events, "usage")[-1]["inputTokens"] == 2 * 2051
+    assert not of(events, "done")
+
+
+@pytest.mark.parametrize(
+    "address", ["http://localhost:11434", "http://localhost:11434/v1", "http://127.0.0.1:11434/v1"]
+)
+def test_an_ollama_address_uses_the_native_api(address):
+    chosen = model(address, "gemma3:4b")
+    assert (chosen.provider.id, chosen.provider.adapter) == ("ollama", "ollama")
+    assert chosen.provider.base_url == address.removesuffix("/v1")
+
+
+def test_the_openai_address_of_ollama_is_used_only_when_asked_for():
+    chosen = model("http://localhost:11434/v1", "gemma3:4b", provider="ollama-v1")
+    assert (chosen.provider.adapter, chosen.provider.base_url) == (
+        "openai",
+        "http://localhost:11434/v1",
+    )
+    other = model("http://localhost:8080/v1", "m-1")
+    assert (other.provider.id, other.provider.adapter) == ("custom", "openai")

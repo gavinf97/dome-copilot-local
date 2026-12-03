@@ -1,13 +1,18 @@
 """The `dome-copilot` command.
 
     dome-copilot serve [--port N] [--host HOST] [--no-browser]
-    dome-copilot run PAPER.pdf [SUPPLEMENT.pdf ...] (--provider ID | --base-url URL) --model NAME
+    dome-copilot run (PAPER.pdf | DOI | PMID | PMCID) [SUPPLEMENT.pdf ...]
+        (--provider ID | --base-url URL) --model NAME [--id DOI] [--no-publication]
     dome-copilot providers list [--local]
     dome-copilot providers models ID [--base-url URL]
     dome-copilot providers test ID --model NAME [--base-url URL] [--key-env VAR]
     dome-copilot mcp
-    dome-copilot validate entry.json
+    dome-copilot validate entry.json [--evidence evidence.json]
     dome-copilot save-draft entry.json --evidence evidence.json [--registry URL] [--dry-run]
+
+Exit codes: 0 done, 1 the entry does not fit DOME schema v1.0.0, 2 a bad request, 3 not a machine
+learning paper, 4 a fault of the model or provider, 5 a fault of the Registry, 6 a run that saved
+its files but has no answer with a quote found in the paper, 130 cancelled.
 
 Each command is a function that adds its own subparser and sets `handler`, and is listed in
 COMMANDS. A handler takes the parsed arguments and returns the exit code.
@@ -39,6 +44,8 @@ BAD_REQUEST = 2
 NOT_ML = 3
 MODEL_FAULT = 4
 REGISTRY_FAULT = 5
+# The run finished and its files were saved, but no answer has a quote found in the paper.
+DRAFT_UNUSABLE = 6
 CANCELLED = 130
 
 # Fatal error codes of a run that come from the files given, not from the model.
@@ -87,9 +94,13 @@ def _add_run(commands: Any) -> None:
             "entry that runs at another address. The key is read from the environment variable "
             "named by --key-env. Without it, a --provider key saved by the page comes first, then "
             f"DOME_COPILOT_KEY_<ID> in the environment or a .env file, then {KEY_ENV}. A key is "
-            "never read from the command line, so that it stays out of your shell history. Exit "
+            "never read from the command line, so that it stays out of your shell history. The "
+            "title, authors, journal, year and identifiers of the paper are looked up from its "
+            "DOI, PMID or PMCID: the one given as the paper or with --id, or else one printed on "
+            "its first pages. Exit "
             "codes: 0 done, 2 a bad request, 3 not a machine learning paper, 4 a fault of the "
-            "model or provider, 130 cancelled."
+            "model or provider, 6 saved but no answer has a quote found in the paper, 130 "
+            "cancelled."
         ),
         epilog=(
             "A model on your own computer or network may take 3 hours a run and 30 minutes a "
@@ -98,7 +109,24 @@ def _add_run(commands: Any) -> None:
         ),
     )
     found.add_argument(
-        "pdfs", nargs="+", type=Path, metavar="PDF", help="the paper, then any supplements"
+        "pdfs",
+        nargs="*",
+        metavar="PAPER",
+        help=(
+            "the PDF of the paper, or its DOI, PMID or PMCID to read its open full text, then any "
+            "supplements as PDFs"
+        ),
+    )
+    found.add_argument(
+        "--id",
+        dest="paper_id",
+        metavar="ID",
+        help="the DOI, PMID or PMCID of the paper, to look up its title, authors and journal",
+    )
+    found.add_argument(
+        "--no-publication",
+        action="store_true",
+        help="leave the title, authors, journal, year and identifiers empty",
     )
     found.add_argument("--provider", metavar="ID", help="the id of a provider in the list")
     found.add_argument("--base-url", metavar="URL", help="the address of the model")
@@ -144,9 +172,16 @@ def _add_validate(commands: Any) -> None:
         "validate",
         allow_abbrev=False,
         help="Check an entry against DOME schema v1.0.0.",
-        description="Check an entry against DOME schema v1.0.0. Exits 0 when it fits, 1 if not.",
+        description=(
+            "Check an entry against DOME schema v1.0.0, and with --evidence say how many fields "
+            "have an answer and how many of those have a quote found in the paper. Exits 0 when "
+            "it fits, 1 if not, 2 when a file cannot be read."
+        ),
     )
     found.add_argument("entry", type=Path, metavar="ENTRY.json")
+    found.add_argument(
+        "--evidence", type=Path, metavar="FILE", help="the quotes and pages that `run` saved"
+    )
     found.set_defaults(handler=_validate)
 
 
@@ -310,8 +345,12 @@ def _serve(args: argparse.Namespace) -> int:
 
 
 def _validate(args: argparse.Namespace) -> int:
-    from .entry import Invalid, validate
+    from .core.fields import PATHS
+    from .entry import Invalid, tally, validate
 
+    evidence = _read_json(args.evidence) if args.evidence is not None else None
+    if args.evidence is not None and evidence is None:
+        return BAD_REQUEST
     try:
         document = json.loads(args.entry.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -331,6 +370,10 @@ def _validate(args: argparse.Namespace) -> int:
             say(f"  {problem}")
         return NOT_VALID
     say(f"{args.entry} fits DOME schema v1.0.0.")
+    if evidence is not None:
+        answered, found = tally(document, evidence)
+        quotes = "quote" if found == 1 else "quotes"
+        say(f"{answered} of {len(PATHS)} fields answered, {found} {quotes} found in the paper.")
     return DONE
 
 
@@ -472,7 +515,7 @@ class Progress:
             return str(event.get("message", ""))
         if kind == "started":
             pages = event.get("pages") or 0
-            read = f", {pages} pages read" if pages else ""
+            read = f", {pages} {'page' if pages == 1 else 'pages'} read" if pages else ""
             return f"Model {event.get('model')}{read}."
         if kind == "progress" and event.get("done") != self._done:
             self._done = event.get("done", 0)
@@ -491,16 +534,78 @@ class Progress:
     def finished(self) -> bool:
         return any(e.get("type") == "done" for e in self.events)
 
+    def unusable(self) -> bool:
+        """True when no answer has a quote that was found in the paper."""
+        return any(
+            e.get("type") == "warning" and e.get("code") == "draft_unusable" for e in self.events
+        )
+
     def cost(self) -> float | None:
         used = [e for e in self.events if e.get("type") == "usage"]
         value = used[-1].get("costUsd") if used else None
         return value if isinstance(value, int | float) else None
 
 
+def _paper(args: argparse.Namespace) -> tuple[str | None, list[Path]] | None:
+    """The identifier of the paper and the PDFs. None after a message."""
+    from .sources.resolve import IDENTIFIER
+
+    given = list(args.pdfs)
+    identifier = args.paper_id.strip() if args.paper_id else None
+    if identifier is not None and not IDENTIFIER.fullmatch(identifier):
+        say("--id takes a DOI, a PMID or a PMCID, such as 10.1234/abc or PMC123456.")
+        return None
+    first = given[0].strip() if given else ""
+    if first and not Path(first).exists() and IDENTIFIER.fullmatch(first):
+        if identifier is not None:
+            say("Give the identifier of the paper once, as the paper or with --id.")
+            return None
+        identifier = first
+        given = given[1:]
+    if identifier is None and not given:
+        say("Give the PDF of the paper, or its DOI, PMID or PMCID.")
+        return None
+    return identifier, [Path(p) for p in given]
+
+
+def _look_up(identifier: str) -> dict[str, str] | None:
+    """The publication of the paper, or None after a warning. Never fatal."""
+    from .sources.resolve import publication
+
+    try:
+        found = publication(identifier)
+    except Exception:  # A failed lookup must not stop the run.
+        found = None
+    if found is None:
+        say(
+            "Warning: The details of the paper could not be looked up, so the entry has only "
+            "what the paper itself shows."
+        )
+        return None
+    title = " ".join(found.get("title", "").split())
+    if title.isprintable() and title:
+        say(f"Found the paper: {title[:300]}")
+    return found
+
+
+def _printed_id(events: list[dict[str, Any]]) -> str | None:
+    """A DOI, PMCID or PMID that the run found on the first pages of the paper."""
+    printed = {
+        e.get("field"): e.get("value")
+        for e in events
+        if e.get("type") == "publication" and isinstance(e.get("value"), str)
+    }
+    return next((printed[k] for k in ("doi", "pmcid", "pmid") if printed.get(k)), None)
+
+
 def _run(args: argparse.Namespace) -> int:
     from .draft import BadRequest, model
     from .providers import address
 
+    paper = _paper(args)
+    if paper is None:
+        return BAD_REQUEST
+    identifier, pdf_paths = paper
     for path in (args.out, args.evidence, args.events):
         if path is not None and not path.parent.is_dir():
             say(f"The folder for {path} does not exist, so create it or choose another.")
@@ -523,9 +628,17 @@ def _run(args: argparse.Namespace) -> int:
     except BadRequest as bad:
         say(bad.message)
         return BAD_REQUEST
-    pdfs = _read_pdfs(args.pdfs)
+    pdfs = _read_pdfs(pdf_paths)
     if pdfs is None:
         return BAD_REQUEST
+    known: dict[str, str] | None = None
+    if identifier is not None and (not args.no_publication or not pdfs):
+        known = _look_up(identifier)
+    text = None
+    if not pdfs:
+        text = _open_text(identifier, known)
+        if text is None:
+            return BAD_REQUEST
     events_file = None
     if args.events is not None:
         try:
@@ -535,7 +648,7 @@ def _run(args: argparse.Namespace) -> int:
             return BAD_REQUEST
     try:
         progress = Progress(events_file)
-        code = _draft(args, chosen, pdfs, progress)
+        code = _draft(args, chosen, pdfs, progress, text=text, known=known)
     except (KeyboardInterrupt, asyncio.CancelledError):
         say("Cancelled, and nothing was saved.")
         return CANCELLED
@@ -544,22 +657,66 @@ def _run(args: argparse.Namespace) -> int:
             events_file.close()
     if code is not None:
         return code
-    return _write(args, progress, address.check(chosen.provider.base_url).host)
+    if args.no_publication:
+        known = None
+    elif identifier is None and (printed := _printed_id(progress.events)):
+        known = _look_up(printed)
+    code = _write(args, progress, address.check(chosen.provider.base_url).host, known)
+    if code == DONE and progress.unusable():
+        say(
+            "No answer has a quote that was found in the paper, so check the saved files and try "
+            "a larger model."
+        )
+        return DRAFT_UNUSABLE
+    return code
+
+
+def _open_text(identifier: str | None, known: dict[str, str] | None) -> str | None:
+    """The open full text of a paper given by its identifier. None after a message."""
+    from .sources import fulltext
+
+    if known is None:
+        say("No paper was found for this identifier, so check it or add the PDF.")
+        return None
+    try:
+        text, _ = fulltext.open_text(known.get("pmcid", ""), known.get("doi", ""))
+    except Exception:  # Any fault of the service means no text.
+        text = None
+    if not text:
+        say(f"No open full text was found for {identifier}, so add the PDF of the paper.")
+        return None
+    return text
 
 
 def _draft(
-    args: argparse.Namespace, chosen: Any, pdfs: list[bytes], progress: Progress
+    args: argparse.Namespace,
+    chosen: Any,
+    pdfs: list[bytes],
+    progress: Progress,
+    *,
+    text: str | None = None,
+    known: dict[str, str] | None = None,
 ) -> int | None:
-    """Runs the draft. The exit code when it did not finish, None when it did."""
+    """Runs the draft. The exit code when it did not finish, None when it did.
+
+    Without a looked-up paper, pipeline 2 reads the title, authors and identifiers from the first
+    pages, and a looked-up one is compared with the PDF.
+    """
     from . import draft as library
 
+    publication = known is None and not args.no_publication
+    title = known.get("title") or None if known else None
     try:
         asyncio.run(
             library.draft(
                 chosen,
                 progress,
                 pdfs=pdfs,
+                text=text,
+                title=title if text is not None else None,
                 pipeline=args.pipeline,
+                publication=publication,
+                known=known if pdfs and known else None,
                 max_cost_usd=args.max_cost_usd,
             )
         )
@@ -578,11 +735,17 @@ def _draft(
     return None
 
 
-def _write(args: argparse.Namespace, progress: Progress, host: str) -> int:
-    from .entry import Invalid, build
+def _write(
+    args: argparse.Namespace,
+    progress: Progress,
+    host: str,
+    known: dict[str, str] | None = None,
+) -> int:
+    from .entry import PUBLICATION_FIELDS, Invalid, build
 
+    found = {k: v for k, v in (known or {}).items() if k in PUBLICATION_FIELDS}
     try:
-        made = build(progress.events, host=host)
+        made = build(progress.events, publication=found, host=host)
     except Invalid:
         say("The draft does not fit DOME schema v1.0.0, so it was not saved.")
         return MODEL_FAULT

@@ -52,7 +52,17 @@ Ollama starts most models with 4,096 tokens on a computer with less than 24 GB o
 
 A larger context uses more memory. If Ollama says it ran out of memory, choose a smaller model, close other programs, or set a lower context limit in the model settings. Copilot also tells Ollama not to drop the start of a long prompt, so a paper is never cut without a message.
 
-Ollama's own OpenAI-compatible address, `http://localhost:11434/v1`, is in the list as Ollama, OpenAI-compatible address. Use it only if the Ollama entry does not work, because it cannot set the context size, so long papers may not fit.
+Ollama's own OpenAI-compatible address, `http://localhost:11434/v1`, is in the list as Ollama, OpenAI-compatible address. Use it only if the Ollama entry does not work, because it cannot set the context size, so long papers may not fit. The page offers the Ollama entry first, and on the command line `--base-url http://localhost:11434` or `http://localhost:11434/v1` without `--provider` uses the Ollama entry too. Give `--provider ollama-v1` to use the OpenAI-compatible address.
+
+When a service reports that the model read far fewer tokens than Copilot sent, the server cut the prompt to fit a small context window, and the answers would rest on part of the paper. Copilot then stops the run and says how many tokens were read and sent. Choose the Ollama entry in place of the OpenAI-compatible address, set a larger context in the server, or choose a model with a larger context.
+
+### Model size
+
+- A model of 1B parameters, such as `gemma3:1b`, can only test the connection. On a real paper it copied the example from the prompt into every field.
+- For drafts, try a model of 3B parameters or more, with a context of at least 16,000 tokens.
+- A 7B model needs about 5 GB of free memory, and more for a long paper.
+
+When no answer has a quote that was found in the paper, Copilot warns that the draft is of no use, and `dome-copilot run` exits with code 6.
 
 ## LM Studio
 
@@ -95,6 +105,18 @@ On a paid service the test costs a few hundred tokens.
 - When the paper does not fit at all, Copilot says how many tokens it needs, so choose a model with a longer context.
 - Copilot shows a cost only for models whose prices it knows. For other models it shows the number of tokens, and your provider's bill is the record of what you spent.
 - A model that answers without a JSON setting fails more often, because Copilot has to find the JSON in its text.
+
+## Tested so far
+
+These runs drafted one paper, PMC10716825 (MLcps, in GigaScience, 9 pages), on 3 December 2026, with pipeline 2 and, for gemma3:1b, pipeline 1 as well. It is one paper, not a benchmark, so read the numbers as a rough guide.
+
+| Provider | Model | Time | Cost | Fields answered | Quotes found | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| DeepSeek | deepseek-flash | 19 s | about 0.0045 US dollars | 14 of 21 | 11 of 12 | Three calls. The one quote not found left out words of the paper |
+| Z.ai GLM | glm-5.3-flash | 356 s | not shown, as the app has no price for it | 19 of 21 | 19 of 19 | Closest to the published entry, but slow, with about 43,000 output tokens |
+| Ollama | gemma3:1b | 57 to 86 s | none | 0 of 21 | 0 | Copied the example from the prompt into every field, even with a context of 32,768 tokens |
+
+"Fields answered" counts answers other than "Not enough information is available". "Quotes found" counts the quotes that Copilot found word for word in the paper, out of those the model gave. `dome-copilot validate entry.json --evidence evidence.json` gives both numbers for a run of your own.
 
 ## Services in the catalogue
 

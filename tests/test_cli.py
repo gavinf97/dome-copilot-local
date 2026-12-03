@@ -259,3 +259,218 @@ def test_providers_models_and_test(fake, capsys, monkeypatch):
     assert main(["providers", "test", "nobody", "--model", "m-1"]) == 2
     assert main(["providers", "models", "zai"]) == 4
     assert "type the model name" in capsys.readouterr().err
+
+
+def test_a_draft_with_no_quote_found_is_saved_and_exits_6(fake, files, capsys):
+    item = {"value": "Label: content", "quote": "words copied from the paper", "page": 3}
+
+    def script(entry, _):
+        task = FakeProvider.task(entry)
+        section = section_of(task)
+        if section is None and "Fill every field." not in task:
+            return None
+        paths = [p for p in PATHS if section is None or p.startswith(f"{section}/")]
+        return 200, {}, openai_reply(json.dumps({"answers": {p: item for p in paths}}))
+
+    fake.script = script
+    code = run(fake, files, "--evidence", str(files / "evidence.json"))
+    assert code == 6
+    err = capsys.readouterr().err
+    assert "No answer has a quote that was found in the paper" in err
+    assert err.count("No answer has a quote") == 1
+    entry = json.loads((files / "entry.json").read_text())
+    validate(entry)
+    assert json.loads((files / "evidence.json").read_text())["finished"] is True
+
+
+def test_a_draft_with_a_quote_found_exits_0(fake, files, capsys):
+    assert run(fake, files) == 0
+    assert "No answer has a quote" not in capsys.readouterr().err
+
+
+def test_validate_counts_the_answers_and_the_quotes_found(fake, files, capsys):
+    evidence = files / "evidence.json"
+    assert run(fake, files, "--evidence", str(evidence)) == 0
+    capsys.readouterr()
+    assert main(["validate", str(files / "entry.json"), "--evidence", str(evidence)]) == 0
+    err = capsys.readouterr().err
+    assert "fits DOME schema v1.0.0" in err
+    # The fake model answers two dataset fields, and the paper holds the quote of one.
+    assert "2 of 21 fields answered, 1 quote found in the paper." in err
+    found = json.loads(evidence.read_text())
+    found["fields"]["dataset/splits"]["quoteVerified"] = False
+    evidence.write_text(json.dumps(found))
+    assert main(["validate", str(files / "entry.json"), "--evidence", str(evidence)]) == 0
+    assert "2 of 21 fields answered, 0 quotes found in the paper." in capsys.readouterr().err
+    assert main(["validate", str(files / "entry.json"), "--evidence", str(files / "no.json")]) == 2
+    assert main(["validate", str(files / "entry.json")]) == 0
+    assert "fields answered" not in capsys.readouterr().err
+
+
+def test_the_tally_leaves_out_blank_answers():
+    from dome_copilot.core.fields import NULL_TEXT
+    from dome_copilot.entry import tally
+
+    entry = {
+        "dataset": {"provenance": "N=10", "splits": NULL_TEXT, "redundancy": " "},
+        "model": {"output": "Classification", "duration": 3},
+    }
+    evidence = {
+        "fields": {
+            "dataset/provenance": {"quoteVerified": True},
+            "dataset/splits": {"quoteVerified": True},
+            "model/output": {"quoteVerified": "yes"},
+        }
+    }
+    assert tally(entry, evidence) == (2, 1)
+    assert tally(entry, {"fields": []}) == (2, 0)
+
+
+def test_a_cut_prompt_exits_2_and_says_how_to_fix_it(fake, files, capsys):
+    def script(entry, _):
+        return 200, {}, openai_reply(fake.text_for(entry), prompt=2051)
+
+    fake.script = script
+    base = ["run", str(files / "paper.pdf"), "--model", "m-1", "--out", str(files / "e.json")]
+    assert main([*base, "--provider", "ollama-v1", "--base-url", f"{fake.url}/v1"]) == 2
+    err = capsys.readouterr().err
+    assert "Stopped: The model read only 2,051 of about" in err
+    assert "choose the ollama provider, which sets num_ctx for each paper." in err
+    assert not (files / "e.json").exists()
+
+
+# The publication: looked up from the identifier, never over the network in tests.
+
+LOOKED_UP = {
+    "title": "Sorting invented marbles with a random forest",
+    "authors": "Ada Example; Bo Sample; Cy Third-Name",
+    "journal": "Journal of Invented Marbles",
+    "year": "2024",
+    "doi": "10.5555/marble.2024.7",
+    "pmid": "12345678",
+    "pmcid": "PMC7654321",
+    "source": "CrossRef",
+}
+
+
+@pytest.fixture
+def lookups(monkeypatch):
+    """Stands in for the public services. `asked` holds each identifier looked up."""
+    from dome_copilot.sources import fulltext
+    from dome_copilot.sources import resolve as lookup
+
+    state = {"asked": [], "found": dict(LOOKED_UP), "text": None, "texts": []}
+
+    def publication(identifier):
+        state["asked"].append(identifier)
+        found = state["found"]
+        if isinstance(found, Exception):
+            raise found
+        return dict(found) if found else None
+
+    def open_text(pmcid="", doi=""):
+        state["texts"].append((pmcid, doi))
+        return (state["text"], "Europe PMC") if state["text"] else (None, None)
+
+    monkeypatch.setattr(lookup, "publication", publication)
+    monkeypatch.setattr(fulltext, "open_text", open_text)
+    return state
+
+
+def run_paper(fake, folder, paper_given, *more):
+    return main(
+        [
+            "run",
+            paper_given,
+            "--base-url",
+            f"{fake.url}/v1",
+            "--model",
+            "m-1",
+            "--out",
+            str(folder / "entry.json"),
+            "--evidence",
+            str(folder / "evidence.json"),
+            *more,
+        ]
+    )
+
+
+def publication_of(folder):
+    found = json.loads((folder / "entry.json").read_text())["publication"]
+    return {k: v for k, v in found.items() if k != "tags"}
+
+
+def test_a_pdf_with_an_id_fills_the_publication(fake, files, lookups, capsys):
+    pdf = str(files / "paper.pdf")
+    assert run_paper(fake, files, pdf, "--id", "10.5555/marble.2024.7") == 0
+    assert lookups["asked"] == ["10.5555/marble.2024.7"]
+    assert lookups["texts"] == []
+    wanted = {k: v for k, v in LOOKED_UP.items() if k != "source"}
+    assert publication_of(files) == wanted
+    err = capsys.readouterr().err
+    assert f"Found the paper: {LOOKED_UP['title']}" in err
+    # The looked-up DOI is not in the invented paper, and the run says so.
+    assert "Warning:" in err
+    # The model is not asked for what was looked up.
+    gate = FakeProvider.task(fake.requests[0])
+    assert '"publication"' not in gate
+
+
+def test_an_id_in_place_of_the_pdf_reads_the_open_text(fake, files, lookups, capsys):
+    from .make_pdf import PAPER
+
+    lookups["text"] = "\n".join(line for page in PAPER for line in page)
+    assert run_paper(fake, files, "PMC7654321") == 0
+    assert lookups["asked"] == ["PMC7654321"]
+    assert lookups["texts"] == [("PMC7654321", "10.5555/marble.2024.7")]
+    assert publication_of(files)["journal"] == "Journal of Invented Marbles"
+    assert "Model m-1." in capsys.readouterr().err
+    assert all(LOOKED_UP["title"] in json.dumps(r["body"]) for r in fake.requests)
+
+
+def test_an_id_that_cannot_be_read_is_a_bad_request(fake, files, lookups, capsys):
+    assert run_paper(fake, files, "PMC7654321") == 2
+    assert "No open full text was found for PMC7654321, so add the PDF" in capsys.readouterr().err
+    lookups["found"] = None
+    assert run_paper(fake, files, "10.5555/nothing") == 2
+    assert "No paper was found for this identifier" in capsys.readouterr().err
+    assert run_paper(fake, files, str(files / "paper.pdf"), "--id", "not an id") == 2
+    assert "--id takes a DOI" in capsys.readouterr().err
+    assert main(["run", "--base-url", fake.url, "--model", "m-1"]) == 2
+    assert "Give the PDF of the paper" in capsys.readouterr().err
+    assert fake.requests == []
+    assert not (files / "entry.json").exists()
+
+
+@pytest.mark.parametrize("fault", [None, OSError("down")])
+def test_a_failed_lookup_is_only_a_warning(fake, files, lookups, capsys, fault):
+    lookups["found"] = fault
+    pdf = str(files / "paper.pdf")
+    assert run_paper(fake, files, pdf, "--id", "PMC7654321") == 0
+    err = capsys.readouterr().err
+    assert "Warning: The details of the paper could not be looked up" in err
+    assert set(publication_of(files).values()) == {""}
+
+
+def test_a_doi_printed_in_the_pdf_is_looked_up(fake, files, lookups, capsys):
+    from .test_publication import GOOD, PDF, playing
+
+    playing(fake, GOOD)
+    (files / "printed.pdf").write_bytes(PDF)
+    # The front page holds none of the quotes of the fake answers, so the run exits 6.
+    assert run_paper(fake, files, str(files / "printed.pdf")) == 6
+    assert lookups["asked"] == ["10.5555/marble.2024.7"]
+    assert publication_of(files)["journal"] == "Journal of Invented Marbles"
+    assert '"publication"' in FakeProvider.task(fake.requests[0])
+
+
+def test_no_publication_looks_nothing_up(fake, files, lookups):
+    from .test_publication import GOOD, PDF, playing
+
+    playing(fake, GOOD)
+    (files / "printed.pdf").write_bytes(PDF)
+    command = [str(files / "printed.pdf"), "--id", "PMC7654321", "--no-publication"]
+    assert run_paper(fake, files, *command) == 6
+    assert lookups["asked"] == []
+    assert set(publication_of(files).values()) == {""}
+    assert '"publication"' not in FakeProvider.task(fake.requests[0])

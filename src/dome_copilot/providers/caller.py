@@ -15,6 +15,7 @@ from typing import Any
 
 import httpx
 
+from ..core.cost import estimate_tokens
 from ..core.errors import RunError
 from . import address
 
@@ -29,6 +30,14 @@ CALL_SECONDS = 300
 LOCAL_CALL_SECONDS = 30 * 60
 MAX_TRIES = 3
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504, 529})
+# A service with a small context window may cut the prompt to fit and say nothing, as Ollama's
+# /v1 address does at 4,096 tokens. Its own count of prompt tokens then falls far below what was
+# sent. estimate_tokens counts cautiously, and a whole paper comes back at about 0.7 of it, so a
+# count below CUT_SHARE of the estimate is a cut. Calls estimated at CUT_LEAST tokens or fewer,
+# such as Test connection, are never checked.
+CUT_SHARE = 0.55
+CUT_LEAST = 2_000
+OLLAMA_PORT = 11434
 
 
 @dataclass(frozen=True)
@@ -139,6 +148,42 @@ class LostCall(Exception):
     def __init__(self, error: RunError) -> None:
         super().__init__(error.code)
         self.error = error
+
+
+class CutPrompt(RunError):
+    """The service read much less of the prompt than was sent. The call was made and is counted,
+    so `completion` holds what it used."""
+
+    def __init__(self, message: str, completion: Completion) -> None:
+        super().__init__("too_long", message)
+        self.completion = completion
+
+
+def whole_prompt(call: Call, result: Completion, who: str, advice: str) -> Completion:
+    """The result, or CutPrompt when the service reports far fewer prompt tokens than were sent.
+
+    `who` names the one that read the prompt and `advice` says what to do, to end the message.
+    """
+    sent = estimate_tokens(call.system + call.paper + call.task)
+    read = result.input_miss + result.input_hit
+    if sent > CUT_LEAST and 0 < read < CUT_SHARE * sent:
+        # The estimate counts 3 bytes a token, and most text has about 4.
+        shown = max(read + 1, round(sent * 3 / 4, -2))
+        raise CutPrompt(
+            f"{who} read only {read:,} of about {shown:,.0f} tokens sent, because the context "
+            f"window of the model is too small, so {advice}",
+            result,
+        )
+    return result
+
+
+def _is_ollama(provider: Provider) -> bool:
+    if provider.id.startswith("ollama"):
+        return True
+    try:
+        return address.check(provider.base_url).port == OLLAMA_PORT
+    except address.Refused:
+        return False
 
 
 def _generic_body(model: str, call: Call, style: Style) -> dict[str, Any]:
@@ -389,9 +434,10 @@ class Caller:
                 raise LostCall(down) from None
             if status == 200:
                 try:
-                    return _parse(self._provider, json.loads(data))
+                    result = _parse(self._provider, json.loads(data))
                 except (ValueError, RecursionError):
                     raise LostCall(down) from None
+                return whole_prompt(call, result, "The model", self._advice())
             if status in RETRY_STATUS and attempt < MAX_TRIES:
                 attempt += 1
                 await self._sleep(max(wait, retry_after))
@@ -400,6 +446,11 @@ class Caller:
             if status in (400, 422) and fault.code == "internal" and self._step(style, data):
                 continue
             raise fault
+
+    def _advice(self) -> str:
+        if _is_ollama(self._provider):
+            return "choose the ollama provider, which sets num_ctx for each paper."
+        return "choose a model with a larger context."
 
     def _step(self, used: Style, data: bytes) -> bool:
         """Asks for less. True when the same question may be asked again in another way."""

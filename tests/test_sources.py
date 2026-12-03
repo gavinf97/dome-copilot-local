@@ -96,6 +96,21 @@ def test_nothing_found_is_an_error_and_a_fault_is_not_raised(monkeypatch):
     assert "error" in lookup.resolve("no identifier here", webpage=False)
 
 
+def test_the_publication_of_an_identifier_has_the_schema_fields(monkeypatch):
+    stub(monkeypatch, EPMC)
+    found = lookup.publication("  10.1000/known ")
+    assert found is not None
+    assert tuple(found) == (*lookup.PUBLICATION_FIELDS, "source")
+    assert (found["journal"], found["pmcid"], found["source"]) == (
+        "Journal of Tests",
+        "PMC7654321",
+        "CrossRef",
+    )
+    assert lookup.publication("a title, not an identifier") is None
+    stub(monkeypatch, {"https://api.crossref.org": httpx.ConnectError("down")})
+    assert lookup.publication("10.1000/unknown") is None
+
+
 def test_open_text_comes_from_europe_pmc(monkeypatch):
     stub(monkeypatch, EPMC)
     text, source = fulltext.open_text("PMC7654321", "10.1000/known")

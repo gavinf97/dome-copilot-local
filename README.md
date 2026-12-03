@@ -32,10 +32,10 @@ The paper text goes only to the model you choose. A model on your own computer k
 To try a model on your own computer with Ollama:
 
 1. Install Ollama from [ollama.com/download](https://ollama.com/download).
-2. Run `ollama pull gemma3:1b` to download a model.
+2. Run `ollama pull gemma3:4b` to download a model of about 3 GB. It is not yet tested on a paper, so see [what was tested](docs/models.md). A 1B model such as `gemma3:1b` is enough to test the connection, but it copies the prompt in place of answers.
 3. Run `dome-copilot serve`, choose Ollama and press Test connection.
 
-[docs/models.md](docs/models.md) lists every service, where to make a key and how much memory a local model needs.
+[docs/models.md](docs/models.md) lists every service, where to make a key and how much memory a local model needs. Its [Tested so far](docs/models.md#tested-so-far) table gives the time, cost and results of the models tried on one paper.
 
 ## Use it
 
@@ -50,12 +50,27 @@ This opens the page in your browser at an address on `127.0.0.1`. It takes you t
 ### The command line
 
 ```
-dome-copilot run paper.pdf supplement.pdf --provider ollama --model gemma3:1b \
+dome-copilot run paper.pdf supplement.pdf --provider ollama --model gemma3:4b \
   --out entry.json --evidence evidence.json
-dome-copilot validate entry.json
+dome-copilot validate entry.json --evidence evidence.json
 ```
 
 `dome-copilot providers list` shows the provider ids, `dome-copilot providers models ollama` lists the models of one, and `dome-copilot providers test openai --model <name>` checks a model before a run. For a cloud service, set its key first, such as `read -rs DOME_COPILOT_KEY_OPENAI && export DOME_COPILOT_KEY_OPENAI`, and use `--provider openai`. The key is read from the keyring where the page saved it, from `DOME_COPILOT_KEY_<ID>` in the environment or a `.env` file, from `DOME_COPILOT_KEY`, or from the environment variable that `--key-env` names, and never from the command line, so it stays out of your shell history. Use `--base-url` for an address that is not in the list. Progress goes to the screen as short lines, and `dome-copilot run --help` lists every option and the exit codes.
+
+`dome-copilot run` exits with one of these codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | Done, and the files are saved |
+| 2 | A bad request, such as a file that is not a PDF or a paper too long for the model |
+| 3 | The paper uses no machine learning |
+| 4 | A fault of the model or the provider |
+| 6 | The files are saved, but no answer has a quote that was found in the paper, so look at them and try a larger model |
+| 130 | Cancelled |
+
+`dome-copilot validate` with `--evidence` also says how many fields have an answer and how many of those have a quote found in the paper, such as "14 of 21 fields answered, 11 quotes found in the paper". It exits 1 when an entry does not fit DOME schema v1.0.0, and `dome-copilot save-draft` exits 5 when the Registry refused or did not answer.
+
+`run` fills the title, authors, journal, year, DOI, PMID and PMCID of the entry. It looks them up from public services by the DOI, PMID or PMCID that you give with `--id`, or that is printed on the first pages of the paper. You can also give the identifier in place of the PDF, such as `dome-copilot run PMC10716825 --provider deepseek --model deepseek-flash`, and Copilot reads the open full text from Europe PMC. When the lookup fails, the run goes on with what the paper itself shows, and `--no-publication` leaves these fields empty.
 
 A model on your own computer or network may take 3 hours a run and 30 minutes a call, because it can be slow on a laptop. Set `DOME_COPILOT_RUN_SECONDS` and `DOME_COPILOT_CALL_SECONDS` to change that. Such a model is always called directly, even when a proxy is set.
 

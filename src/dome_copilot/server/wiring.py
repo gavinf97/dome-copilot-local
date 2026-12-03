@@ -8,7 +8,6 @@ The provider list is `providers.yml` through `providers.catalog`, the model list
 """
 
 import asyncio
-import re
 from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
@@ -37,12 +36,6 @@ from .services import (
     ServiceError,
 )
 
-# A DOI, a PMID or a PMCID, alone or in a doi.org or PubMed address. Nothing else is looked up.
-IDENTIFIER = re.compile(
-    r"(?:https?://(?:dx\.)?doi\.org/)?10\.\d{4,9}/\S+|PMC\d{1,9}|\d{1,9}"
-    r"|https?://pubmed\.ncbi\.nlm\.nih\.gov/\d{1,9}/?",
-    re.IGNORECASE,
-)
 # What the page calls each adapter of providers.yml.
 ADAPTER_NAMES = {"openai": "openai_compatible", "anthropic": "anthropic", "ollama": "ollama"}
 MAX_TUNED = 50
@@ -186,18 +179,18 @@ class RealServices:
     async def resolve(self, identifier: str) -> Resolved:
         """The details from the public services, and the open text when there is one."""
         given = identifier.strip()
-        if not IDENTIFIER.fullmatch(given):
+        if not lookup.IDENTIFIER.fullmatch(given):
             raise ServiceError("Enter a DOI, a PMID or a PMCID, such as 10.1234/abc or PMC123456.")
-        found = await asyncio.to_thread(lookup.resolve, given, webpage=False)
-        if "error" in found:
+        found = await asyncio.to_thread(lookup.publication, given)
+        if found is None:
             raise ServiceError(
                 "No paper was found for this identifier, so check it or add the PDF.", 404
             )
-        publication = {k: str(found.get(k) or "").strip() for k in PUBLICATION_FIELDS}
+        publication = {k: found[k] for k in PUBLICATION_FIELDS}
         text, source = await asyncio.to_thread(
             fulltext.open_text, publication["pmcid"], publication["doi"]
         )
-        return Resolved(publication, text=text, source=source or found.get("source"))
+        return Resolved(publication, text=text, source=source or found["source"] or None)
 
     # The run.
 
