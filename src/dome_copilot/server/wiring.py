@@ -230,6 +230,7 @@ class RealServices:
                 title=request.title,
                 pipeline=pipeline,
                 publication=request.publication is None,
+                known=request.publication if request.pdfs else None,
                 pdf_gate=self._pdf_gate,
             )
         except library.BadRequest as bad:

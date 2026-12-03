@@ -154,3 +154,25 @@ def test_bad_flag_is_refused(service2):
     with pytest.raises(BadRequest):
         service2.run(publication="yes")
     assert "guess" in prompts2.gate_task()
+
+
+def test_a_looked_up_paper_that_fits_the_pdf_gives_no_warning():
+    known = {"title": TITLE, "doi": "10.5555/MARBLE.2024.7"}
+    assert publication.mismatch(known, DOCS, pages=True) == []
+
+
+def test_a_looked_up_doi_that_is_not_in_the_pdf_is_warned_about():
+    said = publication.mismatch({"doi": "10.5555/other.1"}, DOCS, pages=True)
+    assert len(said) == 1
+    assert "10.5555/other.1" in said[0]
+    assert "DOI" in said[0]
+
+
+def test_a_looked_up_title_that_is_not_in_the_pdf_is_warned_about():
+    said = publication.mismatch({"title": "Counting real pebbles"}, DOCS, pages=True)
+    assert len(said) == 1
+    assert "title" in said[0]
+
+
+def test_nothing_is_said_when_the_pdf_has_no_text():
+    assert publication.mismatch({"doi": "10.5555/x.1"}, [["", ""]], pages=True) == []

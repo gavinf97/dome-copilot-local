@@ -538,10 +538,12 @@ class RegistryClient:
         publication = entry.get("publication")
         publication = publication if isinstance(publication, Mapping) else {}
         tags = clean_publication({"tags": publication.get("tags") or entry.get("tags")})
+        tried = False
         for name in ("doi", "pmid", "pmcid"):
             identifier = publication.get(name)
             if not isinstance(identifier, str) or not identifier.strip():
                 continue
+            tried = True
             try:
                 # Only the tags go with an identifier: the Registry would let a typed title
                 # replace the one it found.
@@ -550,9 +552,13 @@ class RegistryClient:
                 if not any(p["path"] == "identifier" for p in error.problems):
                     raise
         if not clean_publication(publication).get("title"):
+            if tried:
+                raise InvalidInput(
+                    "The Registry did not recognise the DOI, PMID or PMCID and the entry has no "
+                    "title, so add the title of the paper and try again."
+                )
             raise InvalidInput(
-                "The Registry found no paper for the entry's DOI, PMID or PMCID, and the entry "
-                "has no title, so add one and try again."
+                "The entry has no title, so add the title of the paper and try again."
             )
         return self.create_draft(publication=publication)
 

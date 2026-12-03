@@ -581,3 +581,12 @@ def test_registry_address(typed, found):
 def test_registry_address_refused(typed):
     with pytest.raises(BadAddress):
         registry_address(typed)
+
+
+def test_an_entry_with_no_title_or_identifier_asks_for_the_title(client, fake):
+    with pytest.raises(InvalidInput) as raised:
+        client.save_entry(*document(doi="", title=""))
+    assert raised.value.message == (
+        "The entry has no title, so add the title of the paper and try again."
+    )
+    assert fake.entries == {}

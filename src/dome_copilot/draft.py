@@ -233,6 +233,7 @@ async def draft(
     pipeline: str = DEFAULT_PIPELINE,
     task: str = "answers",
     publication: bool = False,
+    known: Mapping[str, str] | None = None,
     max_cost_usd: float | None = None,
     run_seconds: float | None = None,
     call_seconds: float | None = None,
@@ -242,7 +243,9 @@ async def draft(
     """Runs to the end and sends every event to `emit`.
 
     The first PDF is the paper and the others are supplements. `publication` asks pipeline 2 for
-    the title, authors and identifiers printed in the paper. `max_cost_usd` is a spending limit,
+    the title, authors and identifiers printed in the paper. `known` holds the details of a paper
+    looked up by its identifier, and a warning says when its DOI or title is not on the first
+    pages of the PDF. `max_cost_usd` is a spending limit,
     and it holds only for a model whose price is in models.json; without one the run has no cost.
     A server that runs several drafts passes one `http` client and one `pdf_gate` to all of them,
     so that only one PDF is read at a time. `run_seconds` and `call_seconds` are the longest the
@@ -280,6 +283,9 @@ async def draft(
                 title=title,
                 task=task,
                 publication=publication,
+                known={k: str(v) for k, v in known.items() if isinstance(v, str)}
+                if known
+                else None,
                 thinking=chosen.thinking,
                 run_seconds=run_limit,
             )

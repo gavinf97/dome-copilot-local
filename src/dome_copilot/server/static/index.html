@@ -187,13 +187,35 @@
       </div>
       <div id="answers"></div>
       <div class="button-row spread">
-        <button type="button" class="button" data-go="paper">Use another paper</button>
+        <button type="button" class="button" id="another-paper">Use another paper</button>
         <button type="button" class="button button-primary" data-go="finish">Next: finish</button>
       </div>
     </section>
 
     <!-- 5. Finish -->
     <section id="screen-finish" class="screen" hidden aria-labelledby="title">
+      <section class="card" aria-labelledby="paper-title">
+        <h2 id="paper-title" class="bar">The paper</h2>
+        <p>The download and the draft use these details, so check them against the paper and correct any that are wrong.</p>
+        <div id="paper-warning" class="notice is-caution" role="status" hidden></div>
+        <div class="field">
+          <label for="pub-title">Title</label>
+          <input id="pub-title" class="input" type="text" autocomplete="off" maxlength="1000" data-field="title">
+        </div>
+        <div class="field">
+          <label for="pub-doi">DOI</label>
+          <input id="pub-doi" class="input" type="text" autocomplete="off" spellcheck="false" maxlength="300" data-field="doi">
+        </div>
+        <div class="field">
+          <label for="pub-pmid">PMID</label>
+          <input id="pub-pmid" class="input" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="30" data-field="pmid">
+        </div>
+        <div class="field">
+          <label for="pub-pmcid">PMCID</label>
+          <input id="pub-pmcid" class="input" type="text" autocomplete="off" spellcheck="false" maxlength="30" data-field="pmcid">
+        </div>
+      </section>
+
       <section class="card" aria-labelledby="download-title">
         <h2 id="download-title" class="bar">Download</h2>
         <p>The DOME JSON file holds the entry, and the report lists each answer with its quote.</p>

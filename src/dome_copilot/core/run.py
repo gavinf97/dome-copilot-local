@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from ..providers import Call, Caller, Completion, LostCall
-from . import detail_values, hostile, parse, prompts
+from . import detail_values, hostile, parse, prompts, publication
 from .cost import Ledger, estimate_tokens
 from .details import schema as details_schema
 from .errors import RunError
@@ -59,6 +59,8 @@ class Job:
     publication: bool = False
     # The longest the run may take, RUN_SECONDS when not given.
     run_seconds: float | None = None
+    # The details of a paper that was looked up by its identifier, to compare with the PDF.
+    known: dict[str, str] | None = None
 
 
 class Run:
@@ -131,6 +133,19 @@ class Run:
         )
         for warning in self._findings.warnings:
             await self._warning(warning)
+        if self._job.known and self._job.pdfs:
+            for message in publication.mismatch(
+                self._job.known, self._documents, pages=self._has_pages
+            ):
+                await self._emit(
+                    {
+                        "type": "warning",
+                        "code": publication.MISMATCH,
+                        "message": message,
+                        "document": 0,
+                        "page": None,
+                    }
+                )
         await self._stage("checking", "Checking that the paper uses machine learning.")
         await self._check()
         await self._stage("drafting", "Drafting details." if self._details else "Drafting answers.")

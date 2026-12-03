@@ -199,3 +199,13 @@ def test_the_call_limit_reaches_each_call(fake, monkeypatch):
     assert events[-1]["type"] == "error"
     assert events[-1]["code"] == "provider_down"
     assert events[-1]["message"] != "The run took too long and was stopped."
+
+
+def test_a_looked_up_paper_that_is_not_the_pdf_is_warned_about(fake):
+    known = {"title": "Counting real pebbles with a ruler", "doi": "10.5555/pebbles.1"}
+    events = run(model(fake.url, "m-1"), known=known)
+    codes = [w["code"] for w in of(events, "warning")]
+    assert codes.count("publication_mismatch") == 2
+    fits = {"title": "A random forest for sorting invented marbles"}
+    events = run(model(fake.url, "m-1"), known=fits)
+    assert "publication_mismatch" not in [w["code"] for w in of(events, "warning")]

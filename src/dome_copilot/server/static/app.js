@@ -27,6 +27,8 @@
     answers: {},
     exported: null,
     drafts: {},
+    // Publication details the person typed on the Finish screen, which win over the others.
+    edits: {},
   };
 
   // Small helpers ---------------------------------------------------------------------------
@@ -643,6 +645,7 @@
   async function startRun() {
     state.run = newRun();
     state.answers = {};
+    state.edits = {};
     state.exported = null;
     sessionStorage.removeItem(SAVED);
     $('run-end').hidden = true;
@@ -737,7 +740,7 @@
     const buttons = el('div', { class: 'button-row' });
     buttons.append(el('button', { type: 'button', class: 'button button-primary', onclick: startRun, text: 'Try again' }));
     if (count) buttons.append(el('button', { type: 'button', class: 'button', onclick: () => go('check'), text: 'Check what was drafted' }));
-    buttons.append(el('button', { type: 'button', class: 'button', onclick: () => go('paper'), text: 'Use another paper' }));
+    buttons.append(el('button', { type: 'button', class: 'button', onclick: anotherPaper, text: 'Use another paper' }));
     buttons.append(el('button', { type: 'button', class: 'button', onclick: () => go('model'), text: 'Change the model' }));
     parts.push(buttons);
     box.replaceChildren(...parts);
@@ -779,6 +782,7 @@
         publication: run.publication,
       },
       resolved: state.resolved,
+      edits: state.edits,
     };
     try {
       sessionStorage.setItem(SAVED, JSON.stringify(saved));
@@ -794,6 +798,7 @@
       state.answers = saved.answers;
       state.run = Object.assign(newRun(), saved.run, { finished: true });
       state.resolved = saved.resolved || null;
+      state.edits = saved.edits && typeof saved.edits === 'object' ? saved.edits : {};
       return Object.keys(state.answers).length > 0;
     } catch {
       return false;
@@ -978,10 +983,35 @@
 
   // 5. Finish --------------------------------------------------------------------------------
 
-  function finishBody() {
+  // What the run and the lookup found, before the person's corrections.
+  function foundPublication() {
     const run = state.run || newRun();
     const known = state.resolved ? state.resolved.publication : {};
-    const publication = Object.assign({}, run.publication, Object.fromEntries(Object.entries(known).filter(([, v]) => v)));
+    return Object.assign({}, run.publication, Object.fromEntries(Object.entries(known).filter(([, v]) => v)));
+  }
+
+  function showPaper() {
+    const publication = Object.assign(foundPublication(), state.edits);
+    document.querySelectorAll('#screen-finish [data-field]').forEach((input) => {
+      input.value = publication[input.dataset.field] || '';
+    });
+    const box = $('paper-warning');
+    const said = ((state.run && state.run.warnings) || []).filter((w) => w.code === 'publication_mismatch').map((w) => el('p', {}, w.message));
+    if (!publication.title) said.push(el('p', {}, 'No title was found, so add the title of the paper.'));
+    box.replaceChildren(...said);
+    box.hidden = !said.length;
+  }
+
+  function editPaper(event) {
+    const input = event.target;
+    state.edits[input.dataset.field] = input.value.trim();
+    state.exported = null;
+    keepCheck();
+  }
+
+  function finishBody() {
+    const run = state.run || newRun();
+    const publication = Object.assign(foundPublication(), state.edits);
     const answers = state.info.sections.flatMap((s) =>
       s.fields.map((f) => {
         const a = answerFor(f.path);
@@ -1010,6 +1040,7 @@
   }
 
   function showFinish() {
+    showPaper();
     const url = state.settings.registryUrl || '';
     $('registry-url').value = url;
     $('registry-token').value = '';
@@ -1148,9 +1179,19 @@
     }
   }
 
+  // Another paper: the paper that was looked up and any corrections no longer hold.
+  function anotherPaper() {
+    state.resolved = null;
+    state.edits = {};
+    $('identifier').value = '';
+    showFound();
+    go('paper');
+  }
+
   function again() {
     state.files = [];
     state.resolved = null;
+    state.edits = {};
     state.answers = {};
     state.run = null;
     state.exported = null;
@@ -1244,6 +1285,8 @@
     $('registry-test').addEventListener('click', registryTest);
     $('registry-form').addEventListener('submit', registrySave);
     $('again').addEventListener('click', again);
+    $('another-paper').addEventListener('click', anotherPaper);
+    document.querySelectorAll('#screen-finish [data-field]').forEach((input) => input.addEventListener('input', editPaper));
 
     if (restoreCheck()) {
       showFound();

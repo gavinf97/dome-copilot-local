@@ -596,10 +596,20 @@ def create_app(
             "tokenUrl": f"{address}/account#tokens",
         }
 
+    def entry_id_given(data: dict[str, Any]) -> bool:
+        return isinstance(data.get("entryId"), str) and bool(data["entryId"].strip())
+
     @app.post("/api/registry/save")
     async def registry_save(request: Request) -> dict[str, Any]:
         data = await _json(request)
         address = registry_address(data)
+        publication = _publication(data)
+        if not entry_id_given(data) and not any(
+            publication.get(k) for k in ("title", "doi", "pmid", "pmcid")
+        ):
+            raise ServiceError(
+                "Add the title of the paper under The paper on this screen, then save again."
+            )
         entry_id = _text(data, "entryId", 64) or None
         if entry_id is not None and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", entry_id):
             raise ServiceError("entryId is the id of a draft, so save again without it.")
@@ -607,7 +617,7 @@ def create_app(
             address,
             registry_token(),
             _answers(data),
-            _publication(data),
+            publication,
             _run_info(data),
             entry_id=entry_id,
         )

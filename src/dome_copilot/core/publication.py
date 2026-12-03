@@ -118,3 +118,35 @@ def check(
 def _first_doi(text: str) -> str:
     match = _DOI.search(text)
     return _trim(match[0]) if match else ""
+
+
+MISMATCH = "publication_mismatch"
+
+
+def _words(text: str) -> str:
+    return " ".join(re.sub(r"[^0-9a-z]+", " ", fold(text).lower()).split())
+
+
+def mismatch(known: dict[str, Any], documents: list[list[str]], *, pages: bool) -> list[str]:
+    """Plain warnings when the paper that was looked up may not be the PDF that was added.
+
+    The looked-up DOI has to be among the DOIs on the first pages, and the title has to be
+    printed there, both after folding. Nothing is said when the PDF has no readable first pages.
+    """
+    texts = front(documents, pages=pages)
+    if not texts or not "".join(texts).strip():
+        return []
+    said = []
+    doi = _first_doi(str(known.get("doi") or ""))
+    if doi and doi not in dois(texts):
+        said.append(
+            f"The DOI {doi} that was looked up is not printed on the first pages of the PDF, "
+            "so check that the PDF is the same paper and correct the DOI on the Finish screen."
+        )
+    title = _words(str(known.get("title") or ""))
+    if title and title not in _words(" ".join(texts)):
+        said.append(
+            "The title that was looked up is not on the first pages of the PDF, so check that "
+            "the PDF is the same paper and correct the title on the Finish screen."
+        )
+    return said

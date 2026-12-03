@@ -268,3 +268,24 @@ def test_a_locked_keyring_gives_the_page_a_400_not_a_500(store):
         response = client.put("/api/settings", json={"registryToken": TOKEN})
     assert response.status_code == 400
     assert "unlock" in response.json()["detail"]
+
+
+def test_saving_without_a_title_or_identifier_asks_for_the_title(client):
+    client.put(
+        "/api/settings", json={"registryUrl": "http://localhost:8080/", "registryToken": TOKEN}
+    )
+    body = FINISH | {"answers": answers(), "publication": {"title": "", "doi": ""}}
+    response = client.post("/api/registry/save", json=body)
+    assert response.status_code == 400
+    assert "Add the title" in response.json()["detail"]
+    assert "found no paper" not in response.json()["detail"]
+
+
+def test_the_finish_screen_shows_the_paper_for_editing(client):
+    page = client.get("/").text
+    for field in ("title", "doi", "pmid", "pmcid"):
+        assert f'id="pub-{field}"' in page
+    script = client.get("/static/app.js").text
+    another = script.split("function anotherPaper() {", 1)[1].split("}", 1)[0]
+    assert "state.resolved = null" in another
+    assert "Object.assign(foundPublication(), state.edits)" in script
