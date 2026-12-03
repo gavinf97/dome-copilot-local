@@ -6,7 +6,7 @@
     dome-copilot providers models ID [--base-url URL]
     dome-copilot providers test ID --model NAME [--base-url URL] [--key-env VAR]
     dome-copilot mcp
-    dome-copilot validate entry.json
+    dome-copilot validate entry.json [--evidence evidence.json]
     dome-copilot save-draft entry.json --evidence evidence.json [--registry URL] [--dry-run]
 
 Exit codes: 0 done, 1 the entry does not fit DOME schema v1.0.0, 2 a bad request, 3 not a machine
@@ -151,9 +151,16 @@ def _add_validate(commands: Any) -> None:
         "validate",
         allow_abbrev=False,
         help="Check an entry against DOME schema v1.0.0.",
-        description="Check an entry against DOME schema v1.0.0. Exits 0 when it fits, 1 if not.",
+        description=(
+            "Check an entry against DOME schema v1.0.0, and with --evidence say how many fields "
+            "have an answer and how many of those have a quote found in the paper. Exits 0 when "
+            "it fits, 1 if not, 2 when a file cannot be read."
+        ),
     )
     found.add_argument("entry", type=Path, metavar="ENTRY.json")
+    found.add_argument(
+        "--evidence", type=Path, metavar="FILE", help="the quotes and pages that `run` saved"
+    )
     found.set_defaults(handler=_validate)
 
 
@@ -317,8 +324,12 @@ def _serve(args: argparse.Namespace) -> int:
 
 
 def _validate(args: argparse.Namespace) -> int:
-    from .entry import Invalid, validate
+    from .core.fields import PATHS
+    from .entry import Invalid, tally, validate
 
+    evidence = _read_json(args.evidence) if args.evidence is not None else None
+    if args.evidence is not None and evidence is None:
+        return BAD_REQUEST
     try:
         document = json.loads(args.entry.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -338,6 +349,10 @@ def _validate(args: argparse.Namespace) -> int:
             say(f"  {problem}")
         return NOT_VALID
     say(f"{args.entry} fits DOME schema v1.0.0.")
+    if evidence is not None:
+        answered, found = tally(document, evidence)
+        quotes = "quote" if found == 1 else "quotes"
+        say(f"{answered} of {len(PATHS)} fields answered, {found} {quotes} found in the paper.")
     return DONE
 
 

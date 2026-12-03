@@ -286,3 +286,41 @@ def test_a_draft_with_no_quote_found_is_saved_and_exits_6(fake, files, capsys):
 def test_a_draft_with_a_quote_found_exits_0(fake, files, capsys):
     assert run(fake, files) == 0
     assert "No answer has a quote" not in capsys.readouterr().err
+
+
+def test_validate_counts_the_answers_and_the_quotes_found(fake, files, capsys):
+    evidence = files / "evidence.json"
+    assert run(fake, files, "--evidence", str(evidence)) == 0
+    capsys.readouterr()
+    assert main(["validate", str(files / "entry.json"), "--evidence", str(evidence)]) == 0
+    err = capsys.readouterr().err
+    assert "fits DOME schema v1.0.0" in err
+    # The fake model answers two dataset fields, and the paper holds the quote of one.
+    assert "2 of 21 fields answered, 1 quote found in the paper." in err
+    found = json.loads(evidence.read_text())
+    found["fields"]["dataset/splits"]["quoteVerified"] = False
+    evidence.write_text(json.dumps(found))
+    assert main(["validate", str(files / "entry.json"), "--evidence", str(evidence)]) == 0
+    assert "2 of 21 fields answered, 0 quotes found in the paper." in capsys.readouterr().err
+    assert main(["validate", str(files / "entry.json"), "--evidence", str(files / "no.json")]) == 2
+    assert main(["validate", str(files / "entry.json")]) == 0
+    assert "fields answered" not in capsys.readouterr().err
+
+
+def test_the_tally_leaves_out_blank_answers():
+    from dome_copilot.core.fields import NULL_TEXT
+    from dome_copilot.entry import tally
+
+    entry = {
+        "dataset": {"provenance": "N=10", "splits": NULL_TEXT, "redundancy": " "},
+        "model": {"output": "Classification", "duration": 3},
+    }
+    evidence = {
+        "fields": {
+            "dataset/provenance": {"quoteVerified": True},
+            "dataset/splits": {"quoteVerified": True},
+            "model/output": {"quoteVerified": "yes"},
+        }
+    }
+    assert tally(entry, evidence) == (2, 1)
+    assert tally(entry, {"fields": []}) == (2, 0)

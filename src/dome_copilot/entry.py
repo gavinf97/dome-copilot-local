@@ -69,6 +69,28 @@ def validate(entry: Mapping[str, Any]) -> None:
         raise Invalid(problems)
 
 
+def tally(entry: Mapping[str, Any], evidence: Mapping[str, Any]) -> tuple[int, int]:
+    """How many of the 21 fields have an answer, and how many of those a quote found in the paper.
+
+    "Not enough information is available" and an empty field are not answers.
+    """
+    fields = evidence.get("fields")
+    fields = fields if isinstance(fields, Mapping) else {}
+    answered = found = 0
+    for section, names in SECTIONS.items():
+        given = entry.get(section)
+        given = given if isinstance(given, Mapping) else {}
+        for name in names:
+            value = given.get(name)
+            if not isinstance(value, str) or not value.strip() or value.strip() == NULL_TEXT:
+                continue
+            answered += 1
+            seen = fields.get(f"{section}/{name}")
+            if isinstance(seen, Mapping) and seen.get("quoteVerified") is True:
+                found += 1
+    return answered, found
+
+
 def _text(value: Any) -> str:
     return " ".join(value.split()) if isinstance(value, str) else ""
 
