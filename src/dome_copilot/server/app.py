@@ -127,7 +127,7 @@ class Guard:
         except Exception as error:
             # Starlette sends its 500 and then raises again, and the server would log the
             # traceback with the message, which could hold a key or paper text. The type only.
-            log.error("request failed with %s", type(error).__name__)
+            log.error("request failed with %s", _fault_name(error))
             if not started:
                 failed = _problem("Something went wrong, so please try again.", 500)
                 await failed(scope, receive, send_safely)
@@ -284,6 +284,15 @@ def _version() -> str:
     return str(__version__)
 
 
+def _fault_name(error: BaseException) -> str:
+    """The type of a fault for the log. A missing module also gives its name, which holds no key or
+    paper text and points straight at a fault of the app build."""
+    if isinstance(error, ImportError) and isinstance(error.name, str):
+        name = error.name if all(part.isidentifier() for part in error.name.split(".")) else "?"
+        return f"{type(error).__name__} ({name})"
+    return type(error).__name__
+
+
 def create_app(
     services: Services,
     *,
@@ -326,7 +335,7 @@ def create_app(
     @app.exception_handler(Exception)
     async def failed(_: Request, error: Exception) -> Response:
         # The type only. A message could hold a key or paper text.
-        log.error("request failed with %s", type(error).__name__)
+        log.error("request failed with %s", _fault_name(error))
         return _problem("Something went wrong, so please try again.", 500)
 
     @app.get("/health", include_in_schema=False)

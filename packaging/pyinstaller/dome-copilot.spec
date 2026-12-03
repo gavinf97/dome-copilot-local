@@ -77,7 +77,8 @@ a = Analysis(  # noqa: F821
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=["tkinter", "test", "unittest", "pydoc_data"],
+    # unittest stays: the PDF report library imports it.
+    excludes=["tkinter", "test", "pydoc_data"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)  # noqa: F821
