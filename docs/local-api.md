@@ -88,10 +88,22 @@ Body `{ "identifier": "10.1234/abc" }`, which may be a DOI, a PMID or a PMCID. A
 ```json
 { "id": "k3J...", "publication": { "title": "", "authors": "", "journal": "", "year": "",
   "doi": "", "pmid": "", "pmcid": "" },
-  "fullText": true, "characters": 48211, "licence": "CC BY 4.0", "source": "Europe PMC" }
+  "fullText": true, "characters": 48211, "licence": "CC BY 4.0",
+  "licenceUrl": "https://creativecommons.org/licenses/by/4.0/", "openAccess": true,
+  "openPdf": true, "source": "Europe PMC" }
 ```
 
 The open text stays on the server, under `id`, for the last 10 lookups. The page sends `id` back when it starts a run.
+
+`licence` is the name of the paper's licence from Europe PMC, or null when it has none. The version comes from the licence in the paper's open text, and `licenceUrl` is the address of the Creative Commons deed when the version is known. `openAccess` is false when Europe PMC does not list the paper as open access, and null when Europe PMC could not be asked. `openPdf` is true when the paper is open access under a Creative Commons licence, has a PMCID and has a PDF.
+
+### `POST /api/paper-pdf`
+
+Body `{ "id": "k3J..." }`, the `id` from `/api/resolve`. Answers with the open PDF of that paper as `application/pdf`, which the page adds as the first file, so it is sent with the run like a PDF the person chose. The server keeps no copy.
+
+The PDF comes from PMC Article Datasets, the copy of the PMC open access set that NCBI keeps in the public `pmc-oa-opendata` bucket on Amazon S3. The JSON file of the latest version of the article must list it as open access under a Creative Commons licence, and the PDF must match the md5 sum given there. When that copy cannot be read, Europe PMC's render link is tried. Only https to `pmc-oa-opendata.s3.amazonaws.com` and `europepmc.org` is asked, and a redirect to any other address is refused. The PDF must start with `%PDF-` and be no larger than 20 MB.
+
+Statuses: 409 when the paper has no open licence or no open PDF, 410 for a lookup that is no longer held, 413 for a PDF over 20 MB, and 502 when the PDF could not be downloaded. Each says what to do, such as adding the PDF by hand.
 
 ### `POST /api/runs`
 
@@ -104,7 +116,7 @@ A form, sent as `multipart/form-data`:
 | `key` | Optional, a key for this run only. When left out, the saved key is used, then the one in the environment |
 | `pipeline` | `1` or `2`, default `2` |
 | `contextCap` | Optional, for Ollama, the saved one when left out |
-| `resolved` | Optional, the `id` from `/api/resolve`. Its details become the publication, and its open text is used when no PDF is sent |
+| `resolved` | Optional, the `id` from `/api/resolve`. Its details become the publication, and its open text is used when no PDF is sent. A PDF from `/api/paper-pdf` is sent as a `pdf` part like any other |
 | `pdf` | None or more. The first is the paper and the rest are supplements |
 
 Limits: each file up to 20 MB, all files up to 200 MB together, at most 50 files, each starting with `%PDF-`. A body larger than the total is refused from its `Content-Length` before it is read. Statuses: 400 for a missing paper, model or key, 409 while another run is going, 410 for a lookup that is no longer held, 411 with no length, 413 over a limit, 415 for a file that is not a PDF.

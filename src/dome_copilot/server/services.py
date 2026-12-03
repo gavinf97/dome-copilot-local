@@ -68,12 +68,19 @@ class ProbeResult:
 
 @dataclass(frozen=True)
 class Resolved:
-    """What an identifier gave. `text` is the open full text, or None when there is none."""
+    """What an identifier gave. `text` is the open full text, or None when there is none.
+
+    `licence` is the name of the paper's licence, such as "CC BY 4.0", and `licence_url` the
+    address of its deed. `open_access` is None when it could not be checked. `open_pdf` is true
+    when the paper is open access under a Creative Commons licence and has a PDF to download."""
 
     publication: dict[str, str]
     text: str | None = field(default=None, repr=False)
     licence: str | None = None
     source: str | None = None
+    licence_url: str | None = None
+    open_access: bool | None = None
+    open_pdf: bool = False
 
 
 @dataclass
@@ -154,7 +161,11 @@ class Services(Protocol):
         ...
 
     async def resolve(self, identifier: str) -> Resolved:
-        """A DOI, PMID or PMCID to its publication details and open full text."""
+        """A DOI, PMID or PMCID to its publication details, open full text and licence."""
+        ...
+
+    async def paper_pdf(self, found: Resolved) -> bytes:
+        """The open PDF of a paper that `resolve` found with `open_pdf`, in memory only."""
         ...
 
     async def start_run(self, request: RunRequest, emit: Emit) -> None:

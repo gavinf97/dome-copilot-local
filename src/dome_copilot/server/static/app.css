@@ -648,6 +648,29 @@ select.input {
   margin-bottom: var(--space-1);
 }
 
+.pdf-option {
+  margin: var(--space-4) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--dome-border);
+}
+
+.pdf-option .choice {
+  margin-bottom: var(--space-1);
+}
+
+.pdf-option .choice label {
+  font-weight: 700;
+  color: var(--dome-navy);
+}
+
+.pdf-option .field-help {
+  margin-bottom: 0;
+}
+
+.pdf-option .field-help:empty {
+  display: none;
+}
+
 .facts {
   display: grid;
   grid-template-columns: max-content 1fr;

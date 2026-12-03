@@ -21,6 +21,7 @@ The first version, not yet released.
 - The skill's `save_draft.py` treats an answer a person edited as their own, as the app does.
 - A quote with an escaped character in the open text of a paper, such as `p &lt; 0.05`, is now found.
 - A download from a public service stops at 25 MB or after two minutes in all.
+- The paper step shows the licence of a paper it finds, linked to the Creative Commons deed, and says when no open licence was found. For an open access paper with a PDF, a box that is off at first downloads the PDF from PMC and adds it as the paper.
 - The PDF reader's process is stopped only while it still runs, so no other program is hit.
 - An answer copied from the example in the prompt is left out, and so is a reply that puts one short text, such as a model's name, in four or more fields. Honest answers such as "Not reported." may be in any number of fields.
 - A run with no answer whose quote was found in the paper ends with a warning that the draft is of no use, and `dome-copilot run` saves the files and exits with code 6.

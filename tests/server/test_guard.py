@@ -38,6 +38,7 @@ def test_every_api_call_needs_the_start_up_token(client, given):
         ("post", "/api/models"),
         ("post", "/api/probe"),
         ("post", "/api/resolve"),
+        ("post", "/api/paper-pdf"),
         ("post", "/api/runs"),
         ("post", "/api/runs/cancel"),
         ("post", "/api/export"),

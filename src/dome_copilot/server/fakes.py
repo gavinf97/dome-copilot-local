@@ -201,6 +201,36 @@ PAPER = {
     "pmcid": "PMC9000001",
 }
 
+
+def small_pdf(
+    lines: tuple[str, ...] = (PAPER["title"], "An invented paper for the demo."),
+) -> bytes:
+    """A one page PDF with a few lines of text, made here so the demo needs no file."""
+    text = " ".join(f"({line}) Tj T*" for line in lines)
+    stream = f"BT /F1 14 Tf 72 720 Td 18 TL {text} ET".encode("latin-1")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+        b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    start = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1,
+        start,
+    )
+    return bytes(out)
+
+
 _DOI = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:)?(10\.\d{4,9}/\S+)$", re.IGNORECASE)
 _PMID = re.compile(r"^\d{1,9}$")
 _PMCID = re.compile(r"^PMC\d{1,9}$", re.IGNORECASE)
@@ -250,8 +280,26 @@ class FakeServices:
             raise ServiceError("Enter a DOI, a PMID or a PMCID, such as 10.1234/abc or PMC123456.")
         if given.endswith("404"):
             raise ServiceError("No paper was found for this identifier.", 404)
+        if given.endswith("403"):
+            # A paper with no open licence and no open text, so the PDF must be added.
+            closed = {**PAPER, "pmcid": ""}
+            return Resolved(closed, source="CrossRef", open_access=False)
         text = " ".join(a[1] for a in ANSWERS.values() if a[1])
-        return Resolved(dict(PAPER), text=text, licence="CC BY 4.0", source="Europe PMC")
+        return Resolved(
+            dict(PAPER),
+            text=text,
+            licence="CC BY 4.0",
+            source="Europe PMC",
+            licence_url="https://creativecommons.org/licenses/by/4.0/",
+            open_access=True,
+            open_pdf=True,
+        )
+
+    async def paper_pdf(self, found: Resolved) -> bytes:
+        if not found.open_pdf:
+            raise ServiceError("This paper has no open licence, so its PDF is not downloaded.", 409)
+        await self._pause()
+        return small_pdf()
 
     async def _pause(self) -> None:
         if self.delay:
