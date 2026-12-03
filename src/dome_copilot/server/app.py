@@ -297,7 +297,9 @@ def create_app(
     store.provider_ids = lambda: [str(p.get("id", "")) for p in services.list_providers()]
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     lookups: OrderedDict[str, Resolved] = OrderedDict()
-    runs: dict[str, asyncio.Task[None]] = {}
+    # A run being started holds a plain future until its task exists, so two starts at once
+    # cannot both pass the check below.
+    runs: dict[str, asyncio.Future[None]] = {}
 
     @app.exception_handler(ServiceError)
     async def service_error(_: Request, error: ServiceError) -> Response:
@@ -440,6 +442,19 @@ def create_app(
             raise ServiceError("Send the run as a form.", 415)
         if any(not task.done() for task in runs.values()):
             raise ServiceError("A run is still going, so wait for it or cancel it.", 409)
+        # Held before the first await, so a second start sees it.
+        run_id = secrets.token_urlsafe(12)
+        starting: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        runs[run_id] = starting
+        try:
+            return await begin(request, run_id, starting)
+        except BaseException:
+            if runs.get(run_id) is starting:
+                del runs[run_id]
+            starting.cancel()
+            raise
+
+    async def begin(request: Request, run_id: str, starting: asyncio.Future[None]) -> Response:
         form = await request.form(max_files=MAX_FILES + 1, max_fields=20, max_part_size=64 * 1024)
         try:
             fields = {k: v for k, v in form.multi_items() if isinstance(v, str)}
@@ -456,7 +471,8 @@ def create_app(
             raise ServiceError("Find the paper again, because its details are no longer held.", 410)
         if not pdfs and not (found and found.text):
             raise ServiceError("Add the PDF of the paper, or an identifier with open full text.")
-        run_id = secrets.token_urlsafe(12)
+        if starting.cancelled():
+            raise ServiceError("The run was cancelled before it started.", 409)
         job = RunRequest(
             run_id=run_id,
             choice=choice,
@@ -502,6 +518,7 @@ def create_app(
         task = asyncio.create_task(work())
         runs[run_id] = task
         task.add_done_callback(lambda _: runs.pop(run_id, None))
+        starting.cancel()
 
         async def lines() -> Any:
             try:

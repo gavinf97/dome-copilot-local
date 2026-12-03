@@ -1,13 +1,15 @@
 """Uploads, limits and the run stream in the shape of contracts/copilot-events.md."""
 
+import asyncio
 import json
 
+import httpx
 import pytest
 
-from dome_copilot.server.app import MAX_FILE, MAX_TOTAL
+from dome_copilot.server.app import MAX_FILE, MAX_TOTAL, create_app
 from dome_copilot.server.services import NULL_TEXT, PATHS
 
-from .conftest import make_client, pdf
+from .conftest import BASE, ORIGIN, PORT, TOKEN, make_client, pdf
 
 MB = 1024 * 1024
 
@@ -181,3 +183,38 @@ def test_both_pipelines_are_accepted(client, services, pipeline):
     assert any(e["type"] == "review" for e in stream) is (pipeline == "2")
     bad = client.post("/api/runs", data=FORM | {"pipeline": "3"}, files=files)
     assert bad.status_code == 400
+
+
+def test_two_starts_at_once_give_one_run_and_one_409(services, store):
+    app = create_app(services, token=TOKEN, port=PORT, settings=store)
+    built = httpx.Request(
+        "POST", f"{BASE}/api/runs", data=FORM, files=[("pdf", ("p.pdf", pdf(), "application/pdf"))]
+    )
+    body = built.read()
+    headers = {
+        "content-type": built.headers["content-type"],
+        "content-length": str(len(body)),
+        "x-dome-token": TOKEN,
+        "origin": ORIGIN,
+    }
+
+    async def slowly():
+        # The body arrives late, so both starts are waiting for their form at the same time.
+        await asyncio.sleep(0.05)
+        yield body
+
+    async def both():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url=BASE) as client:
+            return await asyncio.gather(
+                *(client.post("/api/runs", content=slowly(), headers=headers) for _ in range(2))
+            )
+
+    statuses = sorted(r.status_code for r in asyncio.run(both()))
+    assert statuses == [200, 409]
+
+
+def test_a_refused_start_lets_the_next_one_run(client):
+    assert client.post("/api/runs", data=FORM).status_code == 400
+    files = [("pdf", ("paper.pdf", pdf(), "application/pdf"))]
+    assert client.post("/api/runs", data=FORM, files=files).status_code == 200
