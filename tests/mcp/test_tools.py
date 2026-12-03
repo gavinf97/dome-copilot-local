@@ -2,8 +2,6 @@
 
 import asyncio
 import json
-import sys
-import types
 
 import pytest
 
@@ -325,8 +323,7 @@ def test_an_invalid_entry_is_never_saved(made, registry):
 
 
 def test_a_registry_message_is_passed_on(made, monkeypatch):
-    class Refused(Exception):
-        message = "This token has expired, so make a new one on your account page."
+    from dome_copilot import registry
 
     class Client:
         closed = False
@@ -334,27 +331,29 @@ def test_a_registry_message_is_passed_on(made, monkeypatch):
         def __init__(self, address, token):
             pass
 
-        async def save_draft(self, entry, evidence, entry_id=None):
-            raise Refused
+        def __enter__(self):
+            return self
 
-        async def aclose(self):
+        def __exit__(self, *_):
             Client.closed = True
 
-    package = types.ModuleType("dome_copilot.registry")
-    module = types.ModuleType("dome_copilot.registry.client")
-    module.RegistryClient = Client
-    package.client = module
-    monkeypatch.setitem(sys.modules, "dome_copilot.registry", package)
-    monkeypatch.setitem(sys.modules, "dome_copilot.registry.client", module)
-    with pytest.raises(ToolError, match="has expired"):
+        def save_entry(self, entry, evidence, entry_id=None):
+            raise registry.TokenRefused(
+                "This token has expired, so make a new one on your account page."
+            )
+
+    monkeypatch.setattr(registry, "RegistryClient", Client)
+    with pytest.raises(ToolError, match="has expired") as caught:
         run(wiring.save_to_registry("https://r.example.org", TOKEN, made["entry"], None, None))
+    assert TOKEN not in str(caught.value)
     assert Client.closed is True
 
 
-def test_no_registry_client_yet_gives_a_plain_message(made, monkeypatch):
-    monkeypatch.setitem(sys.modules, "dome_copilot.registry.client", None)
-    with pytest.raises(ToolError, match="download the DOME JSON"):
-        run(wiring.save_to_registry("https://r.example.org", TOKEN, made["entry"], None, None))
+def test_a_dry_run_shows_what_the_registry_client_sends(made):
+    from dome_copilot import registry
+
+    payload = wiring.draft_payload(made["entry"], made["evidence"])
+    assert payload == registry.working_payload(made["entry"], made["evidence"])
 
 
 # resolve_publication and fetch_open_text
@@ -406,12 +405,6 @@ def test_no_open_text_says_what_to_do(monkeypatch):
     assert "PDF" in found["message"]
 
 
-def test_sources_not_built_yet_give_a_plain_message(monkeypatch):
-    monkeypatch.setitem(sys.modules, "dome_copilot.sources", None)
-    with pytest.raises(ToolError, match="give the PDF"):
-        run(tools.fetch_open_text("PMC1"))
-
-
 # list_providers
 
 
@@ -423,25 +416,12 @@ def test_lists_providers_without_secrets():
     assert json.loads(json.dumps(found)) == found
 
 
-def test_lists_the_catalogue_when_there_is_one(monkeypatch):
-    catalog = types.ModuleType("dome_copilot.providers.catalog")
-    catalog.load = lambda: [
-        {
-            "id": "ollama",
-            "label": "Ollama",
-            "base_url": "http://localhost:11434",
-            "local": True,
-            "secret": "never shown",
-        }
-    ]
-    monkeypatch.setitem(sys.modules, "dome_copilot.providers.catalog", catalog)
-    import dome_copilot.providers as package
-
-    monkeypatch.setattr(package, "catalog", catalog, raising=False)
-    found = tools.list_providers()
-    assert found == [
-        {"id": "ollama", "label": "Ollama", "base_url": "http://localhost:11434", "local": True}
-    ]
+def test_lists_the_catalogue():
+    found = {p["id"]: p for p in tools.list_providers()}
+    assert found["ollama"]["base_url"] == "http://localhost:11434"
+    assert found["ollama"]["adapter"] == "ollama"
+    assert found["openai"]["key_env"] == "DOME_COPILOT_KEY_OPENAI"
+    assert found["gemini"]["suggested"] is None or "model" in found["gemini"]["suggested"]
 
 
 # draft_with_model
