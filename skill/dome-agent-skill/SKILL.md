@@ -217,9 +217,10 @@ python3 <skill-dir>/scripts/save_draft.py <work>/dome-answers.json --dry-run
 ```
 
 Save only after the person says yes to this draft in the current conversation. It needs
-`DOME_REGISTRY_URL`, the Registry address, and `DOME_REGISTRY_TOKEN`, a personal token (`drs_...`)
-that the person makes on their account page of the Registry and sets in their own shell. Never ask
-them to paste the token into the conversation. Then:
+`DOME_COPILOT_REGISTRY_URL`, the Registry address, and `DOME_COPILOT_REGISTRY_TOKEN`, a personal
+token (`drs_...`) that the person makes on their account page of the Registry and sets in their own
+shell. The older names `DOME_REGISTRY_URL` and `DOME_REGISTRY_TOKEN` also work. Never ask them to
+paste the token into the conversation. Then:
 
 ```bash
 python3 <skill-dir>/scripts/save_draft.py <work>/dome-answers.json

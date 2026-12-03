@@ -5,9 +5,10 @@ The draft belongs to the owner of the token. A person then opens it on the websi
 accepts each answer, and submits it for review there. This script never submits: a Registry
 token can create and fill its owner's drafts and nothing else.
 
-It needs two settings in the environment:
-    DOME_REGISTRY_URL    the address of the Registry website, such as https://registry.dome-ml.org
-    DOME_REGISTRY_TOKEN  a personal token (drs_...) from the account page of the Registry
+It needs two settings in the environment, the same names the dome-copilot app reads:
+    DOME_COPILOT_REGISTRY_URL    the address of the Registry website, such as https://registry.dome-ml.org
+    DOME_COPILOT_REGISTRY_TOKEN  a personal token (drs_...) from the account page of the Registry
+The older names DOME_REGISTRY_URL and DOME_REGISTRY_TOKEN still work when the new ones are not set.
 
 Steps, each one request:
     1. POST  /api/resolve                 finds the paper and other entries for it
@@ -47,6 +48,19 @@ DRAFTED = ("copilot", "agent_skill")
 USER_AGENT = "dome-agent-skill/0.2 (save_draft.py)"
 CHANGE_NOTE = "Answers drafted with the DOME agent skill, for the owner to check."
 REDACTED = "Bearer drs_<redacted>"
+# The first name that is set wins. The app's names come first, and the skill's older names after.
+URL_NAMES = ("DOME_COPILOT_REGISTRY_URL", "DOME_REGISTRY_URL")
+TOKEN_NAMES = ("DOME_COPILOT_REGISTRY_TOKEN", "DOME_REGISTRY_TOKEN")
+URL_NAME, TOKEN_NAME = URL_NAMES[0], TOKEN_NAMES[0]
+
+
+def setting(names: tuple[str, ...]) -> str:
+    """The value of the first of these environment variables that is set."""
+    for name in names:
+        value = os.environ.get(name, "").strip()
+        if value:
+            return value
+    return ""
 
 
 class SettingsError(Exception):
@@ -67,9 +81,9 @@ def site_url(raw: str) -> str:
         url = url[: -len("/api")]
     parts = urllib.parse.urlsplit(url)
     if parts.scheme not in ("https", "http") or not parts.hostname:
-        raise SettingsError(f"DOME_REGISTRY_URL must be a web address such as https://registry.dome-ml.org, not {raw!r}.")
+        raise SettingsError(f"{URL_NAME} must be a web address such as https://registry.dome-ml.org, not {raw!r}.")
     if parts.username or parts.password or parts.query or parts.fragment:
-        raise SettingsError("DOME_REGISTRY_URL must not hold a user name, password, query or fragment.")
+        raise SettingsError(f"{URL_NAME} must not hold a user name, password, query or fragment.")
     if parts.scheme == "http" and not _local(parts.hostname):
         raise SettingsError("Use https for a Registry on another machine, so the token is not sent in clear text.")
     return url
@@ -189,7 +203,7 @@ class Registry:
             raise _refusal(exc) from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             reason = getattr(exc, "reason", exc)
-            raise RegistryError(0, f"The Registry at {self.site} could not be reached ({reason}), so check DOME_REGISTRY_URL and your connection.") from None
+            raise RegistryError(0, f"The Registry at {self.site} could not be reached ({reason}), so check {URL_NAME} and your connection.") from None
         return json.loads(raw) if raw.strip() else None
 
 
@@ -202,7 +216,7 @@ def _refusal(exc: urllib.error.HTTPError) -> RegistryError:
     said = " ".join(said) if isinstance(said, list) else said
     status = exc.code
     if status == 401:
-        message = "The Registry did not accept the token, so make a new one on your account page and set DOME_REGISTRY_TOKEN again."
+        message = f"The Registry did not accept the token, so make a new one on your account page and set {TOKEN_NAME} again."
     elif status == 403:
         message = "A token can only create and fill your own drafts, so do this on the website instead."
     elif status == 409:
@@ -216,7 +230,7 @@ def _refusal(exc: urllib.error.HTTPError) -> RegistryError:
         message = "The Registry could not save this, so read the problems below and fix the answers file."
     elif 300 <= status < 400:
         where = exc.headers.get("Location", "another address") if exc.headers else "another address"
-        message = f"The Registry sent the request on to {where}, so set DOME_REGISTRY_URL to the Registry's own https address."
+        message = f"The Registry sent the request on to {where}, so set {URL_NAME} to the Registry's own https address."
     else:
         message = f"The Registry answered with HTTP {status}."
     if said and status not in (401, 429):
@@ -225,7 +239,7 @@ def _refusal(exc: urllib.error.HTTPError) -> RegistryError:
 
 
 def dry_run(site: str, data: dict, entry_id: str | None, change_note: str) -> dict:
-    api = (site or "<DOME_REGISTRY_URL>") + "/api"
+    api = (site or f"<{URL_NAME}>") + "/api"
     headers = {"Authorization": REDACTED, "Content-Type": "application/json", "Accept": "application/json"}
     identifier = identifier_of(data)
     requests: list[dict] = []
@@ -340,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--entry-id", help="Fill this existing draft instead of creating one")
     parser.add_argument("--allow-duplicate", action="store_true", help="Create a draft even when the paper already has an entry")
     parser.add_argument("--change-note", default=CHANGE_NOTE, help="The note saved with this change")
-    parser.add_argument("--url", help="The Registry website address. Default: DOME_REGISTRY_URL")
+    parser.add_argument("--url", help=f"The Registry website address. Default: {URL_NAME}, or DOME_REGISTRY_URL")
     parser.add_argument("--timeout", type=float, default=30, help="Seconds to wait for each request")
     args = parser.parse_args(argv)
 
@@ -358,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
         emit({"ok": False, "error": "save_draft.py needs the answers file with quotes, not a plain entry."})
         return 2
 
-    raw_url = args.url or os.environ.get("DOME_REGISTRY_URL", "")
+    raw_url = args.url or setting(URL_NAMES)
     try:
         site = site_url(raw_url) if raw_url else ""
     except SettingsError as exc:
@@ -369,12 +383,12 @@ def main(argv: list[str] | None = None) -> int:
         emit(dry_run(site, data, args.entry_id, args.change_note))
         return 0
 
-    token = os.environ.get("DOME_REGISTRY_TOKEN", "").strip()
+    token = setting(TOKEN_NAMES)
     if not site:
-        emit({"ok": False, "error": "DOME_REGISTRY_URL is not set, so set it to the address of the Registry website."})
+        emit({"ok": False, "error": f"{URL_NAME} is not set, so set it to the address of the Registry website."})
         return 2
     if not token.startswith("drs_"):
-        emit({"ok": False, "error": "DOME_REGISTRY_TOKEN is not set to a Registry token (drs_...), "
+        emit({"ok": False, "error": f"{TOKEN_NAME} is not set to a Registry token (drs_...), "
                                     "so make one on your account page and set it in your shell."})
         return 2
 

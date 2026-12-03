@@ -6,10 +6,16 @@ from dome_common import NULL_TEXT, PATHS
 TOKEN = "drs_" + "a" * 43
 
 
+@pytest.fixture(autouse=True)
+def no_settings(monkeypatch):
+    for name in save_draft.URL_NAMES + save_draft.TOKEN_NAMES:
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture()
 def env(monkeypatch, registry):
-    monkeypatch.setenv("DOME_REGISTRY_URL", registry.url)
-    monkeypatch.setenv("DOME_REGISTRY_TOKEN", TOKEN)
+    monkeypatch.setenv("DOME_COPILOT_REGISTRY_URL", registry.url)
+    monkeypatch.setenv("DOME_COPILOT_REGISTRY_TOKEN", TOKEN)
     return registry
 
 
@@ -36,13 +42,20 @@ def test_dry_run_prints_the_requests_and_sends_nothing(env, answers_path, capsys
     assert not any("accepted" in a for a in answers)
 
 
-def test_dry_run_needs_no_settings(monkeypatch, answers_path, capsys):
-    monkeypatch.delenv("DOME_REGISTRY_URL", raising=False)
-    monkeypatch.delenv("DOME_REGISTRY_TOKEN", raising=False)
+def test_dry_run_needs_no_settings(answers_path, capsys):
     assert save_draft.main([str(answers_path), "--dry-run", "--entry-id", "xyz"]) == 0
     report = output(capsys)
     assert [r["step"] for r in report["requests"]] == ["read", "save"]
-    assert report["requests"][0]["url"] == "<DOME_REGISTRY_URL>/api/entries/xyz/working"
+    assert report["requests"][0]["url"] == "<DOME_COPILOT_REGISTRY_URL>/api/entries/xyz/working"
+
+
+def test_the_older_names_still_work_and_the_app_names_come_first(monkeypatch, registry):
+    monkeypatch.setenv("DOME_REGISTRY_URL", registry.url)
+    monkeypatch.setenv("DOME_REGISTRY_TOKEN", TOKEN)
+    assert save_draft.setting(save_draft.URL_NAMES) == registry.url
+    assert save_draft.setting(save_draft.TOKEN_NAMES) == TOKEN
+    monkeypatch.setenv("DOME_COPILOT_REGISTRY_URL", "https://registry.dome-ml.org")
+    assert save_draft.setting(save_draft.URL_NAMES) == "https://registry.dome-ml.org"
 
 
 def test_saves_a_draft_through_the_four_steps(env, answers_path, capsys):

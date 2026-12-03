@@ -15,9 +15,12 @@ Saving a draft to DOME Registry v3 needs two settings in your own shell. Make th
 account page of the Registry, and do not paste it into the agent's chat:
 
 ```bash
-export DOME_REGISTRY_URL="https://registry.dome-ml.org"   # or the Registry you use
-export DOME_REGISTRY_TOKEN="drs_..."
+export DOME_COPILOT_REGISTRY_URL="https://registry.dome-ml.org"   # or the Registry you use
+export DOME_COPILOT_REGISTRY_TOKEN="drs_..."
 ```
+
+These are the names the `dome-copilot` app reads too. The older names `DOME_REGISTRY_URL` and
+`DOME_REGISTRY_TOKEN` still work when the new ones are not set.
 
 The repository is private for now, so the commands below that fetch it from GitHub work only for
 people with access.
