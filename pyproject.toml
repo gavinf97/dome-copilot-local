@@ -40,7 +40,8 @@ dependencies = [
 keyring = ["keyring>=25"]
 # Offers the Copilot tools to an AI assistant over MCP, with `dome-copilot mcp`.
 mcp = ["mcp>=2.3,<3"]
-dev = ["pytest>=8.3", "ruff>=0.11"]
+# requests is for the tests of the agent skill, whose scripts use it.
+dev = ["pytest>=8.3", "ruff>=0.11", "requests>=2.31"]
 
 [project.scripts]
 dome-copilot = "dome_copilot.cli:main"
