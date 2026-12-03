@@ -1066,8 +1066,9 @@
     return state.exported;
   }
 
-  function download(name, text, type) {
-    const url = URL.createObjectURL(new Blob([text], { type }));
+  // `content` is text, or bytes for the PDF.
+  function download(name, content, type) {
+    const url = URL.createObjectURL(new Blob([content], { type }));
     const link = el('a', { href: url, download: name });
     document.body.append(link);
     link.click();
@@ -1078,8 +1079,14 @@
   async function downloadPart(part) {
     try {
       const done = await exported();
-      if (part === 'report') download(done.files.report, done.report, 'text/markdown');
-      else download(done.files[part], `${JSON.stringify(done[part], null, 2)}\n`, 'application/json');
+      if (part === 'report') {
+        const bytes = Uint8Array.from(atob(done.report), (c) => c.charCodeAt(0));
+        download(done.files.report, bytes, 'application/pdf');
+      } else if (part === 'table') {
+        download(done.files.table, done.table, 'text/tab-separated-values;charset=utf-8');
+      } else {
+        download(done.files.entry, `${JSON.stringify(done.entry, null, 2)}\n`, 'application/json');
+      }
       $('download-problem').textContent = '';
       announce(`${done.files[part]} downloaded`);
     } catch (problem) {
@@ -1280,7 +1287,7 @@
     $('cancel').addEventListener('click', cancelRun);
     $('download-entry').addEventListener('click', () => downloadPart('entry'));
     $('download-report').addEventListener('click', () => downloadPart('report'));
-    $('download-evidence').addEventListener('click', () => downloadPart('evidence'));
+    $('download-table').addEventListener('click', () => downloadPart('table'));
     $('registry-url').addEventListener('input', tokenLink);
     $('registry-test').addEventListener('click', registryTest);
     $('registry-form').addEventListener('submit', registrySave);

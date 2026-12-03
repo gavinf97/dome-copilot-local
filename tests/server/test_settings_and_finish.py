@@ -302,3 +302,15 @@ def test_the_finish_screen_shows_the_paper_for_editing(client):
     another = script.split("function anotherPaper() {", 1)[1].split("}", 1)[0]
     assert "state.resolved = null" in another
     assert "Object.assign(foundPublication(), state.edits)" in script
+
+
+def test_the_finish_screen_offers_the_entry_the_report_and_the_table(client):
+    page = client.get("/").text
+    script = client.get("/static/app.js").text
+    for button in ("download-entry", "download-report", "download-table"):
+        assert f'id="{button}"' in page
+        assert f"$('{button}')" in script
+    assert "Download report (PDF)" in page
+    assert "Download table (TSV)" in page
+    assert "download-evidence" not in page + script
+    assert "application/pdf" in script
