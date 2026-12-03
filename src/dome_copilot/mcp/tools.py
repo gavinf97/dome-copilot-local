@@ -451,7 +451,7 @@ def list_providers() -> list[dict[str, Any]]:
 
 async def draft_with_model(
     pdf_paths: list[str],
-    base_url: str = "",
+    base_url: str,
     model: str,
     key_env: str = "",
     pipeline: str = drafting.DEFAULT_PIPELINE,
@@ -519,7 +519,9 @@ async def draft_with_model(
         return {**out, "entry": None, "evidence": None}
     given = {k: str(v) for k, v in (publication or {}).items() if isinstance(v, str | int)}
     try:
-        made = entries.build(events, publication=given, host=urlsplit(chosen.provider.base_url).hostname)
+        made = entries.build(
+            events, publication=given, host=urlsplit(chosen.provider.base_url).hostname
+        )
     except entries.Invalid as invalid:
         return {**out, "entry": None, "evidence": None, "problems": invalid.problems}
     return {**out, "entry": made.entry, "evidence": made.evidence}
