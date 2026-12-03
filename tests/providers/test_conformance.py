@@ -155,7 +155,7 @@ def ask_with(adapter: str, url: str, call: Call):
     return run(make)
 
 
-@pytest.mark.parametrize("adapter", ADAPTERS)
+@pytest.mark.parametrize("adapter", ["openai", "anthropic"])
 def test_a_cut_prompt_stops_with_the_numbers(fake, adapter):
     fake.script = lambda e, _: (
         (200, {}, read_as(adapter, '{"a": 1}', 2051)) if e["path"] != "/api/show" else None
@@ -168,9 +168,14 @@ def test_a_cut_prompt_stops_with_the_numbers(fake, adapter):
     assert "context window of the model is too small" in error.message
     assert error.completion.input_miss + error.completion.input_hit == 2051
     assert len(chats(fake, adapter)) == 1
-    if adapter == "ollama":
-        assert error.message.startswith("Ollama read only")
-        assert "OLLAMA_CONTEXT_LENGTH" in error.message
+
+
+def test_native_ollama_trusts_the_context_it_set(fake):
+    # Ollama may count only the tokens it did not have in its cache, so a low count is no cut.
+    fake.script = lambda e, _: (
+        (200, {}, read_as("ollama", '{"a": 1}', 2051)) if e["path"] != "/api/show" else None
+    )
+    assert ask_with("ollama", fake.url, BIG).text == '{"a": 1}'
 
 
 @pytest.mark.parametrize("adapter", ADAPTERS)

@@ -32,7 +32,7 @@ The paper text goes only to the model you choose. A model on your own computer k
 To try a model on your own computer with Ollama:
 
 1. Install Ollama from [ollama.com/download](https://ollama.com/download).
-2. Run `ollama pull gemma3:4b` to download a model of about 3 GB. A 1B model such as `gemma3:1b` is enough to test the connection, but it copies the prompt in place of answers.
+2. Run `ollama pull gemma3:4b` to download a model of about 3 GB. It is not yet tested on a paper, so see [what was tested](docs/models.md). A 1B model such as `gemma3:1b` is enough to test the connection, but it copies the prompt in place of answers.
 3. Run `dome-copilot serve`, choose Ollama and press Test connection.
 
 [docs/models.md](docs/models.md) lists every service, where to make a key and how much memory a local model needs. Its [Tested so far](docs/models.md#tested-so-far) table gives the time, cost and results of the models tried on one paper.

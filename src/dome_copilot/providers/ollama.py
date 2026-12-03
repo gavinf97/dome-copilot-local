@@ -34,7 +34,6 @@ from .caller import (
     Provider,
     Style,
     _count,
-    whole_prompt,
 )
 from .caller import _fault as _common_fault
 from .models import CONNECT_ERRORS, TooBig, send
@@ -49,10 +48,6 @@ LEAST_OUTPUT = 1500
 # The chat template adds a few tokens around each message.
 TEMPLATE_TOKENS = 64
 RETRY_STATUS = frozenset({429, 502, 503, 504})
-CUT_ADVICE = (
-    "set OLLAMA_CONTEXT_LENGTH or the context limit higher, or choose a model with a larger "
-    "context."
-)
 MEMORY_WORDS = ("memory", "unable to allocate", "cudamalloc", "insufficient", "oom")
 
 
@@ -311,7 +306,10 @@ class OllamaCaller:
                     result = parse(json.loads(data))
                 except (ValueError, RecursionError):
                     raise LostCall(_cut_off()) from None
-                return whole_prompt(call, result, "Ollama", CUT_ADVICE)
+                # No check of the count read here: num_ctx is set from the size of the paper and a
+                # paper that cannot fit is refused before the call, while Ollama may count only
+                # the tokens it did not have in its cache, which would stop a whole prompt.
+                return result
             error = fault(status, data, base)
             words = _words(data)
             if status in RETRY_STATUS and attempt < MAX_TRIES:
