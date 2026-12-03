@@ -1,0 +1,154 @@
+# Local API
+
+The contract between the page and the local server. `dome-copilot serve` starts the server on `127.0.0.1` and opens the page. Nothing else should call it.
+
+## Who may call it
+
+The server listens on `127.0.0.1`, port 8765. `DOME_COPILOT_HOST` and `DOME_COPILOT_PORT` change them, and Docker sets the host to `0.0.0.0` so that the published port reaches it. When port 8765 is busy and no port was given, a free port takes its place. A port of 0 picks a free port. Whatever the host, the browser reaches the server as `127.0.0.1:<port>` or `localhost:<port>`, so Docker must publish the port under the same number. Every request passes these checks first.
+
+| Check | Rule | When it fails |
+|---|---|---|
+| `Host` | `127.0.0.1:<port>` or `localhost:<port>` | 403, which stops DNS rebinding |
+| `Origin` | When the browser sends one, `http://127.0.0.1:<port>` or `http://localhost:<port>`. `null` is refused | 403 |
+| `Sec-Fetch-Site` | On `/api/` calls, when present: `same-origin` or `none` | 403 |
+| `X-Dome-Token` | On every `/api/` call, the start-up token. `/health` alone needs none | 401 |
+
+The start-up token is 32 random bytes, made when the server starts. The command line prints and opens `http://127.0.0.1:<port>/#token=<token>`. The part after `#` never leaves the browser. The page reads it, keeps it in `sessionStorage` for that tab, removes it from the address bar and sends it in `X-Dome-Token`. A 401 means the page was not opened from that address.
+
+`/`, `/static/...` and `/health` need no token, because they hold only the page. Every response carries a strict `Content-Security-Policy` (`'self'` only, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. API answers and `/` carry `Cache-Control: no-store`.
+
+## Errors
+
+A refused request answers `{ "detail": "<one plain sentence>" }` with its status. The sentence is meant for the person and never holds a key, a token, a provider's reply or paper text.
+
+## Routes
+
+### `GET /health`
+
+Answers 200 `{ "status": "ok" }`. It needs no token, for the Docker health check and the smoke test of the packaged program. The `Host` check still applies.
+
+### `GET /api/info`
+
+```json
+{ "version": "0.1.0", "demo": false,
+  "limits": { "fileMb": 20, "totalMb": 200, "files": 50 },
+  "nullText": "Not enough information is available",
+  "sections": [ { "key": "dataset", "letter": "D", "label": "Data", "intro": "...",
+                  "fields": [ { "path": "dataset/provenance", "code": "D1", "label": "Data source",
+                                "question": "...", "help": "..." } ] } ] }
+```
+
+`demo` is true when the server runs with the stand-in services (`dome-copilot serve --demo`), and the page then says that no model is called. The field words are those of DOME Registry v3.
+
+### `GET /api/providers`
+
+```json
+{ "providers": [ { "id": "ollama", "label": "Ollama", "adapter": "openai_compatible",
+                   "base_url": "http://localhost:11434/v1", "key": "none", "key_url": "",
+                   "local": true, "notes": "...", "key_env": "DOME_COPILOT_KEY_OLLAMA" } ] }
+```
+
+`key` is `required`, `optional` or `none`. `key_env` is the environment variable that can hold the key. For now the list comes from `providers/catalog_stub.py`, and `providers.yml` takes its place in the next release.
+
+### `POST /api/models`
+
+Body `{ "provider": "openai", "baseUrl"?: "...", "key"?: "..." }`. When `key` is left out, the saved key is used. When `baseUrl` is left out, the provider's own address is used. Answers `{ "models": ["..."] }`, which is empty when the provider does not list its models.
+
+### `POST /api/probe`
+
+Body as for `/api/models`, plus `"model"`. Sends one tiny request. Answers:
+
+```json
+{ "ok": true, "reachable": true, "keyAccepted": true, "jsonMode": true,
+  "contextSize": 128000, "message": "gpt-5.1 answered and can return JSON." }
+```
+
+`keyAccepted`, `jsonMode` and `contextSize` are null when they are not known.
+
+### `GET /api/settings`
+
+```json
+{ "provider": "ollama", "model": "qwen3:8b", "baseUrl": "http://127.0.0.1:11434",
+  "registryUrl": "https://registry.dome-ml.org", "pipeline": "2", "noticeSeen": true,
+  "keysSet": ["openai"], "registryTokenSet": true, "keysRemembered": true }
+```
+
+Keys and the Registry token are never returned. `keysSet` names the providers that have a key, and `registryTokenSet` says whether a token is held. `keysRemembered` is true when keys go to the system keyring, and false when they are kept only until the program stops.
+
+### `PUT /api/settings`
+
+Any of `provider`, `model`, `baseUrl`, `registryUrl`, `pipeline` (`"1"` or `"2"`), `noticeSeen` (boolean), plus the write-only `keys` (`{ "<provider id>": "<key>" }`) and `registryToken` (`drs_...`). An empty key or token removes it. Fields left out keep their value. Nothing changes when any field is refused. Answers as `GET`.
+
+Plain settings go to `settings.json` in the settings folder (`$DOME_COPILOT_HOME`, or the platform's own: `%APPDATA%\dome-copilot`, `~/Library/Application Support/dome-copilot`, `$XDG_CONFIG_HOME/dome-copilot`), written with mode 600. Keys go to the system keyring when `keyring` is installed (`pip install 'dome-copilot-local[keyring]'`), and otherwise stay in memory. The environment can supply them too, for Docker: `DOME_COPILOT_KEY_<ID>` for a provider, where `<ID>` is its id in capitals with every character other than a letter or digit made `_` (so `lm-studio` reads `DOME_COPILOT_KEY_LM_STUDIO`), `DOME_COPILOT_REGISTRY_TOKEN` for the token and `DOME_COPILOT_REGISTRY_URL` for the Registry address. A key or address saved on the page comes before the one in the environment.
+
+### `POST /api/resolve`
+
+Body `{ "identifier": "10.1234/abc" }`, which may be a DOI, a PMID or a PMCID. Answers:
+
+```json
+{ "id": "k3J...", "publication": { "title": "", "authors": "", "journal": "", "year": "",
+  "doi": "", "pmid": "", "pmcid": "" },
+  "fullText": true, "characters": 48211, "licence": "CC BY 4.0", "source": "Europe PMC" }
+```
+
+The open text stays on the server, under `id`, for the last 10 lookups. The page sends `id` back when it starts a run.
+
+### `POST /api/runs`
+
+A form, sent as `multipart/form-data`:
+
+| Part | Content |
+|---|---|
+| `provider`, `model` | Needed |
+| `baseUrl` | Optional, the provider's own address when left out |
+| `key` | Optional, a key for this run only. When left out, the saved key is used, then the one in the environment |
+| `pipeline` | `1` or `2`, default `2` |
+| `resolved` | Optional, the `id` from `/api/resolve`. Its details become the publication, and its open text is used when no PDF is sent |
+| `pdf` | None or more. The first is the paper and the rest are supplements |
+
+Limits: each file up to 20 MB, all files up to 200 MB together, at most 50 files, each starting with `%PDF-`. A body larger than the total is refused from its `Content-Length` before it is read. Statuses: 400 for a missing paper, model or key, 409 while another run is going, 410 for a lookup that is no longer held, 411 with no length, 413 over a limit, 415 for a file that is not a PDF.
+
+The answer is `application/x-ndjson`, one event on each line, with the run's id in the `X-Run-Id` header. The events are those of DOME Registry v3, `contracts/copilot-events.md`: `started`, `warning`, `stage`, `gate`, `answer`, `review`, `publication`, `progress`, `usage`, `error` and `done`. The server adds `runId` to `started`, as `registry-ws` does. A run that ends normally ends with `done`. A fault ends with an `error` whose `fatal` is true. A cancelled run simply ends, with no `done`. When the page goes away, the run stops.
+
+### `POST /api/runs/cancel`
+
+Body `{ "runId"?: "..." }`. Stops that run, or any run when `runId` is empty. Answers `{ "cancelled": true }`, or false when nothing was running.
+
+### `POST /api/export`
+
+Body:
+
+```json
+{ "answers": [ { "path": "dataset/splits", "value": "...", "quote": "..." , "page": 2,
+                 "document": 0, "quoteVerified": true, "edited": false } ],
+  "publication": { "title": "...", "doi": "..." },
+  "run": { "provider": "ollama", "model": "qwen3:8b", "promptVersion": "...",
+           "warnings": [], "reviews": [] } }
+```
+
+Up to 21 answers, each path once. An edited answer keeps no quote. Answers:
+
+```json
+{ "entry": { "x-dome-schema-version": "1.0.0", "publication": {}, "public": false,
+             "isAiGenerated": true, "tags": [], "dataset": {}, "optimization": {},
+             "model": {}, "evaluation": {} },
+  "evidence": { "fields": { "dataset/splits": { "quote": "...", "page": 2, "document": 0,
+                                                "quoteVerified": true, "edited": false } } },
+  "report": "# DOME Copilot draft: ...",
+  "files": { "entry": "dome-<doi>.json", "evidence": "dome-<doi>-evidence.json",
+             "report": "dome-<doi>-report.md" } }
+```
+
+`entry` fits DOME schema v1.0.0. The page turns each part into a download.
+
+### `POST /api/registry/test`
+
+Body `{ "registryUrl"?: "..." }`, the saved address when left out. Uses the saved token. Answers `{ "ok", "message", "account", "expires", "tokenUrl" }`, where `tokenUrl` is `{registry}/account#tokens`, the part of the account page on which a person makes a token.
+
+### `POST /api/registry/save`
+
+Body as for `/api/export`, plus an optional `registryUrl`. Saves the answers as a draft with the saved `drs_` token, and answers `{ "id", "url", "message" }`. `url` is `{registry}/submit/{id}`, which opens the draft on the website, where the person checks the answers and submits the entry. A token cannot submit.
+
+## Services
+
+The server calls the rest of the package only through the `Services` interface in `src/dome_copilot/server/services.py`. `RealServices` in `wiring.py` wires the real modules. `FakeServices` in `fakes.py` stands in for tests and for `dome-copilot serve --demo`.

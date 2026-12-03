@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>DOME Copilot</title>
+  <link rel="icon" href="/static/brand/copilot-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to the content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <img class="logo" src="/static/brand/copilot.svg" alt="DOME Copilot" width="210" height="56">
+      <nav aria-label="Steps">
+        <ol class="steps" id="steps">
+          <li data-step="model"><span class="step-number" aria-hidden="true">1</span> Model</li>
+          <li data-step="paper"><span class="step-number" aria-hidden="true">2</span> Paper</li>
+          <li data-step="run"><span class="step-number" aria-hidden="true">3</span> Run</li>
+          <li data-step="check"><span class="step-number" aria-hidden="true">4</span> Check</li>
+          <li data-step="finish"><span class="step-number" aria-hidden="true">5</span> Finish</li>
+        </ol>
+      </nav>
+    </div>
+  </header>
+
+  <div class="page-head">
+    <div class="page-head-inner">
+      <h1 id="title" tabindex="-1">DOME Copilot</h1>
+      <p id="intro">Draft a DOME entry from a paper with the model of your choice.</p>
+    </div>
+  </div>
+
+  <main id="main" class="page">
+    <p id="live" class="visually-hidden" role="status" aria-live="polite"></p>
+
+    <div id="demo" class="notice is-caution" hidden>
+      <p><strong>Demonstration.</strong> This copy runs with stand-in services, so no model is called and every answer is invented.</p>
+    </div>
+
+    <section id="no-token" class="card" hidden aria-labelledby="no-token-title">
+      <h2 id="no-token-title">Open DOME Copilot again</h2>
+      <p>Open DOME Copilot from the address that the command line gave you, because this page cannot reach it without that address.</p>
+    </section>
+
+    <!-- 1. Model -->
+    <section id="screen-model" class="screen" hidden aria-labelledby="title">
+      <section id="notice" class="card notice-card" hidden aria-labelledby="notice-title">
+        <h2 id="notice-title" class="bar">Before you start</h2>
+        <ul>
+          <li>The text of your paper goes to the model provider you choose, under your own agreement with them, unless the model runs on this computer.</li>
+          <li>The answers are drafts written by a model, and a person must check every one before it is used.</li>
+          <li>Your settings are saved on this computer.</li>
+        </ul>
+        <p><button type="button" class="button button-primary" id="notice-ok">I understand</button></p>
+      </section>
+
+      <form id="model-form" class="card" novalidate>
+        <h2 class="bar">The model</h2>
+        <div class="field">
+          <label for="provider">Provider</label>
+          <p class="field-help" id="provider-help">Models that run on this computer keep the paper on it</p>
+          <select id="provider" class="input" aria-describedby="provider-help provider-notes"></select>
+          <p class="field-note" id="provider-notes"></p>
+        </div>
+
+        <div class="field">
+          <label for="base-url">Address</label>
+          <p class="field-help" id="base-url-help">Change it only if your provider gave you another address</p>
+          <input id="base-url" class="input" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="500" aria-describedby="base-url-help base-url-problem">
+          <p class="field-error" id="base-url-problem"></p>
+        </div>
+
+        <div class="field" id="key-field">
+          <label for="key">API key <span class="optional" id="key-optional" hidden>optional</span></label>
+          <p class="field-help" id="key-help"></p>
+          <input id="key" class="input" type="password" autocomplete="off" spellcheck="false" maxlength="512" data-1p-ignore data-lpignore="true" aria-describedby="key-help key-problem">
+          <p class="field-error" id="key-problem"></p>
+          <p><button type="button" class="link-button" id="key-remove" hidden>Remove the saved key</button></p>
+        </div>
+
+        <div class="field">
+          <label for="model">Model name</label>
+          <p class="field-help" id="model-help">Pick from the list or type the name as your provider writes it</p>
+          <div class="input-row">
+            <input id="model" class="input" list="model-list" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" aria-describedby="model-help model-problem model-count">
+            <datalist id="model-list"></datalist>
+            <button type="button" class="button" id="models-load">Load models</button>
+          </div>
+          <p class="field-note" id="model-count" role="status"></p>
+          <p class="field-error" id="model-problem"></p>
+        </div>
+
+        <details class="fold">
+          <summary>How Copilot drafts</summary>
+          <fieldset class="field">
+            <legend>Method</legend>
+            <div class="choice">
+              <input type="radio" name="pipeline" id="pipeline-2" value="2" checked>
+              <label for="pipeline-2">Draft all answers, then check them together against the paper</label>
+            </div>
+            <div class="choice">
+              <input type="radio" name="pipeline" id="pipeline-1" value="1">
+              <label for="pipeline-1">Draft one section at a time, which suits small local models</label>
+            </div>
+          </fieldset>
+        </details>
+
+        <div class="button-row">
+          <button type="button" class="button" id="probe">Test connection</button>
+        </div>
+        <div id="probe-result" class="result" role="status" hidden></div>
+
+        <div class="button-row end">
+          <button type="submit" class="button button-primary" id="model-next">Next: the paper</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 2. Paper -->
+    <section id="screen-paper" class="screen" hidden aria-labelledby="title">
+      <form id="paper-form" class="card" novalidate>
+        <h2 class="bar">Your paper</h2>
+        <div class="field">
+          <label for="identifier">DOI, PMID or PMCID <span class="optional">optional</span></label>
+          <p class="field-help" id="identifier-help">Fills in the paper details, and an open access paper needs no PDF</p>
+          <div class="input-row">
+            <input id="identifier" class="input" autocomplete="off" spellcheck="false" maxlength="200" aria-describedby="identifier-help identifier-problem">
+            <button type="button" class="button button-search" id="find">Find paper</button>
+          </div>
+          <p class="field-error" id="identifier-problem"></p>
+        </div>
+        <div id="found" class="found" hidden></div>
+
+        <div class="field">
+          <label for="pdfs">PDF of the paper and any supplements</label>
+          <p class="field-help" id="pdfs-help">The first file is the paper and the rest are supplements - PDFs only, each up to 20 MB</p>
+          <input id="pdfs" class="input-file" type="file" accept="application/pdf,.pdf" multiple aria-describedby="pdfs-help pdfs-problem">
+          <p class="field-error" id="pdfs-problem"></p>
+          <ol id="files" class="files"></ol>
+        </div>
+
+        <div class="field" id="consent-field" hidden>
+          <div class="choice">
+            <input type="checkbox" id="consent" aria-describedby="consent-problem">
+            <label for="consent" id="consent-label">I am allowed to share this paper, and I agree to send its text to the provider</label>
+          </div>
+          <p class="field-error" id="consent-problem"></p>
+        </div>
+
+        <div class="button-row spread">
+          <button type="button" class="button" data-go="model">Back</button>
+          <button type="submit" class="button button-primary">Draft the answers</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 3. Run -->
+    <section id="screen-run" class="screen" hidden aria-labelledby="title">
+      <div class="card">
+        <div class="run-head">
+          <div>
+            <h2 id="stage" class="bar">Starting</h2>
+            <p id="run-count">0 of 21 questions done</p>
+          </div>
+          <button type="button" class="button" id="cancel">Stop drafting</button>
+        </div>
+        <div class="track" id="track" role="progressbar" aria-label="Questions drafted" aria-valuemin="0" aria-valuemax="21" aria-valuenow="0"><div></div></div>
+        <div id="run-end" hidden></div>
+        <ul id="run-notes" class="notes"></ul>
+      </div>
+    </section>
+
+    <!-- 4. Check -->
+    <section id="screen-check" class="screen" hidden aria-labelledby="title">
+      <div class="card summary">
+        <p id="check-summary"></p>
+        <ul id="check-notes" class="notes"></ul>
+      </div>
+      <div id="answers"></div>
+      <div class="button-row spread">
+        <button type="button" class="button" data-go="paper">Use another paper</button>
+        <button type="button" class="button button-primary" data-go="finish">Next: finish</button>
+      </div>
+    </section>
+
+    <!-- 5. Finish -->
+    <section id="screen-finish" class="screen" hidden aria-labelledby="title">
+      <section class="card" aria-labelledby="download-title">
+        <h2 id="download-title" class="bar">Download</h2>
+        <p>The DOME JSON file holds the entry, and the report lists each answer with its quote.</p>
+        <div class="button-row">
+          <button type="button" class="button button-primary" id="download-entry">Download DOME JSON</button>
+          <button type="button" class="button" id="download-report">Download report</button>
+          <button type="button" class="button" id="download-evidence">Download evidence</button>
+        </div>
+        <p id="download-problem" class="field-error"></p>
+      </section>
+
+      <section class="card" aria-labelledby="registry-title">
+        <h2 id="registry-title" class="bar">Save to DOME Registry</h2>
+        <p>Copilot saves a draft, and you check it again and submit it on the website.</p>
+        <form id="registry-form" novalidate>
+          <div class="field">
+            <label for="registry-url">Registry address</label>
+            <p class="field-help" id="registry-url-help">The address of DOME Registry, such as https://registry.dome-ml.org</p>
+            <input id="registry-url" class="input" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="500" aria-describedby="registry-url-help">
+          </div>
+          <div class="field">
+            <label for="registry-token">Registry token</label>
+            <p class="field-help" id="registry-token-help">Starts with drs_ and can save drafts only - <a id="token-link" href="#" target="_blank" rel="noopener noreferrer">make one on your account page<span class="visually-hidden"> (opens in a new tab)</span></a></p>
+            <input id="registry-token" class="input" type="password" autocomplete="off" spellcheck="false" maxlength="220" data-1p-ignore data-lpignore="true" aria-describedby="registry-token-help">
+          </div>
+          <div class="button-row">
+            <button type="button" class="button" id="registry-test">Test the token</button>
+            <button type="submit" class="button button-primary" id="registry-save">Save as a draft</button>
+          </div>
+          <div id="registry-result" class="result" role="status" hidden></div>
+        </form>
+      </section>
+
+      <div class="button-row spread">
+        <button type="button" class="button" data-go="check">Back to the answers</button>
+        <button type="button" class="button" id="again">Start another paper</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>DOME Copilot runs on this computer. Answers are drafts written by a model, for a person to check.</p>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,1199 @@
+// DOME Copilot, local page. Plain JavaScript with no build step. See docs/local-api.md.
+'use strict';
+
+(function () {
+  const SCREENS = {
+    model: ['Choose a model', 'Pick the model that drafts the answers, then test that it answers.'],
+    paper: ['Add the paper', 'Find the paper by its identifier or add its PDF, with any supplements after it.'],
+    run: ['Drafting the answers', 'Copilot drafts the 21 answers from your paper, which takes a few minutes.'],
+    check: ['Check the answers', 'Check each answer against its quote and edit any that are wrong.'],
+    finish: ['Finish', 'Download the entry, or save it as a draft in DOME Registry and submit it there.'],
+  };
+  const ORDER = ['model', 'paper', 'run', 'check', 'finish'];
+  const SAVED = 'dome-copilot-check';
+  const MB = 1024 * 1024;
+
+  const state = {
+    token: '',
+    info: null,
+    providers: [],
+    settings: null,
+    screen: 'model',
+    resolved: null,
+    files: [],
+    run: null,
+    answers: {},
+    exported: null,
+  };
+
+  // Small helpers ---------------------------------------------------------------------------
+
+  const $ = (id) => document.getElementById(id);
+
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [name, value] of Object.entries(attrs || {})) {
+      if (value === null || value === undefined || value === false) continue;
+      if (name === 'class') node.className = value;
+      else if (name === 'text') node.textContent = value;
+      else if (name.startsWith('on')) node.addEventListener(name.slice(2), value);
+      else node.setAttribute(name, value === true ? '' : String(value));
+    }
+    for (const child of children.flat()) {
+      if (child === null || child === undefined || child === false) continue;
+      node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+    }
+    return node;
+  }
+
+  const ICONS = {
+    check: ['M4 12.5l5 5L20 6.5'],
+    caution: ['M12 3.5L22 20.5H2z', 'M12 10v5', 'M12 17.5v0.5'],
+    pencil: ['M4 20l1-4L16.5 4.5l3 3L8 19z', 'M14 7l3 3'],
+    dash: ['M5 12h14'],
+    cross: ['M6 6l12 12', 'M18 6L6 18'],
+  };
+
+  function icon(name) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    for (const d of ICONS[name]) {
+      const path = document.createElementNS(ns, 'path');
+      path.setAttribute('d', d);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', 'currentColor');
+      path.setAttribute('stroke-width', '2.4');
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      svg.append(path);
+    }
+    return svg;
+  }
+
+  function mark(tone, iconName, words) {
+    return el('span', { class: `state is-${tone}` }, icon(iconName), words);
+  }
+
+  function announce(text) {
+    const live = $('live');
+    live.textContent = '';
+    window.setTimeout(() => {
+      live.textContent = text;
+    }, 50);
+  }
+
+  function setError(input, problemId, message) {
+    const problem = $(problemId);
+    problem.textContent = message || '';
+    if (input) {
+      if (message) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+    }
+    if (message && input) input.focus();
+  }
+
+  function showResult(box, tone, ...parts) {
+    box.replaceChildren(...parts.map((p) => (p instanceof Node ? p : el('p', {}, p))));
+    box.className = `result is-${tone}`;
+    box.hidden = false;
+  }
+
+  function sizeText(bytes) {
+    return bytes >= MB ? `${(bytes / MB).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
+  function isAddress(text) {
+    return /^https?:\/\/[^\s]+$/i.test(text);
+  }
+
+  // Talking to the server --------------------------------------------------------------------
+
+  class Problem extends Error {}
+
+  function readToken() {
+    const found = /(?:^#|&)token=([A-Za-z0-9_-]+)/.exec(window.location.hash);
+    if (found) {
+      sessionStorage.setItem('dome-copilot-token', found[1]);
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    return sessionStorage.getItem('dome-copilot-token') || '';
+  }
+
+  function noToken() {
+    document.querySelectorAll('.screen').forEach((s) => (s.hidden = true));
+    $('no-token').hidden = false;
+    $('title').textContent = 'DOME Copilot';
+    $('intro').textContent = 'This page needs the address that the command line gave you.';
+  }
+
+  async function api(path, options) {
+    const { method = 'GET', body } = options || {};
+    const headers = { 'X-Dome-Token': state.token };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    let response;
+    try {
+      response = await fetch(path, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: 'omit',
+        cache: 'no-store',
+      });
+    } catch {
+      throw new Problem('DOME Copilot is not answering, so check that its window is still open.');
+    }
+    if (response.status === 401) {
+      noToken();
+      throw new Problem('Open DOME Copilot from the address that the command line gave you.');
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Problem(data.detail || 'Something went wrong, so please try again.');
+    return data;
+  }
+
+  async function saveSettings(change) {
+    state.settings = await api('/api/settings', { method: 'PUT', body: change });
+    return state.settings;
+  }
+
+  // Screens ----------------------------------------------------------------------------------
+
+  function go(screen) {
+    if ((screen === 'check' || screen === 'finish') && !Object.keys(state.answers).length) screen = 'paper';
+    state.screen = screen;
+    for (const name of ORDER) $(`screen-${name}`).hidden = name !== screen;
+    const at = ORDER.indexOf(screen);
+    document.querySelectorAll('#steps li').forEach((item) => {
+      const index = ORDER.indexOf(item.dataset.step);
+      if (index === at) item.setAttribute('aria-current', 'step');
+      else item.removeAttribute('aria-current');
+      item.classList.toggle('is-done', index < at);
+    });
+    const [title, intro] = SCREENS[screen];
+    $('title').textContent = title;
+    $('intro').textContent = intro;
+    document.title = `${title} - DOME Copilot`;
+    if (screen === 'paper') showConsent();
+    if (screen === 'check') renderCheck();
+    if (screen === 'finish') showFinish();
+    window.scrollTo(0, 0);
+    $('title').focus();
+  }
+
+  document.addEventListener('click', (event) => {
+    const target = event.target.closest('[data-go]');
+    if (target) go(target.dataset.go);
+  });
+
+  // 1. Model ---------------------------------------------------------------------------------
+
+  function provider() {
+    return state.providers.find((p) => p.id === $('provider').value) || null;
+  }
+
+  function keySaved(p) {
+    return !!(p && state.settings && state.settings.keysSet.includes(p.id));
+  }
+
+  function fillProviders() {
+    const select = $('provider');
+    select.replaceChildren();
+    const groups = [
+      ['On this computer', state.providers.filter((p) => p.local)],
+      ['Online', state.providers.filter((p) => !p.local)],
+    ];
+    for (const [label, list] of groups) {
+      if (!list.length) continue;
+      const group = el('optgroup', { label });
+      for (const p of list) {
+        group.append(el('option', { value: p.id }, p.local ? `${p.label} (on this computer)` : p.label));
+      }
+      select.append(group);
+    }
+    const chosen = state.settings.provider;
+    if (chosen && state.providers.some((p) => p.id === chosen)) select.value = chosen;
+  }
+
+  function showProvider(first) {
+    const p = provider();
+    if (!p) return;
+    const keepSaved = first && state.settings.provider === p.id;
+    $('base-url').value = keepSaved && state.settings.baseUrl ? state.settings.baseUrl : p.base_url || '';
+    $('base-url-help').textContent = p.local
+      ? 'The address where the model runs on this computer'
+      : p.base_url
+        ? 'Change it only if your provider gave you another address'
+        : 'The address of any OpenAI-compatible API, starting with https://';
+    $('provider-notes').textContent = p.notes || '';
+    $('model').value = keepSaved ? state.settings.model || '' : '';
+    $('model-list').replaceChildren();
+    $('model-count').textContent = '';
+    $('probe-result').hidden = true;
+    setError($('model'), 'model-problem', '');
+    setError($('base-url'), 'base-url-problem', '');
+    setError($('key'), 'key-problem', '');
+    $('key').value = '';
+
+    const field = $('key-field');
+    field.hidden = p.key === 'none';
+    $('key-optional').hidden = p.key !== 'optional';
+    const saved = keySaved(p);
+    $('key').placeholder = saved ? 'A key is saved, so leave this empty to keep it' : '';
+    $('key-remove').hidden = !saved;
+    const help = $('key-help');
+    const where = state.settings.keysRemembered
+      ? 'Saved in the keyring of this computer'
+      : 'Kept until you close DOME Copilot';
+    help.replaceChildren(where);
+    if (p.key_url && isAddress(p.key_url)) {
+      help.append(
+        ' - ',
+        el(
+          'a',
+          { href: p.key_url, target: '_blank', rel: 'noopener noreferrer' },
+          `get a ${p.label} key`,
+          el('span', { class: 'visually-hidden' }, ' (opens in a new tab)'),
+        ),
+      );
+    }
+    if (p.key_env) help.append(' - or set ', el('code', {}, p.key_env), ' before you start DOME Copilot');
+    if (p.key !== 'required' || saved) loadModels(true);
+  }
+
+  function modelBody(withModel) {
+    const p = provider();
+    const body = { provider: p.id, baseUrl: $('base-url').value.trim() };
+    const key = $('key').value.trim();
+    if (key) body.key = key;
+    if (withModel) body.model = $('model').value.trim();
+    return body;
+  }
+
+  async function loadModels(quiet) {
+    const count = $('model-count');
+    const button = $('models-load');
+    button.disabled = true;
+    count.textContent = 'Loading the models';
+    try {
+      const { models } = await api('/api/models', { method: 'POST', body: modelBody(false) });
+      $('model-list').replaceChildren(...models.map((name) => el('option', { value: name })));
+      count.textContent = models.length
+        ? `${models.length} ${models.length === 1 ? 'model' : 'models'} found, so pick one or type a name`
+        : 'This provider does not list its models, so type the name';
+    } catch (problem) {
+      count.textContent = quiet ? '' : problem.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function checkModel() {
+    const p = provider();
+    let ok = true;
+    const address = $('base-url').value.trim();
+    if (!isAddress(address)) {
+      setError($('base-url'), 'base-url-problem', 'Add an address that starts with https:// or http://');
+      ok = false;
+    } else setError($('base-url'), 'base-url-problem', '');
+    if (p.key === 'required' && !$('key').value.trim() && !keySaved(p)) {
+      setError($('key'), 'key-problem', `Add your ${p.label} key`);
+      ok = false;
+    } else setError($('key'), 'key-problem', '');
+    if (!$('model').value.trim()) {
+      setError($('model'), 'model-problem', 'Add the name of the model');
+      ok = false;
+    } else setError($('model'), 'model-problem', '');
+    if (!ok) document.querySelector('#model-form [aria-invalid="true"]').focus();
+    return ok;
+  }
+
+  async function probe() {
+    if (!checkModel()) return;
+    const box = $('probe-result');
+    const button = $('probe');
+    button.disabled = true;
+    button.textContent = 'Testing';
+    showResult(box, 'muted', 'Sending one short request to the model');
+    try {
+      const result = await api('/api/probe', { method: 'POST', body: modelBody(true) });
+      const lines = [];
+      if (result.ok) lines.push(el('p', {}, mark('positive', 'check', 'Connected'), ' ', result.message));
+      else lines.push(el('p', {}, mark('danger', 'cross', 'Not connected'), ' ', result.message));
+      if (result.contextSize) {
+        lines.push(el('p', {}, `The model takes about ${result.contextSize.toLocaleString('en-GB')} tokens at once.`));
+      }
+      if (result.ok && result.jsonMode === false) {
+        lines.push(el('p', {}, 'The model cannot be asked for JSON, so Copilot asks for it in the words of the request.'));
+      }
+      showResult(box, result.ok ? 'positive' : 'danger', ...lines);
+    } catch (problem) {
+      showResult(box, 'danger', problem.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Test connection';
+    }
+  }
+
+  async function modelNext(event) {
+    event.preventDefault();
+    if (!checkModel()) return;
+    const p = provider();
+    const change = {
+      provider: p.id,
+      model: $('model').value.trim(),
+      baseUrl: $('base-url').value.trim(),
+      pipeline: document.querySelector('input[name="pipeline"]:checked').value,
+    };
+    const key = $('key').value.trim();
+    if (key) change.keys = { [p.id]: key };
+    try {
+      await saveSettings(change);
+      $('key').value = '';
+      go('paper');
+    } catch (problem) {
+      showResult($('probe-result'), 'danger', problem.message);
+    }
+  }
+
+  // 2. Paper ---------------------------------------------------------------------------------
+
+  function chosenProvider() {
+    return state.providers.find((p) => p.id === state.settings.provider) || null;
+  }
+
+  function showConsent() {
+    const p = chosenProvider();
+    const field = $('consent-field');
+    field.hidden = !p || p.local;
+    if (p && !p.local) {
+      $('consent-label').textContent = `I am allowed to share this paper, and I agree to send its text to ${p.label}`;
+    }
+  }
+
+  async function find() {
+    const input = $('identifier');
+    const given = input.value.trim();
+    if (!given) {
+      setError(input, 'identifier-problem', 'Enter a DOI, a PMID or a PMCID');
+      return;
+    }
+    const button = $('find');
+    button.disabled = true;
+    button.textContent = 'Looking';
+    try {
+      state.resolved = await api('/api/resolve', { method: 'POST', body: { identifier: given } });
+      setError(input, 'identifier-problem', '');
+      showFound();
+      announce(`Found ${state.resolved.publication.title || 'the paper'}`);
+    } catch (problem) {
+      state.resolved = null;
+      showFound();
+      setError(input, 'identifier-problem', problem.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Find paper';
+    }
+  }
+
+  function showFound() {
+    const box = $('found');
+    const r = state.resolved;
+    if (!r) {
+      box.hidden = true;
+      box.replaceChildren();
+      return;
+    }
+    const pub = r.publication;
+    const facts = el('dl', { class: 'facts' });
+    const add = (term, value) => value && facts.append(el('dt', {}, term), el('dd', {}, value));
+    add('Year', pub.year || 'Not given');
+    add('Journal', pub.journal);
+    add('DOI', pub.doi);
+    add('PMID', pub.pmid);
+    add('PMCID', pub.pmcid);
+    add(
+      'Full text',
+      r.fullText
+        ? `Open full text is available${r.licence ? ` (${r.licence})` : ''}, so you do not need a PDF`
+        : 'No open full text was found, so add the PDF',
+    );
+    box.replaceChildren(el('h3', {}, pub.title || 'Untitled paper'), pub.authors ? el('p', {}, pub.authors) : null, facts);
+    box.hidden = false;
+  }
+
+  function addFiles(list) {
+    const limits = state.info.limits;
+    const problems = [];
+    for (const file of list) {
+      const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+      if (!pdf) problems.push(`${file.name} is not a PDF`);
+      else if (file.size > limits.fileMb * MB) problems.push(`${file.name} is larger than ${limits.fileMb} MB`);
+      else if (state.files.length >= limits.files) problems.push(`Add at most ${limits.files} files`);
+      else state.files.push(file);
+    }
+    setError(null, 'pdfs-problem', problems.join(', '));
+    showFiles();
+  }
+
+  function showFiles() {
+    const list = $('files');
+    list.replaceChildren(
+      ...state.files.map((file, index) => {
+        const role = index === 0 ? 'Paper' : `Supplement ${index}`;
+        return el(
+          'li',
+          {},
+          el('span', { class: 'file-role' }, role),
+          el('span', { class: 'file-name' }, file.name),
+          el('span', { class: 'file-size' }, sizeText(file.size)),
+          index > 0
+            ? el('button', {
+                type: 'button',
+                class: 'button button-small',
+                'aria-label': `Make ${file.name} the paper`,
+                onclick: () => moveFirst(index),
+                text: 'Make it the paper',
+              })
+            : null,
+          el('button', {
+            type: 'button',
+            class: 'button button-small',
+            'aria-label': `Remove ${file.name}`,
+            onclick: () => removeFile(index),
+            text: 'Remove',
+          }),
+        );
+      }),
+    );
+  }
+
+  function moveFirst(index) {
+    const [file] = state.files.splice(index, 1);
+    state.files.unshift(file);
+    showFiles();
+    announce(`${file.name} is now the paper`);
+    list0Focus();
+  }
+
+  function removeFile(index) {
+    const [file] = state.files.splice(index, 1);
+    showFiles();
+    announce(`${file.name} removed`);
+    list0Focus();
+  }
+
+  function list0Focus() {
+    const first = $('files').querySelector('button');
+    (first || $('pdfs')).focus();
+  }
+
+  function paperNext(event) {
+    event.preventDefault();
+    const total = state.files.reduce((sum, f) => sum + f.size, 0);
+    const limits = state.info.limits;
+    if (!state.files.length && !(state.resolved && state.resolved.fullText)) {
+      setError($('pdfs'), 'pdfs-problem', state.resolved
+        ? 'No open full text was found for this paper, so add its PDF'
+        : 'Add the PDF of the paper, or find an open access paper by its identifier');
+      return;
+    }
+    if (total > limits.totalMb * MB) {
+      setError($('pdfs'), 'pdfs-problem', `The files are larger than ${limits.totalMb} MB together`);
+      return;
+    }
+    setError($('pdfs'), 'pdfs-problem', '');
+    if (!$('consent-field').hidden && !$('consent').checked) {
+      setError($('consent'), 'consent-problem', 'Confirm that you may send the paper to this provider');
+      return;
+    }
+    setError($('consent'), 'consent-problem', '');
+    startRun();
+  }
+
+  // 3. Run -----------------------------------------------------------------------------------
+
+  function newRun() {
+    return {
+      id: null,
+      model: state.settings.model,
+      provider: state.settings.provider,
+      promptVersion: '',
+      stage: 'Starting',
+      done: 0,
+      total: 21,
+      warnings: [],
+      reviews: [],
+      errors: [],
+      publication: {},
+      fatal: null,
+      finished: false,
+      stopping: false,
+      controller: null,
+    };
+  }
+
+  function showRun() {
+    const run = state.run;
+    $('stage').textContent = run.stage;
+    const done = Math.min(run.done, run.total);
+    $('run-count').textContent = `${done} of ${run.total} questions done${run.model ? ` with ${run.model}` : ''}`;
+    const track = $('track');
+    track.setAttribute('aria-valuemax', String(run.total));
+    track.setAttribute('aria-valuenow', String(done));
+    track.firstElementChild.style.width = `${(100 * done) / run.total}%`;
+    showNotes($('run-notes'), run, false);
+  }
+
+  function showNotes(list, run, withReviews) {
+    const items = [];
+    for (const w of run.warnings) {
+      const where = w.page ? `, page ${w.page}` : '';
+      const doc = w.document ? `supplement ${w.document}` : 'the paper';
+      items.push(el('li', {}, mark('caution', 'caution', 'Warning'), ` ${w.message} (${doc}${where})`));
+    }
+    for (const e of run.errors) items.push(el('li', {}, mark('danger', 'cross', 'Problem'), ` ${e.message}`));
+    if (withReviews) {
+      for (const r of run.reviews.filter((r) => !r.paths || !r.paths.length)) {
+        items.push(el('li', {}, mark('caution', 'caution', 'Copilot check'), ` ${r.reason}`));
+      }
+    }
+    list.replaceChildren(...items);
+  }
+
+  function handle(event) {
+    const run = state.run;
+    switch (event.type) {
+      case 'stage':
+        run.stage = event.message || run.stage;
+        announce(run.stage);
+        break;
+      case 'started':
+        run.model = event.model || run.model;
+        run.promptVersion = event.promptVersion || '';
+        if (event.runId) run.id = event.runId;
+        break;
+      case 'warning':
+        run.warnings.push(event);
+        break;
+      case 'answer':
+        state.answers[event.path] = {
+          value: event.value || '',
+          quote: event.quote || null,
+          page: event.page || null,
+          document: event.document || 0,
+          quoteVerified: event.quoteVerified === true,
+          edited: false,
+          original: event.value || '',
+        };
+        run.done = Math.max(run.done, Object.keys(state.answers).length);
+        break;
+      case 'review':
+        run.reviews.push(event);
+        break;
+      case 'publication':
+        if (event.field && event.value) run.publication[event.field] = event.value;
+        break;
+      case 'progress':
+        run.done = Math.max(run.done, event.done || 0);
+        run.total = event.total || run.total;
+        break;
+      case 'usage':
+        run.usage = event;
+        break;
+      case 'error':
+        if (event.fatal) run.fatal = event.message;
+        else run.errors.push(event);
+        break;
+      case 'done':
+        run.finished = true;
+        break;
+      default:
+        break;
+    }
+    showRun();
+  }
+
+  async function startRun() {
+    state.run = newRun();
+    state.answers = {};
+    state.exported = null;
+    sessionStorage.removeItem(SAVED);
+    $('run-end').hidden = true;
+    $('cancel').hidden = false;
+    $('cancel').disabled = false;
+    $('cancel').textContent = 'Stop drafting';
+    go('run');
+    showRun();
+
+    const form = new FormData();
+    form.append('provider', state.settings.provider);
+    form.append('model', state.settings.model);
+    form.append('baseUrl', state.settings.baseUrl || '');
+    form.append('pipeline', state.settings.pipeline || '2');
+    if (state.resolved) form.append('resolved', state.resolved.id);
+    for (const file of state.files) form.append('pdf', file, file.name);
+
+    const run = state.run;
+    run.controller = new AbortController();
+    try {
+      const response = await fetch('/api/runs', {
+        method: 'POST',
+        headers: { 'X-Dome-Token': state.token },
+        body: form,
+        signal: run.controller.signal,
+        credentials: 'omit',
+        cache: 'no-store',
+      });
+      if (response.status === 401) {
+        noToken();
+        return;
+      }
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        run.fatal = data.detail || 'The run could not start, so please try again.';
+      } else {
+        run.id = response.headers.get('x-run-id') || run.id;
+        await readStream(response.body, handle);
+      }
+    } catch (problem) {
+      if (!run.stopping) run.fatal = 'The connection to DOME Copilot was lost, so please try again.';
+    }
+    endRun();
+  }
+
+  async function readStream(body, onEvent) {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let cut;
+      while ((cut = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, cut).trim();
+        buffer = buffer.slice(cut + 1);
+        if (!line) continue;
+        try {
+          onEvent(JSON.parse(line));
+        } catch {
+          // A line that is not JSON is left out.
+        }
+      }
+    }
+  }
+
+  function endRun() {
+    const run = state.run;
+    $('cancel').hidden = true;
+    keepCheck();
+    if (run.finished && !run.fatal) {
+      announce('The answers are ready to check');
+      go('check');
+      return;
+    }
+    const count = Object.keys(state.answers).length;
+    run.stage = run.stopping ? 'Drafting stopped' : 'Drafting did not finish';
+    showRun();
+    const box = $('run-end');
+    const parts = [];
+    if (run.fatal) parts.push(el('p', {}, run.fatal));
+    parts.push(
+      el(
+        'p',
+        {},
+        count
+          ? `${count} of 21 answers arrived, and you can check them now.`
+          : 'No answers arrived.',
+      ),
+    );
+    const buttons = el('div', { class: 'button-row' });
+    buttons.append(el('button', { type: 'button', class: 'button button-primary', onclick: startRun, text: 'Try again' }));
+    if (count) buttons.append(el('button', { type: 'button', class: 'button', onclick: () => go('check'), text: 'Check what was drafted' }));
+    buttons.append(el('button', { type: 'button', class: 'button', onclick: () => go('paper'), text: 'Use another paper' }));
+    buttons.append(el('button', { type: 'button', class: 'button', onclick: () => go('model'), text: 'Change the model' }));
+    parts.push(buttons);
+    box.replaceChildren(...parts);
+    box.className = run.fatal ? 'notice is-danger' : 'notice';
+    box.setAttribute('role', run.fatal ? 'alert' : 'status');
+    box.hidden = false;
+    $('stage').focus();
+  }
+
+  async function cancelRun() {
+    const run = state.run;
+    if (!run || run.stopping) return;
+    run.stopping = true;
+    $('cancel').disabled = true;
+    $('cancel').textContent = 'Stopping';
+    try {
+      await api('/api/runs/cancel', { method: 'POST', body: { runId: run.id || '' } });
+    } catch {
+      // The abort below stops the run on the server too.
+    }
+    window.setTimeout(() => run.controller && run.controller.abort(), 2000);
+  }
+
+  // 4. Check ---------------------------------------------------------------------------------
+
+  function keepCheck() {
+    if (!state.run) return;
+    const run = state.run;
+    const saved = {
+      answers: state.answers,
+      run: {
+        model: run.model,
+        provider: run.provider,
+        promptVersion: run.promptVersion,
+        warnings: run.warnings,
+        reviews: run.reviews,
+        errors: run.errors,
+        publication: run.publication,
+      },
+      resolved: state.resolved,
+    };
+    try {
+      sessionStorage.setItem(SAVED, JSON.stringify(saved));
+    } catch {
+      // Storage full: the answers stay on the page until it is closed.
+    }
+  }
+
+  function restoreCheck() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(SAVED) || 'null');
+      if (!saved || !saved.answers) return false;
+      state.answers = saved.answers;
+      state.run = Object.assign(newRun(), saved.run, { finished: true });
+      state.resolved = saved.resolved || null;
+      return Object.keys(state.answers).length > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  function isReported(answer) {
+    const text = (answer && answer.value || '').trim();
+    return !!text && text !== state.info.nullText;
+  }
+
+  function answerFor(path) {
+    if (!state.answers[path]) {
+      state.answers[path] = { value: '', quote: null, page: null, document: 0, quoteVerified: false, edited: false, original: '' };
+    }
+    return state.answers[path];
+  }
+
+  function renderCheck() {
+    renderSummaryOnly();
+    showNotes($('check-notes'), state.run || newRun(), true);
+
+    const root = $('answers');
+    root.replaceChildren();
+    for (const section of state.info.sections) {
+      const block = el('section', { 'aria-labelledby': `section-${section.key}` });
+      block.append(
+        el(
+          'div',
+          { class: 'section-head' },
+          el('span', { class: 'letter', 'aria-hidden': 'true' }, section.letter),
+          el('div', {}, el('h2', { id: `section-${section.key}` }, section.label), el('p', {}, section.intro)),
+        ),
+      );
+      for (const field of section.fields) block.append(answerCard(field));
+      root.append(block);
+    }
+  }
+
+  function evidence(answer) {
+    if (answer.edited) {
+      return el('p', { class: 'evidence' }, 'You edited this answer, so its quote is not kept');
+    }
+    if (answer.quote) {
+      const where = answer.document ? `From supplement ${answer.document}` : 'From the paper';
+      const page = answer.page ? `, page ${answer.page}` : '';
+      return el(
+        'figure',
+        { class: 'evidence' },
+        el('blockquote', {}, `"${answer.quote}"`),
+        el(
+          'figcaption',
+          {},
+          el('span', {}, `${where}${page}`),
+          answer.quoteVerified
+            ? mark('positive', 'check', 'Quote found in the paper')
+            : mark('caution', 'caution', 'Quote not found in the paper, so check it'),
+        ),
+      );
+    }
+    if (!isReported(answer)) {
+      return el('p', { class: 'evidence' }, mark('muted', 'dash', answer.value ? 'Not reported in the paper' : 'No answer yet'));
+    }
+    return el(
+      'p',
+      { class: 'evidence' },
+      mark('caution', 'caution', 'No quote'),
+      ' Copilot found no sentence in the paper to support this answer, so check it before you use it',
+    );
+  }
+
+  function answerCard(field, editing) {
+    const answer = answerFor(field.path);
+    const id = field.path.replace('/', '-');
+    const card = el('article', { class: 'answer', id: `answer-${id}`, 'aria-labelledby': `label-${id}` });
+    const reviews = (state.run ? state.run.reviews : []).filter((r) => (r.paths || []).includes(field.path));
+    card.append(
+      el(
+        'div',
+        { class: 'answer-head' },
+        el('h3', { id: `label-${id}` }, el('span', { class: 'code' }, field.code), field.label),
+        answer.edited ? mark('muted', 'pencil', 'Edited') : null,
+      ),
+      el('p', { class: 'question' }, field.question),
+    );
+    if (editing) {
+      const box = el('textarea', {
+        class: 'answer-edit',
+        id: `edit-${id}`,
+        'aria-labelledby': `label-${id}`,
+        'aria-describedby': `help-${id}`,
+      });
+      box.value = answer.value;
+      card.append(
+        el('p', { class: 'field-help', id: `help-${id}` }, field.help),
+        box,
+        el(
+          'div',
+          { class: 'answer-actions' },
+          el('button', { type: 'button', class: 'button button-small button-primary', onclick: () => keepEdit(field, box.value), text: 'Keep this answer' }),
+          el('button', { type: 'button', class: 'button button-small', onclick: () => replaceCard(field, false, 'edit'), text: 'Cancel' }),
+        ),
+      );
+      return card;
+    }
+    card.append(
+      el('p', { class: isReported(answer) ? 'answer-value' : 'answer-value is-empty' }, answer.value || 'No answer'),
+      evidence(answer),
+      ...reviews.map((r) => el('p', { class: 'review-note' }, mark('caution', 'caution', 'Copilot check'), ` ${r.reason}`)),
+    );
+    const actions = el('div', { class: 'answer-actions' });
+    actions.append(
+      el('button', {
+        type: 'button',
+        class: 'button button-small',
+        'data-action': 'edit',
+        'aria-label': `Edit ${field.label}`,
+        onclick: () => replaceCard(field, true),
+        text: 'Edit',
+      }),
+    );
+    if (answer.edited) {
+      actions.append(
+        el('button', {
+          type: 'button',
+          class: 'button button-small',
+          'data-action': 'undo',
+          'aria-label': `Undo the edit of ${field.label}`,
+          onclick: () => undoEdit(field),
+          text: 'Undo edit',
+        }),
+      );
+    }
+    card.append(actions);
+    return card;
+  }
+
+  function replaceCard(field, editing, focus) {
+    const id = field.path.replace('/', '-');
+    const old = $(`answer-${id}`);
+    const fresh = answerCard(field, editing);
+    old.replaceWith(fresh);
+    if (editing) fresh.querySelector('textarea').focus();
+    else (fresh.querySelector(`[data-action="${focus || 'edit'}"]`) || fresh.querySelector('button')).focus();
+  }
+
+  function keepEdit(field, text) {
+    const answer = answerFor(field.path);
+    const value = text.trim();
+    if (value !== answer.value) {
+      answer.value = value;
+      answer.edited = value !== answer.original;
+      state.exported = null;
+      keepCheck();
+      announce(answer.edited ? `${field.label} edited` : `${field.label} is back to the drafted answer`);
+    }
+    renderSummaryOnly();
+    replaceCard(field, false, 'edit');
+  }
+
+  function undoEdit(field) {
+    const answer = answerFor(field.path);
+    answer.value = answer.original;
+    answer.edited = false;
+    state.exported = null;
+    keepCheck();
+    announce(`${field.label} is back to the drafted answer`);
+    renderSummaryOnly();
+    replaceCard(field, false, 'edit');
+  }
+
+  function renderSummaryOnly() {
+    const answers = state.info.sections.flatMap((s) => s.fields.map((f) => state.answers[f.path]));
+    const reported = answers.filter(isReported).length;
+    const quoted = answers.filter((a) => a && a.quote && !a.edited);
+    const found = quoted.filter((a) => a.quoteVerified).length;
+    const edited = answers.filter((a) => a && a.edited).length;
+    $('check-summary').textContent =
+      `${reported} of 21 fields reported, ${found} of ${quoted.length} quotes found in the paper` +
+      (edited ? `, ${edited} edited by you` : '');
+  }
+
+  // 5. Finish --------------------------------------------------------------------------------
+
+  function finishBody() {
+    const run = state.run || newRun();
+    const known = state.resolved ? state.resolved.publication : {};
+    const publication = Object.assign({}, run.publication, Object.fromEntries(Object.entries(known).filter(([, v]) => v)));
+    const answers = state.info.sections.flatMap((s) =>
+      s.fields.map((f) => {
+        const a = answerFor(f.path);
+        return {
+          path: f.path,
+          value: a.value,
+          quote: a.edited ? null : a.quote,
+          page: a.edited ? null : a.page,
+          document: a.document || 0,
+          quoteVerified: !a.edited && a.quoteVerified,
+          edited: a.edited,
+        };
+      }),
+    );
+    return {
+      answers,
+      publication,
+      run: {
+        provider: run.provider || '',
+        model: run.model || '',
+        promptVersion: run.promptVersion || '',
+        warnings: run.warnings,
+        reviews: run.reviews,
+      },
+    };
+  }
+
+  function showFinish() {
+    const url = state.settings.registryUrl || '';
+    $('registry-url').value = url;
+    $('registry-token').value = '';
+    $('registry-token').placeholder = state.settings.registryTokenSet ? 'A token is saved, so leave this empty to keep it' : '';
+    tokenLink();
+    $('download-problem').textContent = '';
+  }
+
+  function tokenLink() {
+    const url = $('registry-url').value.trim().replace(/\/+$/, '');
+    const link = $('token-link');
+    if (isAddress(url)) {
+      link.href = `${url}/account#tokens`;
+      link.removeAttribute('aria-disabled');
+    } else {
+      link.removeAttribute('href');
+      link.setAttribute('aria-disabled', 'true');
+    }
+  }
+
+  async function exported() {
+    if (!state.exported) state.exported = await api('/api/export', { method: 'POST', body: finishBody() });
+    return state.exported;
+  }
+
+  function download(name, text, type) {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const link = el('a', { href: url, download: name });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function downloadPart(part) {
+    try {
+      const done = await exported();
+      if (part === 'report') download(done.files.report, done.report, 'text/markdown');
+      else download(done.files[part], `${JSON.stringify(done[part], null, 2)}\n`, 'application/json');
+      $('download-problem').textContent = '';
+      announce(`${done.files[part]} downloaded`);
+    } catch (problem) {
+      $('download-problem').textContent = problem.message;
+    }
+  }
+
+  async function saveRegistrySettings() {
+    const url = $('registry-url').value.trim();
+    if (!isAddress(url)) throw new Problem('Add the address of the Registry, starting with https:// or http://');
+    const change = { registryUrl: url };
+    const token = $('registry-token').value.trim();
+    if (token) change.registryToken = token;
+    await saveSettings(change);
+    $('registry-token').value = '';
+    $('registry-token').placeholder = state.settings.registryTokenSet ? 'A token is saved, so leave this empty to keep it' : '';
+  }
+
+  async function registryTest() {
+    const box = $('registry-result');
+    try {
+      await saveRegistrySettings();
+      const check = await api('/api/registry/test', { method: 'POST', body: {} });
+      const parts = [el('p', {}, check.ok ? mark('positive', 'check', 'Accepted') : mark('danger', 'cross', 'Refused'), ' ', check.message)];
+      if (check.ok && check.expires) parts.push(el('p', {}, `The token lasts until ${check.expires}.`));
+      showResult(box, check.ok ? 'positive' : 'danger', ...parts);
+    } catch (problem) {
+      showResult(box, 'danger', problem.message);
+    }
+  }
+
+  async function registrySave(event) {
+    event.preventDefault();
+    const box = $('registry-result');
+    const button = $('registry-save');
+    button.disabled = true;
+    button.textContent = 'Saving';
+    try {
+      await saveRegistrySettings();
+      const saved = await api('/api/registry/save', { method: 'POST', body: finishBody() });
+      const parts = [el('p', {}, mark('positive', 'check', 'Saved'), ' ', saved.message || 'The answers are saved as a draft.')];
+      if (isAddress(saved.url)) {
+        parts.push(
+          el(
+            'p',
+            {},
+            el(
+              'a',
+              { href: saved.url, target: '_blank', rel: 'noopener noreferrer', class: 'button button-primary' },
+              'Open the draft on DOME Registry',
+              el('span', { class: 'visually-hidden' }, ' (opens in a new tab)'),
+            ),
+          ),
+        );
+      }
+      parts.push(el('p', {}, 'Check the answers there and submit the entry for review.'));
+      showResult(box, 'positive', ...parts);
+      const link = box.querySelector('a');
+      if (link) link.focus();
+    } catch (problem) {
+      showResult(box, 'danger', problem.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Save as a draft';
+    }
+  }
+
+  function again() {
+    state.files = [];
+    state.resolved = null;
+    state.answers = {};
+    state.run = null;
+    state.exported = null;
+    sessionStorage.removeItem(SAVED);
+    $('identifier').value = '';
+    $('consent').checked = false;
+    showFound();
+    showFiles();
+    go('paper');
+  }
+
+  // Start ------------------------------------------------------------------------------------
+
+  async function start() {
+    state.token = readToken();
+    if (!state.token) {
+      noToken();
+      return;
+    }
+    try {
+      const [info, providers, settings] = await Promise.all([
+        api('/api/info'),
+        api('/api/providers'),
+        api('/api/settings'),
+      ]);
+      state.info = info;
+      state.providers = providers.providers;
+      state.settings = settings;
+    } catch (problem) {
+      if (!$('no-token').hidden) return;
+      $('intro').textContent = problem.message;
+      return;
+    }
+    $('demo').hidden = !state.info.demo;
+    $('pdfs-help').textContent =
+      `The first file is the paper and the rest are supplements - PDFs only, each up to ${state.info.limits.fileMb} MB`;
+    $('notice').hidden = state.settings.noticeSeen;
+    const pipeline = document.querySelector(`input[name="pipeline"][value="${state.settings.pipeline || '2'}"]`);
+    if (pipeline) pipeline.checked = true;
+    fillProviders();
+    showProvider(true);
+
+    $('notice-ok').addEventListener('click', async () => {
+      try {
+        await saveSettings({ noticeSeen: true });
+      } catch {
+        // Shown again next time.
+      }
+      $('notice').hidden = true;
+      $('provider').focus();
+    });
+    $('provider').addEventListener('change', () => showProvider(false));
+    $('models-load').addEventListener('click', () => loadModels(false));
+    $('probe').addEventListener('click', probe);
+    $('key-remove').addEventListener('click', async () => {
+      const p = provider();
+      try {
+        await saveSettings({ keys: { [p.id]: '' } });
+        showProvider(false);
+        announce('The saved key was removed');
+        $('key').focus();
+      } catch (problem) {
+        setError($('key'), 'key-problem', problem.message);
+      }
+    });
+    $('model-form').addEventListener('submit', modelNext);
+    $('find').addEventListener('click', find);
+    $('identifier').addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        find();
+      }
+    });
+    $('identifier').addEventListener('input', () => {
+      if (state.resolved) {
+        state.resolved = null;
+        showFound();
+      }
+    });
+    $('pdfs').addEventListener('change', (event) => {
+      addFiles(Array.from(event.target.files || []));
+      event.target.value = '';
+    });
+    $('paper-form').addEventListener('submit', paperNext);
+    $('cancel').addEventListener('click', cancelRun);
+    $('download-entry').addEventListener('click', () => downloadPart('entry'));
+    $('download-report').addEventListener('click', () => downloadPart('report'));
+    $('download-evidence').addEventListener('click', () => downloadPart('evidence'));
+    $('registry-url').addEventListener('input', tokenLink);
+    $('registry-test').addEventListener('click', registryTest);
+    $('registry-form').addEventListener('submit', registrySave);
+    $('again').addEventListener('click', again);
+
+    if (restoreCheck()) {
+      showFound();
+      go('check');
+    } else {
+      go('model');
+    }
+  }
+
+  start();
+})();

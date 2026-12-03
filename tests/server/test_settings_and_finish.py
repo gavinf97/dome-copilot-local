@@ -1,0 +1,197 @@
+"""Settings never give a key back, and the Finish screen gets its files and its draft."""
+
+import json
+
+import pytest
+
+from dome_copilot.server.services import NULL_TEXT, PATHS
+from dome_copilot.server.settings import MemoryKeys, SettingsStore
+
+from .conftest import make_client
+
+KEY = "sk-test-0123456789abcdef"
+TOKEN = "drs_abcdefgh12345678"
+
+
+def test_keys_and_the_token_are_never_returned(client, store):
+    response = client.put(
+        "/api/settings",
+        json={
+            "provider": "openai",
+            "model": "gpt-5.1",
+            "keys": {"openai": KEY},
+            "registryToken": TOKEN,
+            "registryUrl": "http://localhost:8080",
+        },
+    )
+    assert response.status_code == 200, response.text
+    for body in (response.text, client.get("/api/settings").text):
+        assert KEY not in body
+        assert TOKEN not in body
+        data = json.loads(body)
+        assert data["keysSet"] == ["openai"]
+        assert data["registryTokenSet"] is True
+        assert data["provider"] == "openai"
+    assert KEY not in store.path.read_text()
+    assert TOKEN not in store.path.read_text()
+    # The stored key is used without the page sending it again.
+    assert client.post("/api/models", json={"provider": "openai"}).json()["models"]
+
+
+def test_an_empty_key_removes_it(client):
+    client.put("/api/settings", json={"keys": {"openai": KEY}})
+    data = client.put("/api/settings", json={"keys": {"openai": ""}}).json()
+    assert data["keysSet"] == []
+    response = client.post("/api/models", json={"provider": "openai"})
+    assert response.status_code == 400
+
+
+def test_settings_last_between_starts_without_the_keys(tmp_path):
+    path = tmp_path / "settings.json"
+    first = SettingsStore(path, MemoryKeys())
+    first.update({"provider": "ollama", "model": "qwen3:8b", "keys": {"openai": KEY}})
+    again = SettingsStore(path, MemoryKeys())
+    assert again.public()["model"] == "qwen3:8b"
+    assert again.public()["keysSet"] == []
+
+
+def test_a_key_from_the_environment_is_used_and_not_shown(client, monkeypatch):
+    monkeypatch.setenv("DOME_COPILOT_KEY_OPENAI", KEY)
+    data = client.get("/api/settings")
+    assert KEY not in data.text
+    assert data.json()["keysSet"] == ["openai"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"registryToken": "not-a-token"},
+        {"keys": {"openai": "two words"}},
+        {"keys": "sk-plain"},
+        {"baseUrl": "ftp://example.org"},
+        {"pipeline": "3"},
+        {"noticeSeen": "yes"},
+    ],
+)
+def test_bad_settings_are_refused_and_nothing_changes(client, body):
+    before = client.get("/api/settings").json()
+    response = client.put("/api/settings", json=body)
+    assert response.status_code == 400
+    assert client.get("/api/settings").json() == before
+
+
+def test_probe_and_models(client):
+    ok = client.post("/api/probe", json={"provider": "ollama", "model": "qwen3:8b"}).json()
+    assert ok["ok"] is True
+    assert ok["reachable"] is True
+    refused = client.post(
+        "/api/probe", json={"provider": "openai", "model": "gpt-5.1", "key": "wrong"}
+    ).json()
+    assert refused["ok"] is False
+    assert refused["keyAccepted"] is False
+    models = client.post("/api/models", json={"provider": "ollama"}).json()["models"]
+    assert "qwen3:8b" in models
+    unknown = client.post("/api/models", json={"provider": "nobody"})
+    assert unknown.status_code == 400
+
+
+def test_resolve_refuses_what_is_not_an_identifier(client):
+    response = client.post("/api/resolve", json={"identifier": "hello"})
+    assert response.status_code == 400
+    assert "DOI" in response.json()["detail"]
+
+
+def answers(edited: str = "") -> list[dict]:
+    out = []
+    for path in PATHS:
+        out.append(
+            {
+                "path": path,
+                "value": "Edited by me" if path == edited else f"Answer for {path}",
+                "quote": f"quote for {path}",
+                "page": 2,
+                "document": 0,
+                "quoteVerified": path != "model/output",
+                "edited": path == edited,
+            }
+        )
+    out[-1] |= {"value": NULL_TEXT, "quote": None, "page": None, "quoteVerified": False}
+    return out
+
+
+FINISH = {
+    "publication": {"title": "Sorting marbles", "doi": "10.1234/marbles.2025.7"},
+    "run": {"provider": "ollama", "model": "qwen3:8b", "promptVersion": "fake-2"},
+}
+
+
+def test_export_gives_the_document_evidence_and_report(client):
+    body = FINISH | {"answers": answers(edited="dataset/splits")}
+    data = client.post("/api/export", json=body).json()
+    entry = data["entry"]
+    assert entry["isAiGenerated"] is True
+    assert entry["x-dome-schema-version"] == "1.0.0"
+    assert entry["dataset"]["splits"] == "Edited by me"
+    assert entry["publication"]["doi"] == "10.1234/marbles.2025.7"
+    assert sum(len(entry[s]) for s in ("dataset", "optimization", "model", "evaluation")) == 21
+    splits = data["evidence"]["fields"]["dataset/splits"]
+    assert splits["edited"] is True
+    assert splits["quote"] is None
+    assert data["evidence"]["fields"]["model/output"]["quoteVerified"] is False
+    assert "20 of 21" in data["report"]
+    assert data["files"]["entry"] == "dome-10-1234-marbles-2025-7.json"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        [{"path": "dataset/extra", "value": "x"}],
+        [{"path": "dataset/splits", "value": "x"}, {"path": "dataset/splits", "value": "y"}],
+        [{"path": "dataset/splits", "value": 3}],
+        [{"path": "dataset/splits", "value": "x", "page": "two"}],
+        "not a list",
+    ],
+)
+def test_export_refuses_answers_that_do_not_fit(client, bad):
+    response = client.post("/api/export", json=FINISH | {"answers": bad})
+    assert response.status_code == 400
+
+
+def test_registry_needs_an_address_and_a_token(client):
+    response = client.post("/api/registry/test", json={})
+    assert response.status_code == 400
+    assert "address" in response.json()["detail"]
+    client.put("/api/settings", json={"registryUrl": "http://localhost:8080"})
+    response = client.post("/api/registry/test", json={})
+    assert response.status_code == 400
+    assert "token" in response.json()["detail"]
+
+
+def test_registry_test_and_save(client, services):
+    client.put(
+        "/api/settings", json={"registryUrl": "http://localhost:8080/", "registryToken": TOKEN}
+    )
+    check = client.post("/api/registry/test", json={})
+    assert check.json()["ok"] is True
+    assert check.json()["tokenUrl"] == "http://localhost:8080/account#tokens"
+    assert TOKEN not in check.text
+    saved = client.post("/api/registry/save", json=FINISH | {"answers": answers()})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["url"] == "http://localhost:8080/submit/demo-1"
+    assert len(services.saved[0]["answers"]) == 21
+
+
+def test_a_large_json_body_is_refused(client):
+    response = client.post(
+        "/api/export",
+        content=b"{" + b" " * (3 * 1024 * 1024) + b"}",
+        headers={"content-type": "application/json"},
+    )
+    assert response.status_code == 413
+
+
+def test_settings_store_keeps_only_plain_settings_on_disk(tmp_path):
+    with make_client(settings=SettingsStore(tmp_path / "s.json", MemoryKeys())) as c:
+        c.put("/api/settings", json={"keys": {"anthropic": KEY}, "model": "m"})
+    saved = json.loads((tmp_path / "s.json").read_text())
+    assert saved == {"model": "m"}

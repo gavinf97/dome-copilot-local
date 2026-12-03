@@ -8,7 +8,12 @@ dynamic = ["version"]
 description = "DOME Copilot on your own computer, with the model of your choice."
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE", "NOTICE", "src/dome_copilot/vendor/dome-copilot/LICENSE"]
+license-files = [
+  "LICENSE",
+  "NOTICE",
+  "src/dome_copilot/vendor/dome-copilot/LICENSE",
+  "src/dome_copilot/server/static/fonts/OFL.txt",
+]
 requires-python = ">=3.11"
 classifiers = [
   "Programming Language :: Python :: 3",
@@ -20,14 +25,19 @@ classifiers = [
   "Operating System :: Microsoft :: Windows",
 ]
 dependencies = [
+  "fastapi>=0.115",
   "httpx>=0.28",
   "jinja2>=3.1.6",
   "jsonschema>=4.23",
   "pypdfium2>=4.30",
+  "python-multipart>=0.0.18",
   "pyyaml>=6.0.2",
+  "uvicorn>=0.32",
 ]
 
 [project.optional-dependencies]
+# Keeps keys typed into the page in the system keyring. Without it they last until the app stops.
+keyring = ["keyring>=25"]
 dev = ["pytest>=8.3", "ruff>=0.11"]
 
 [project.scripts]

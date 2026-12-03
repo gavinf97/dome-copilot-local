@@ -21,5 +21,12 @@ This repository includes files that are not ours.
    Commit:   e32303ae4550ab395bed38215aebadafcd49bae2, folder releases/v1.0.0
    Here:     src/dome_copilot/schema/v1.0.0/, with sums in src/dome_copilot/schema/dome-schema.lock.json
 
+3. The Lato font by Lukasz Dziedzic
+
+   Source:   https://github.com/google/fonts, folder ofl/lato
+   Licence:  SIL Open Font License 1.1
+   Here:     src/dome_copilot/server/static/fonts/, the latin and latin-ext subsets of Lato 400
+             and 700 as DOME Registry v3 serves them, with OFL.txt as Google Fonts publishes it
+
 The rest of the Copilot code comes from DOME Registry v3, under the same MIT licence as this
 repository. UPSTREAM.md says from which commit and which files.

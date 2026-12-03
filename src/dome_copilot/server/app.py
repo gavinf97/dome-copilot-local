@@ -1,0 +1,639 @@
+"""The local server: the page, and the API it calls. See docs/local-api.md.
+
+It listens on 127.0.0.1 unless DOME_COPILOT_HOST says otherwise, which only Docker does.
+
+Another web page open in the same browser must not be able to drive this server. Three checks stop
+it, on every request:
+
+- `Host` must be this server's own address, which defeats DNS rebinding.
+- `Origin`, when the browser sends one, must be this server's own address.
+- Every API call carries the start-up token in `X-Dome-Token`. The token is made at random when the
+  server starts and is put in the address that the command line opens, after `#`, so the browser
+  never sends it to any server. The page reads it from there. `/health` alone needs no token.
+"""
+
+import asyncio
+import contextlib
+import hmac
+import json
+import logging
+import os
+import re
+import secrets
+import socket
+import threading
+import webbrowser
+from collections import OrderedDict
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, Request
+from starlette.datastructures import Headers, UploadFile
+from starlette.exceptions import HTTPException
+from starlette.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from starlette.staticfiles import StaticFiles
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from .. import envnames
+from . import labels
+from .services import (
+    NULL_TEXT,
+    PATHS,
+    PUBLICATION_FIELDS,
+    Answer,
+    ModelChoice,
+    Resolved,
+    RunInfo,
+    RunRequest,
+    ServiceError,
+    Services,
+)
+from .settings import BadSettings, SettingsStore
+
+log = logging.getLogger("dome_copilot.server")
+
+STATIC = Path(__file__).parent / "static"
+MB = 1024 * 1024
+MAX_FILE = 20 * MB
+MAX_TOTAL = 200 * MB
+MAX_FILES = 50
+# Room for the form fields and the multipart framing around the files.
+MAX_FRAMING = 1 * MB
+MAX_JSON = 2 * MB
+MAX_VALUE = 20_000
+MAX_QUOTE = 2_000
+MAX_SHORT = 500
+KEPT_LOOKUPS = 10
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_PORT = 8765
+TOKEN_HEADER = "x-dome-token"  # noqa: S105 - a header name
+
+SECURITY_HEADERS = [
+    (
+        b"content-security-policy",
+        b"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
+        b"font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; "
+        b"form-action 'self'; frame-ancestors 'none'",
+    ),
+    (b"x-content-type-options", b"nosniff"),
+    (b"referrer-policy", b"no-referrer"),
+    (b"x-frame-options", b"DENY"),
+    (b"cross-origin-opener-policy", b"same-origin"),
+    (b"cross-origin-resource-policy", b"same-origin"),
+]
+
+
+class Guard:
+    """Checks Host, Origin and the start-up token before anything else runs."""
+
+    def __init__(self, app: ASGIApp, *, port: int, token: str) -> None:
+        self.app = app
+        self.hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        self.origins = {f"http://{h}" for h in self.hosts}
+        self.token = token.encode()
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "lifespan":
+            await self.app(scope, receive, send)
+            return
+        if scope["type"] != "http":
+            return  # No websockets.
+        headers = Headers(scope=scope)
+        refused = self._refused(headers, scope["path"])
+        if refused is not None:
+            await refused(scope, receive, send)
+            return
+
+        fresh = scope["path"] == "/" or scope["path"].startswith("/api/")
+
+        async def send_safely(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                dropped = {b"server", b"cache-control"} if fresh else {b"server"}
+                message["headers"] = [
+                    *[h for h in message.get("headers", []) if h[0].lower() not in dropped],
+                    *SECURITY_HEADERS,
+                    *([(b"cache-control", b"no-store")] if fresh else []),
+                ]
+            await send(message)
+
+        await self.app(scope, receive, send_safely)
+
+    def _refused(self, headers: Headers, path: str) -> Response | None:
+        if headers.get("host", "") not in self.hosts:
+            return _problem("This address is not served here.", 403)
+        origin = headers.get("origin")
+        if origin is not None and origin not in self.origins:
+            return _problem("Requests from other web pages are refused.", 403)
+        if path == "/health" or not path.startswith("/api/"):
+            return None
+        if headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
+            return _problem("Requests from other web pages are refused.", 403)
+        given = headers.get(TOKEN_HEADER, "").encode("latin-1", "replace")
+        if not hmac.compare_digest(given, self.token):
+            return _problem(
+                "Open DOME Copilot from the address that the command line gave you.", 401
+            )
+        return None
+
+
+def _problem(message: str, status: int) -> JSONResponse:
+    return JSONResponse({"detail": message}, status, headers={"cache-control": "no-store"})
+
+
+def _text(data: dict[str, Any], name: str, most: int = MAX_SHORT, *, needed: bool = False) -> str:
+    value = data.get(name, "")
+    if value is None:
+        value = ""
+    if not isinstance(value, str) or len(value) > most:
+        raise ServiceError(f"{name} must be text of up to {most} characters.")
+    value = value.strip()
+    if needed and not value:
+        raise ServiceError(f"Add the {name}.")
+    return value
+
+
+async def _json(request: Request) -> dict[str, Any]:
+    length = request.headers.get("content-length", "")
+    if length.isdecimal() and int(length[:20]) > MAX_JSON:
+        raise ServiceError("The request is too large.", 413)
+    raw = b""
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > MAX_JSON:
+            raise ServiceError("The request is too large.", 413)
+    try:
+        data = json.loads(raw or b"{}")
+    except ValueError:
+        raise ServiceError("The request is not valid JSON.") from None
+    if not isinstance(data, dict):
+        raise ServiceError("The request must be a JSON object.")
+    return data
+
+
+def _answers(data: dict[str, Any]) -> list[Answer]:
+    given = data.get("answers")
+    if not isinstance(given, list) or len(given) > len(PATHS):
+        raise ServiceError("answers must be a list of up to 21 answers.")
+    seen: set[str] = set()
+    out: list[Answer] = []
+    for item in given:
+        if not isinstance(item, dict) or item.get("path") not in PATHS or item["path"] in seen:
+            raise ServiceError("Each answer needs one of the 21 paths, once.")
+        seen.add(item["path"])
+        quote = item.get("quote")
+        page = item.get("page")
+        document = item.get("document", 0)
+        if quote is not None and (not isinstance(quote, str) or len(quote) > MAX_QUOTE):
+            raise ServiceError(f"The quote for {item['path']} is too long.")
+        if page is not None and (not isinstance(page, int) or isinstance(page, bool) or page < 0):
+            raise ServiceError(f"The page for {item['path']} must be a number.")
+        if not isinstance(document, int) or isinstance(document, bool) or document < 0:
+            raise ServiceError(f"The document for {item['path']} must be a number.")
+        out.append(
+            Answer(
+                path=item["path"],
+                value=_text(item, "value", MAX_VALUE),
+                quote=quote or None,
+                page=page or None,
+                document=document,
+                quote_verified=item.get("quoteVerified") is True,
+                edited=item.get("edited") is True,
+            )
+        )
+    return out
+
+
+def _publication(data: dict[str, Any]) -> dict[str, str]:
+    given = data.get("publication") or {}
+    if not isinstance(given, dict):
+        raise ServiceError("publication must be an object.")
+    return {k: _text(given, k, 2_000) for k in PUBLICATION_FIELDS if k in given}
+
+
+def _notes(given: Any) -> tuple[dict[str, Any], ...]:
+    if not isinstance(given, list):
+        return ()
+    kept = []
+    for item in given[:50]:
+        if not isinstance(item, dict):
+            continue
+        note = {
+            k: str(item[k])[:MAX_SHORT]
+            for k in ("code", "kind", "message", "reason")
+            if isinstance(item.get(k), str)
+        }
+        if isinstance(item.get("paths"), list):
+            note["paths"] = [p for p in item["paths"] if p in PATHS]
+        if isinstance(item.get("page"), int):
+            note["page"] = item["page"]
+        kept.append(note)
+    return tuple(kept)
+
+
+def _run_info(data: dict[str, Any]) -> RunInfo:
+    given = data.get("run") or {}
+    if not isinstance(given, dict):
+        raise ServiceError("run must be an object.")
+    return RunInfo(
+        provider=_text(given, "provider"),
+        model=_text(given, "model"),
+        prompt_version=_text(given, "promptVersion"),
+        warnings=_notes(given.get("warnings")),
+        reviews=_notes(given.get("reviews")),
+    )
+
+
+def _slug(publication: dict[str, str]) -> str:
+    base = publication.get("doi") or publication.get("pmcid") or publication.get("title") or "paper"
+    slug = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")[:60]
+    return slug or "paper"
+
+
+def _version() -> str:
+    try:
+        from .. import __version__
+    except ImportError:
+        return "0"
+    return str(__version__)
+
+
+def create_app(
+    services: Services,
+    *,
+    token: str,
+    port: int,
+    settings: SettingsStore | None = None,
+    max_file: int = MAX_FILE,
+    max_total: int = MAX_TOTAL,
+) -> ASGIApp:
+    """The page and the API, behind the guard. `port` is the port the server listens on."""
+    store = settings if settings is not None else SettingsStore()
+    store.provider_ids = lambda: [str(p.get("id", "")) for p in services.list_providers()]
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    lookups: OrderedDict[str, Resolved] = OrderedDict()
+    runs: dict[str, asyncio.Task[None]] = {}
+
+    @app.exception_handler(ServiceError)
+    async def service_error(_: Request, error: ServiceError) -> Response:
+        return _problem(error.message, error.status)
+
+    @app.exception_handler(BadSettings)
+    async def bad_settings(_: Request, error: BadSettings) -> Response:
+        return _problem(error.message, 400)
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_: Request, error: HTTPException) -> Response:
+        messages = {404: "There is nothing at this address.", 405: "This method is not allowed."}
+        return _problem(
+            messages.get(error.status_code, "The request could not be read."), error.status_code
+        )
+
+    @app.exception_handler(Exception)
+    async def failed(_: Request, error: Exception) -> Response:
+        # The type only. A message could hold a key or paper text.
+        log.error("request failed with %s", type(error).__name__)
+        return _problem("Something went wrong, so please try again.", 500)
+
+    @app.get("/health", include_in_schema=False)
+    async def health() -> dict[str, str]:
+        """For the Docker health check and the smoke test. The only route with no token."""
+        return {"status": "ok"}
+
+    @app.get("/", include_in_schema=False)
+    async def page() -> Response:
+        return FileResponse(STATIC / "index.html", media_type="text/html; charset=utf-8")
+
+    def provider_for(provider: str) -> dict[str, Any]:
+        found = next((p for p in services.list_providers() if p.get("id") == provider), None)
+        if found is None:
+            raise ServiceError("Pick a provider from the list.")
+        return found
+
+    def choice_from(data: dict[str, Any], *, model_needed: bool) -> ModelChoice:
+        provider = provider_for(_text(data, "provider", 64, needed=True))
+        base_url = _text(data, "baseUrl") or str(provider.get("base_url") or "")
+        if base_url and not re.match(r"^https?://", base_url):
+            raise ServiceError("An address starts with https:// or http://.")
+        # A key typed for this request comes first, then the saved one, then the environment.
+        given_key = _text(data, "key", 512)
+        key = given_key or store.key_for(provider["id"])
+        if provider.get("key") == "required" and not key:
+            raise ServiceError(f"Add your {provider.get('label', 'provider')} key.")
+        return ModelChoice(
+            provider=provider["id"],
+            model=_text(data, "model", 200, needed=model_needed),
+            base_url=base_url,
+            key=key,
+        )
+
+    @app.get("/api/info")
+    async def info() -> dict[str, Any]:
+        return {
+            "version": _version(),
+            "demo": bool(getattr(services, "demo", False)),
+            "limits": {
+                "fileMb": max_file // MB,
+                "totalMb": max_total // MB,
+                "files": MAX_FILES,
+            },
+            "nullText": NULL_TEXT,
+            "sections": labels.sections(),
+        }
+
+    @app.get("/api/providers")
+    async def providers() -> dict[str, Any]:
+        return {"providers": services.list_providers()}
+
+    @app.post("/api/models")
+    async def models(request: Request) -> dict[str, Any]:
+        choice = choice_from(await _json(request), model_needed=False)
+        names = await services.list_models(choice.provider, choice.base_url, choice.key)
+        return {"models": [n for n in names if isinstance(n, str)][:500]}
+
+    @app.post("/api/probe")
+    async def probe(request: Request) -> dict[str, Any]:
+        choice = choice_from(await _json(request), model_needed=True)
+        return (await services.probe(choice)).public()
+
+    @app.get("/api/settings")
+    async def get_settings() -> dict[str, Any]:
+        return store.public()
+
+    @app.put("/api/settings")
+    async def put_settings(request: Request) -> dict[str, Any]:
+        return store.update(await _json(request))
+
+    @app.post("/api/resolve")
+    async def resolve(request: Request) -> dict[str, Any]:
+        identifier = _text(await _json(request), "identifier", 200, needed=True)
+        found = await services.resolve(identifier)
+        lookup = secrets.token_urlsafe(12)
+        lookups[lookup] = found
+        while len(lookups) > KEPT_LOOKUPS:
+            lookups.popitem(last=False)
+        return {
+            "id": lookup,
+            "publication": {k: found.publication.get(k, "") for k in PUBLICATION_FIELDS},
+            "fullText": bool(found.text),
+            "characters": len(found.text or ""),
+            "licence": found.licence,
+            "source": found.source,
+        }
+
+    async def read_files(files: list[UploadFile]) -> list[bytes]:
+        if len(files) > MAX_FILES:
+            raise ServiceError(f"Add at most {MAX_FILES} files.", 413)
+        out: list[bytes] = []
+        total = 0
+        for number, upload in enumerate(files):
+            which = "The paper" if number == 0 else f"Supplement {number}"
+            size = upload.size if upload.size is not None else 0
+            if size > max_file:
+                raise ServiceError(f"{which} is larger than {max_file // MB} MB.", 413)
+            total += size
+            if total > max_total:
+                raise ServiceError(f"The files are larger than {max_total // MB} MB together.", 413)
+            data = await upload.read(max_file + 1)
+            if len(data) > max_file:
+                raise ServiceError(f"{which} is larger than {max_file // MB} MB.", 413)
+            if b"%PDF-" not in data[:1024]:
+                raise ServiceError(f"{which} is not a PDF.", 415)
+            out.append(data)
+        return out
+
+    @app.post("/api/runs")
+    async def start(request: Request) -> Response:
+        length = request.headers.get("content-length", "")
+        if not length.isdecimal():
+            raise ServiceError("Send the files with their length.", 411)
+        if int(length[:20]) > max_total + MAX_FRAMING:
+            raise ServiceError(f"The files are larger than {max_total // MB} MB together.", 413)
+        kind = request.headers.get("content-type", "")
+        if not kind.startswith(("multipart/form-data", "application/x-www-form-urlencoded")):
+            raise ServiceError("Send the run as a form.", 415)
+        if any(not task.done() for task in runs.values()):
+            raise ServiceError("A run is still going, so wait for it or cancel it.", 409)
+        form = await request.form(max_files=MAX_FILES + 1, max_fields=20, max_part_size=64 * 1024)
+        try:
+            fields = {k: v for k, v in form.multi_items() if isinstance(v, str)}
+            files = [v for k, v in form.multi_items() if k == "pdf" and not isinstance(v, str)]
+            choice = choice_from(fields, model_needed=True)
+            pipeline = fields.get("pipeline") or "2"
+            if pipeline not in ("1", "2"):
+                raise ServiceError("The pipeline is 1 or 2.")
+            pdfs = await read_files(files)
+        finally:
+            await form.close()
+        found = lookups.get(fields.get("resolved", ""))
+        if fields.get("resolved") and found is None:
+            raise ServiceError("Find the paper again, because its details are no longer held.", 410)
+        if not pdfs and not (found and found.text):
+            raise ServiceError("Add the PDF of the paper, or an identifier with open full text.")
+        run_id = secrets.token_urlsafe(12)
+        job = RunRequest(
+            run_id=run_id,
+            choice=choice,
+            pipeline=pipeline,
+            pdfs=pdfs,
+            text=None if pdfs else found.text if found else None,
+            title=(found.publication.get("title") if found else None) or None,
+            publication=dict(found.publication) if found else None,
+        )
+        queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+
+        async def emit(event: dict[str, Any]) -> None:
+            if not isinstance(event, dict) or not isinstance(event.get("type"), str):
+                return
+            if event["type"] == "started":
+                event = {**event, "runId": run_id}
+            await queue.put(event)
+
+        async def work() -> None:
+            try:
+                await services.start_run(job, emit)
+            except ServiceError as error:
+                await queue.put(
+                    {"type": "error", "code": "internal", "message": error.message, "fatal": True}
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:
+                log.error("run failed with %s", type(error).__name__)
+                await queue.put(
+                    {
+                        "type": "error",
+                        "code": "internal",
+                        "message": (
+                            "Something went wrong and nothing was saved, so please try again."
+                        ),
+                        "fatal": True,
+                    }
+                )
+            finally:
+                queue.put_nowait(None)
+
+        task = asyncio.create_task(work())
+        runs[run_id] = task
+        task.add_done_callback(lambda _: runs.pop(run_id, None))
+
+        async def lines() -> Any:
+            try:
+                while True:
+                    event = await queue.get()
+                    if event is None:
+                        return
+                    yield json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n"
+            finally:
+                # The page went away or the run ended: either way nothing is left running.
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await task
+
+        return StreamingResponse(
+            lines(),
+            media_type="application/x-ndjson",
+            headers={"x-run-id": run_id, "cache-control": "no-store"},
+        )
+
+    @app.post("/api/runs/cancel")
+    async def cancel(request: Request) -> dict[str, Any]:
+        wanted = _text(await _json(request), "runId", 64)
+        chosen = [r for r in list(runs) if not wanted or r == wanted]
+        for run_id in chosen:
+            runs[run_id].cancel()
+        for run_id in chosen:
+            await services.cancel(run_id)
+        return {"cancelled": bool(chosen)}
+
+    @app.post("/api/export")
+    async def export(request: Request) -> dict[str, Any]:
+        data = await _json(request)
+        publication = _publication(data)
+        done = await services.export(_answers(data), publication, _run_info(data))
+        name = f"dome-{_slug(publication)}"
+        return {
+            "entry": done.entry,
+            "evidence": done.evidence,
+            "report": done.report,
+            "files": {
+                "entry": f"{name}.json",
+                "evidence": f"{name}-evidence.json",
+                "report": f"{name}-report.md",
+            },
+        }
+
+    def registry_address(data: dict[str, Any]) -> str:
+        address = _text(data, "registryUrl") or store.registry_url()
+        if not re.match(r"^https?://", address):
+            raise ServiceError("Add the address of the Registry in Settings.")
+        return address.rstrip("/")
+
+    def registry_token() -> str:
+        token = store.registry_token()
+        if not token:
+            raise ServiceError("Add your Registry token, which you make on your account page.")
+        return token
+
+    @app.post("/api/registry/test")
+    async def registry_test(request: Request) -> dict[str, Any]:
+        address = registry_address(await _json(request))
+        check = await services.registry_test(address, registry_token())
+        return {
+            "ok": check.ok,
+            "message": check.message,
+            "account": check.account,
+            "expires": check.expires,
+            "tokenUrl": f"{address}/account#tokens",
+        }
+
+    @app.post("/api/registry/save")
+    async def registry_save(request: Request) -> dict[str, Any]:
+        data = await _json(request)
+        address = registry_address(data)
+        saved = await services.registry_save(
+            address, registry_token(), _answers(data), _publication(data), _run_info(data)
+        )
+        return {"id": saved.entry_id, "url": saved.url, "message": saved.message}
+
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    return Guard(app, port=port, token=token)
+
+
+def default_services(demo: bool = False) -> Services:
+    """The real services, or with `demo` the stand-in that calls no model."""
+    if demo:
+        from .fakes import FakeServices
+
+        print("DOME Copilot is running as a demonstration, so no model is called.")
+        return FakeServices(delay=0.15)
+    from .wiring import RealServices
+
+    return RealServices()
+
+
+def _listen(host: str, port: int, *, fall_back: bool) -> socket.socket:
+    """A socket on `host` and `port`. With `fall_back`, a busy port gives way to a free one."""
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        sock.bind((host, port))
+    except OSError:
+        if not fall_back:
+            sock.close()
+            raise
+        sock.bind((host, 0))
+    return sock
+
+
+def serve(
+    open_browser: bool = True,
+    port: int | None = None,
+    *,
+    host: str | None = None,
+    services: Services | None = None,
+    settings: SettingsStore | None = None,
+    demo: bool = False,
+) -> None:
+    """Starts the server and opens the page. Returns when the server stops.
+
+    `host` comes from `DOME_COPILOT_HOST` when not given, and is 127.0.0.1 by default. Docker sets
+    0.0.0.0 so that the published port reaches it. `port` comes from `DOME_COPILOT_PORT` when not
+    given, and is 8765 by default, with a free port in its place when 8765 is busy. An explicit 0
+    picks a free port. Whatever the host, the page is opened and accepted only as
+    `127.0.0.1:<port>` or `localhost:<port>`.
+    """
+    import uvicorn
+
+    host = host or os.environ.get(envnames.HOST) or DEFAULT_HOST
+    from_env = os.environ.get(envnames.PORT)
+    if port is None and from_env:
+        if not from_env.isdecimal() or int(from_env) > 65535:
+            raise ValueError("DOME_COPILOT_PORT must be a port number from 0 to 65535.")
+        port = int(from_env)
+    chosen_default = port is None
+    sock = _listen(host, DEFAULT_PORT if port is None else port, fall_back=chosen_default)
+    chosen = sock.getsockname()[1]
+    token = secrets.token_urlsafe(32)
+    app = create_app(
+        services or default_services(demo), token=token, port=chosen, settings=settings
+    )
+    address = f"http://127.0.0.1:{chosen}/#token={token}"
+    config = uvicorn.Config(
+        app, log_level="warning", access_log=False, server_header=False, date_header=False
+    )
+    server = uvicorn.Server(config)
+
+    def opener() -> None:
+        for _ in range(200):
+            if server.started:
+                webbrowser.open(address)
+                return
+            threading.Event().wait(0.05)
+
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        print(f"DOME Copilot listens on {host}, so keep the port closed to other computers.")
+    print(f"DOME Copilot is at {address}")
+    print("Keep this window open while you use it, and press Ctrl+C to stop.")
+    if open_browser:
+        threading.Thread(target=opener, daemon=True).start()
+    server.run(sockets=[sock])
