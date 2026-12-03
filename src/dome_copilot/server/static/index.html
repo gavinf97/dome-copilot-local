@@ -42,7 +42,7 @@
 
     <section id="no-token" class="card" hidden aria-labelledby="no-token-title">
       <h2 id="no-token-title">Open DOME Copilot again</h2>
-      <p>Open DOME Copilot from the address that the command line gave you, because this page cannot reach it without that address.</p>
+      <p>Open DOME Copilot from the address the command line gave you, as this page needs it to connect.</p>
     </section>
 
     <!-- 1. Model -->
@@ -50,8 +50,8 @@
       <section id="notice" class="card notice-card" hidden aria-labelledby="notice-title">
         <h2 id="notice-title" class="bar">Before you start</h2>
         <ul>
-          <li>The text of your paper goes to the model provider you choose, under your own agreement with them, unless the model runs on this computer.</li>
-          <li>The answers are drafts written by a model, and a person must check every one before it is used.</li>
+          <li>Unless the model runs on this computer, the text of your paper goes to the provider you choose, under your own agreement with them.</li>
+          <li>The answers are drafts written by a model, so a person must check each one before it is used.</li>
           <li>Your settings are saved on this computer.</li>
         </ul>
         <p><button type="button" class="button button-primary" id="notice-ok">I understand</button></p>
@@ -60,9 +60,15 @@
       <form id="model-form" class="card" novalidate>
         <h2 class="bar">The model</h2>
         <div class="field">
-          <label for="provider">Provider</label>
-          <p class="field-help" id="provider-help">Models that run on this computer keep the paper on it</p>
-          <select id="provider" class="input" aria-describedby="provider-help provider-notes"></select>
+          <span class="label" id="provider-label">Provider</span>
+          <p class="field-help" id="provider-help">A model that runs on this computer keeps the paper on it</p>
+          <!-- The choice is kept in this hidden list. The picker below shows it, because a long
+               native list can close as soon as the mouse button is let go. -->
+          <select id="provider" hidden tabindex="-1" aria-hidden="true"></select>
+          <div id="provider-picker" class="picker">
+            <button type="button" id="provider-chosen" class="input picker-button" aria-haspopup="true" aria-expanded="false" aria-controls="provider-options" aria-labelledby="provider-label provider-chosen" aria-describedby="provider-help provider-notes">Choose a provider</button>
+            <div id="provider-options" class="picker-panel" hidden></div>
+          </div>
           <p class="field-note" id="provider-notes"></p>
         </div>
 
@@ -83,7 +89,7 @@
 
         <div class="field">
           <label for="model">Model name</label>
-          <p class="field-help" id="model-help">Pick from the list or type the name as your provider writes it</p>
+          <p class="field-help" id="model-help">Pick one from the list, or type the name exactly as your provider writes it</p>
           <div class="input-row">
             <input id="model" class="input" list="model-list" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" aria-describedby="model-help model-problem model-count">
             <datalist id="model-list"></datalist>
@@ -108,7 +114,7 @@
           </fieldset>
           <div class="field" id="cap-field" hidden>
             <label for="cap">Context limit <span class="optional">optional</span></label>
-            <p class="field-help" id="cap-help">The most tokens Ollama may use for a paper. Set a lower number, such as 16384, if Ollama runs out of memory</p>
+            <p class="field-help" id="cap-help">The most tokens Ollama may use for a paper. Lower it, for example to 16384, if Ollama runs out of memory</p>
             <input id="cap" class="input" type="number" inputmode="numeric" min="4096" max="10000000" step="1024" autocomplete="off" aria-describedby="cap-help cap-problem">
             <p class="field-error" id="cap-problem"></p>
           </div>
@@ -131,7 +137,7 @@
         <h2 class="bar">Your paper</h2>
         <div class="field">
           <label for="identifier">DOI, PMID or PMCID <span class="optional">optional</span></label>
-          <p class="field-help" id="identifier-help">Fills in the paper details, and an open access paper needs no PDF</p>
+          <p class="field-help" id="identifier-help">Fills in the paper's details, and an open access paper needs no PDF</p>
           <div class="input-row">
             <input id="identifier" class="input" autocomplete="off" spellcheck="false" maxlength="200" aria-describedby="identifier-help identifier-problem">
             <button type="button" class="button button-search" id="find">Find paper</button>
@@ -142,7 +148,7 @@
 
         <div class="field">
           <label for="pdfs">PDF of the paper and any supplements</label>
-          <p class="field-help" id="pdfs-help">The first file is the paper and the rest are supplements, as PDFs of up to 20 MB each</p>
+          <p class="field-help" id="pdfs-help">Add the paper first, then any supplements, as PDFs of up to 20 MB each</p>
           <input id="pdfs" class="input-file" type="file" accept="application/pdf,.pdf" multiple aria-describedby="pdfs-help pdfs-problem">
           <p class="field-error" id="pdfs-problem"></p>
           <ol id="files" class="files"></ol>
@@ -229,7 +235,7 @@
 
       <section class="card" aria-labelledby="registry-title">
         <h2 id="registry-title" class="bar">Save to DOME Registry</h2>
-        <p>Copilot saves a draft, and you check it again and submit it on the website.</p>
+        <p>Copilot saves a draft for you to check and submit on the website.</p>
         <form id="registry-form" novalidate>
           <div class="field">
             <label for="registry-url">Registry address</label>
@@ -238,9 +244,20 @@
           </div>
           <div class="field">
             <label for="registry-token">Registry token</label>
-            <p class="field-help" id="registry-token-help">Starts with drs_ and can save drafts only. <a id="token-link" href="#" target="_blank" rel="noopener noreferrer">Make one on your account page<span class="visually-hidden"> (opens in a new tab)</span></a></p>
+            <p class="field-help" id="registry-token-help">Starts with drs_ and can save drafts only</p>
             <input id="registry-token" class="input" type="password" autocomplete="off" spellcheck="false" maxlength="220" data-1p-ignore data-lpignore="true" aria-describedby="registry-token-help">
           </div>
+          <details class="fold" id="token-guide">
+            <summary>How to get a token</summary>
+            <ol class="guide-steps">
+              <li>Add the Registry address above, then <a id="token-link" href="#" target="_blank" rel="noopener noreferrer">open your account page<span class="visually-hidden"> (opens in a new tab)</span></a>. It opens in a new tab, so nothing here is lost.</li>
+              <li>Sign in with LS Login if the Registry asks you to.</li>
+              <li>Under Personal tokens, name the token, choose how many days it lasts and press Create token.</li>
+              <li>Copy the token straight away, as it is shown only once, and paste it here.</li>
+              <li>Press Test the token, then Save as a draft.</li>
+            </ol>
+            <p class="field-help">A token can save your drafts, but it cannot submit them or change an answer that a person wrote.</p>
+          </details>
           <div class="button-row">
             <button type="button" class="button" id="registry-test">Test the token</button>
             <button type="submit" class="button button-primary" id="registry-save">Save as a draft</button>

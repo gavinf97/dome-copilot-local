@@ -3,11 +3,11 @@
 
 (function () {
   const SCREENS = {
-    model: ['Choose a model', 'Pick the model that drafts the answers, then test that it answers.'],
-    paper: ['Add the paper', 'Find the paper by its identifier or add its PDF, with any supplements after it.'],
+    model: ['Choose a model', 'Choose the model that will draft the answers, then test the connection.'],
+    paper: ['Add the paper', 'Find the paper by its identifier, or add its PDF and any supplements.'],
     run: ['Drafting the answers', 'Copilot drafts the 21 answers from your paper, which takes a few minutes.'],
     check: ['Check the answers', 'Check each answer against its quote and edit any that are wrong.'],
-    finish: ['Finish', 'Download the entry, or save it as a draft in DOME Registry and submit it there.'],
+    finish: ['Finish', 'Download the entry, or save it as a draft in DOME Registry to submit it there.'],
   };
   const ORDER = ['model', 'paper', 'run', 'check', 'finish'];
   const SAVED = 'dome-copilot-check';
@@ -192,6 +192,14 @@
     $('title').focus();
   }
 
+  // A warning before the tab is closed with answers that were neither downloaded nor saved.
+  window.addEventListener('beforeunload', (event) => {
+    if (state.kept === false && state.answers && Object.keys(state.answers).length) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+
   document.addEventListener('click', (event) => {
     const target = event.target.closest('[data-go]');
     if (target) go(target.dataset.go);
@@ -224,6 +232,59 @@
     }
     const chosen = state.settings.provider;
     if (chosen && state.providers.some((p) => p.id === chosen)) select.value = chosen;
+    fillPicker(groups);
+  }
+
+  // The provider picker. One click opens it, and it stays open until a choice, Escape or a click
+  // outside it.
+  function fillPicker(groups) {
+    const panel = $('provider-options');
+    panel.replaceChildren();
+    for (const [label, list] of groups) {
+      if (!list.length) continue;
+      const set = el('fieldset', { class: 'picker-group' }, el('legend', {}, label));
+      for (const p of list) {
+        const radio = el('input', { type: 'radio', name: 'provider-choice', value: p.id });
+        radio.checked = p.id === $('provider').value;
+        // Arrow keys also make a click, with no pointer behind it, and only move the choice.
+        radio.addEventListener('click', (event) => {
+          if (event.detail > 0) choose(p.id);
+        });
+        radio.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            choose(p.id);
+          }
+        });
+        set.append(el('label', { class: 'picker-option' }, radio, el('span', {}, p.label)));
+      }
+      panel.append(set);
+    }
+    showChosen();
+  }
+
+  function showChosen() {
+    const p = provider();
+    $('provider-chosen').textContent = p ? (p.local ? `${p.label} (on this computer)` : p.label) : 'Choose a provider';
+  }
+
+  function openPicker(open) {
+    $('provider-options').hidden = !open;
+    $('provider-chosen').setAttribute('aria-expanded', String(open));
+    if (open) {
+      const checked = $('provider-options').querySelector('input:checked') || $('provider-options').querySelector('input');
+      if (checked) checked.focus();
+    }
+  }
+
+  function choose(id) {
+    const select = $('provider');
+    const changed = select.value !== id;
+    select.value = id;
+    showChosen();
+    openPicker(false);
+    $('provider-chosen').focus();
+    if (changed) select.dispatchEvent(new Event('change'));
   }
 
   function showProvider(first) {
@@ -635,6 +696,7 @@
         break;
       case 'done':
         run.finished = true;
+        state.kept = false;
         break;
       default:
         break;
@@ -1046,6 +1108,8 @@
     $('registry-token').value = '';
     $('registry-token').placeholder = state.settings.registryTokenSet ? 'A token is saved, so leave this empty to keep it' : '';
     tokenLink();
+    // Open when no token is saved yet, so the steps to get one are in view.
+    $('token-guide').open = !state.settings.registryTokenSet;
     $('download-problem').textContent = '';
   }
 
@@ -1080,6 +1144,7 @@
       const done = await exported();
       if (part === 'report') download(done.files.report, done.report, 'text/markdown');
       else download(done.files[part], `${JSON.stringify(done[part], null, 2)}\n`, 'application/json');
+      state.kept = true;
       $('download-problem').textContent = '';
       announce(`${done.files[part]} downloaded`);
     } catch (problem) {
@@ -1150,6 +1215,7 @@
       await saveRegistrySettings();
       const saved = await api('/api/registry/save', { method: 'POST', body });
       rememberDraft(key, saved.id);
+      state.kept = true;
       const parts = [el('p', {}, mark('positive', 'check', 'Saved'), ' ', saved.message || 'The answers are saved as a draft.')];
       if (isAddress(saved.url)) {
         parts.push(
@@ -1165,7 +1231,7 @@
           ),
         );
       }
-      parts.push(el('p', {}, 'Check the answers there and submit the entry for review.'));
+      parts.push(el('p', {}, 'Check the answers there, then submit the entry for review.'));
       showResult(box, 'positive', ...parts);
       const link = box.querySelector('a');
       if (link) link.focus();
@@ -1228,7 +1294,7 @@
     }
     $('demo').hidden = !state.info.demo;
     $('pdfs-help').textContent =
-      `The first file is the paper and the rest are supplements, as PDFs of up to ${state.info.limits.fileMb} MB each`;
+      `Add the paper first, then any supplements, as PDFs of up to ${state.info.limits.fileMb} MB each`;
     $('notice').hidden = state.settings.noticeSeen;
     const pipeline = document.querySelector(`input[name="pipeline"][value="${state.settings.pipeline || '2'}"]`);
     if (pipeline) pipeline.checked = true;
@@ -1242,9 +1308,20 @@
         // Shown again next time.
       }
       $('notice').hidden = true;
-      $('provider').focus();
+      $('provider-chosen').focus();
     });
     $('provider').addEventListener('change', () => showProvider(false));
+    $('provider-chosen').addEventListener('click', () => openPicker($('provider-options').hidden));
+    $('provider-picker').addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !$('provider-options').hidden) {
+        event.preventDefault();
+        openPicker(false);
+        $('provider-chosen').focus();
+      }
+    });
+    document.addEventListener('click', (event) => {
+      if (!$('provider-options').hidden && !$('provider-picker').contains(event.target)) openPicker(false);
+    });
     $('models-load').addEventListener('click', () => loadModels(false));
     $('probe').addEventListener('click', probe);
     $('key-remove').addEventListener('click', async () => {
