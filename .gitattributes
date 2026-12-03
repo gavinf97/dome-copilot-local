@@ -6,4 +6,5 @@
 *.jpg binary
 *.ico binary
 *.woff2 binary
+*.ttf binary
 *.svg text eol=lf

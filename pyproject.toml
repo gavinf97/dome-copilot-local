@@ -13,6 +13,7 @@ license-files = [
   "NOTICE",
   "src/dome_copilot/vendor/dome-copilot/LICENSE",
   "src/dome_copilot/server/static/fonts/OFL.txt",
+  "src/dome_copilot/fonts/LICENSE-DejaVu.txt",
 ]
 requires-python = ">=3.11"
 classifiers = [
@@ -26,6 +27,8 @@ classifiers = [
 ]
 dependencies = [
   "fastapi>=0.115",
+  # Writes the PDF report, with the DejaVu Sans font in src/dome_copilot/fonts.
+  "fpdf2>=2.8",
   "httpx>=0.28",
   "jinja2>=3.1.6",
   "jsonschema>=4.23",

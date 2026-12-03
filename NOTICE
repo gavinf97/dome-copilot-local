@@ -30,5 +30,14 @@ This repository includes files that are not ours.
    Here:     src/dome_copilot/server/static/fonts/, the latin and latin-ext subsets of Lato 400
              and 700 as DOME Registry v3 serves them, with OFL.txt as Google Fonts publishes it
 
+4. The DejaVu Sans font, version 2.37
+
+   Source:   https://github.com/dejavu-fonts/dejavu-fonts, release version_2_37,
+             dejavu-fonts-ttf-2.37.tar.bz2
+   Licence:  the Bitstream Vera and Arev font licences, with the DejaVu changes in the public
+             domain, as LICENSE-DejaVu.txt holds them
+   Here:     src/dome_copilot/fonts/, DejaVuSans.ttf and DejaVuSans-Bold.ttf without change, for
+             the PDF report, which needs Greek letters and signs such as ≥ and ± that Lato lacks
+
 The rest of the Copilot code comes from DOME Registry v3, under the same MIT licence as this
 repository. UPSTREAM.md says from which commit and which files.

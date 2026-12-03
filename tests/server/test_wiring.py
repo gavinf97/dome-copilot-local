@@ -182,7 +182,6 @@ def test_export_makes_a_document_that_fits_the_schema():
     assert done.entry["dataset"]["provenance"] == "Edited by a person"
     assert done.evidence["fields"][PATHS[0]]["quote"] is None
     assert done.evidence["fields"][PATHS[0]]["edited"] is True
-    assert "# DOME Copilot draft: A paper" in done.report
 
 
 def test_a_probe_gives_the_context_within_the_limit_and_the_run_asks_the_way_that_worked(fake):

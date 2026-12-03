@@ -1,7 +1,9 @@
 """Settings never give a key back, and the Finish screen gets its files and its draft."""
 
+import base64
 import json
 
+import pypdfium2 as pdfium
 import pytest
 
 from dome_copilot.server.services import NULL_TEXT, PATHS
@@ -125,7 +127,7 @@ FINISH = {
 }
 
 
-def test_export_gives_the_document_evidence_and_report(client):
+def test_export_gives_the_document_evidence_report_and_table(client):
     body = FINISH | {"answers": answers(edited="dataset/splits")}
     data = client.post("/api/export", json=body).json()
     entry = data["entry"]
@@ -138,8 +140,19 @@ def test_export_gives_the_document_evidence_and_report(client):
     assert splits["edited"] is True
     assert splits["quote"] is None
     assert data["evidence"]["fields"]["model/output"]["quoteVerified"] is False
-    assert "20 of 21" in data["report"]
-    assert data["files"]["entry"] == "dome-10-1234-marbles-2025-7.json"
+    report = base64.b64decode(data["report"], validate=True)
+    assert report.startswith(b"%PDF")
+    document = pdfium.PdfDocument(report)
+    text = "".join(document[i].get_textpage().get_text_range() for i in range(len(document)))
+    document.close()
+    assert "Sorting marbles" in text
+    assert "20 of 21" in text
+    assert len(data["table"].splitlines()) == 22
+    assert data["files"] == {
+        "entry": "dome-10-1234-marbles-2025-7.json",
+        "report": "dome-10-1234-marbles-2025-7-report.pdf",
+        "table": "dome-10-1234-marbles-2025-7.tsv",
+    }
 
 
 @pytest.mark.parametrize(
@@ -289,3 +302,15 @@ def test_the_finish_screen_shows_the_paper_for_editing(client):
     another = script.split("function anotherPaper() {", 1)[1].split("}", 1)[0]
     assert "state.resolved = null" in another
     assert "Object.assign(foundPublication(), state.edits)" in script
+
+
+def test_the_finish_screen_offers_the_entry_the_report_and_the_table(client):
+    page = client.get("/").text
+    script = client.get("/static/app.js").text
+    for button in ("download-entry", "download-report", "download-table"):
+        assert f'id="{button}"' in page
+        assert f"$('{button}')" in script
+    assert "Download report (PDF)" in page
+    assert "Download table (TSV)" in page
+    assert "download-evidence" not in page + script
+    assert "application/pdf" in script

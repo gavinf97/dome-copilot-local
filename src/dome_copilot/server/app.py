@@ -13,6 +13,7 @@ it, on every request:
 """
 
 import asyncio
+import base64
 import contextlib
 import hmac
 import json
@@ -36,7 +37,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .. import envnames
 from ..resources import data
-from . import labels
+from . import labels, report
 from .services import (
     NULL_TEXT,
     PATHS,
@@ -559,16 +560,21 @@ def create_app(
     async def export(request: Request) -> dict[str, Any]:
         data = await _json(request)
         publication = _publication(data)
-        done = await services.export(_answers(data), publication, _run_info(data))
+        answers = _answers(data)
+        run = _run_info(data)
+        done = await services.export(answers, publication, run)
+        # The evidence stays in the answer for any caller, though the page offers only the files.
+        pdf = await asyncio.to_thread(report.pdf, answers, publication, run)
         name = f"dome-{_slug(publication)}"
         return {
             "entry": done.entry,
             "evidence": done.evidence,
-            "report": done.report,
+            "report": base64.b64encode(pdf).decode("ascii"),
+            "table": report.table(answers),
             "files": {
                 "entry": f"{name}.json",
-                "evidence": f"{name}-evidence.json",
-                "report": f"{name}-report.md",
+                "report": f"{name}-report.pdf",
+                "table": f"{name}.tsv",
             },
         }
 

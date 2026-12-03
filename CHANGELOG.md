@@ -30,3 +30,4 @@ The first version, not yet released.
 - `dome-copilot save-draft` makes no second draft for a paper that already has an entry. It lists the entries, `--entry-id` fills your draft, and `--allow-duplicate` makes another.
 - An address at Ollama's port 11434 typed without `--provider` uses Ollama's own API, which sets the context for each paper.
 - [docs/models.md](docs/models.md) has a table of the models tried so far on one paper, and advice on the size of a local model.
+- The Finish screen downloads the report as a PDF in place of Markdown, and a table of the answers as a TSV file. The evidence file is no longer offered there, as it is not part of the DOME entry, and `dome-copilot run --evidence` still saves it.
