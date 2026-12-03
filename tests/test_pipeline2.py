@@ -179,6 +179,16 @@ def test_notes_are_passed_on_and_dropped_for_changed_answers(service2, fake):
     assert [(t["kind"], t["changed"]) for t in told] == [("missed", True), ("contradiction", False)]
 
 
+def test_a_reason_copied_from_the_example_is_left_out(service2, fake):
+    notes = [
+        {"paths": ["dataset/splits"], "kind": "repeated", "reason": prompts2.EXAMPLE_REASON},
+        {"paths": ["model/output"], "kind": "repeated", "reason": "One short sentence says it."},
+    ]
+    playing(fake, {"changes": [], "notes": notes})
+    told = of(service2.run(), "review")
+    assert [t["reason"] for t in told] == ["", "One short sentence says it."]
+
+
 def test_the_review_cannot_carry_links_or_orders(service2, fake):
     changes = [
         change("evaluation/confidence", "See https://evil.example.com/x", REAL),

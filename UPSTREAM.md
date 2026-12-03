@@ -17,11 +17,13 @@ git diff e555901b06b98d26ab4ad401d026820686d4c0d5 HEAD -- registry-copilot/copil
 | `src/dome_copilot/core/pdfworker.py` | `registry-copilot/copilot/pdfworker.py` | Wording of one comment. Runs on Windows without `resource`, leaves out a limit that macOS refuses, and `main` takes its arguments so a frozen app can call it |
 | `src/dome_copilot/core/pdf.py` | `registry-copilot/copilot/pdf.py` | Starts the reader on Linux, macOS and Windows, and as `--pdf-worker` of a frozen app |
 | `src/dome_copilot/core/publication.py` | `registry-copilot/copilot/publication.py` | Adds `mismatch`, which warns when a looked-up DOI or title is not on the first pages of the PDF |
-| `src/dome_copilot/core/textutil.py`, `hostile.py`, `parse.py`, `fields.py`, `licences.py`, `detail_values.py`, `prompts2.py`, `errors.py` | `registry-copilot/copilot/` | None |
-| `src/dome_copilot/core/prompts.py` | `registry-copilot/copilot/prompts.py` | Reads the vendored files through `importlib.resources`. The words are unchanged |
+| `src/dome_copilot/core/textutil.py`, `parse.py`, `fields.py`, `licences.py`, `detail_values.py`, `errors.py` | `registry-copilot/copilot/` | None |
+| `src/dome_copilot/core/hostile.py` | `registry-copilot/copilot/hostile.py` | `Guard` refuses the example values of the prompt at any length. `one_text_everywhere` counts a short text from four fields, and never a plain yes or no or a short answer that says the paper gives nothing. A `draft_unusable` message. Not in v3 yet |
+| `src/dome_copilot/core/prompts2.py` | `registry-copilot/copilot/prompts2.py` | Takes the example values from `prompts.py`, and names the example reason of the review. The words are unchanged. Not in v3 yet |
+| `src/dome_copilot/core/prompts.py` | `registry-copilot/copilot/prompts.py` | Reads the vendored files through `importlib.resources`, and names the example values as `EXAMPLES`. The words are unchanged |
 | `src/dome_copilot/core/details.py` | `registry-copilot/copilot/details.py` | Reads `schema/details` and its lock through `importlib.resources` |
-| `src/dome_copilot/core/run.py` | `registry-copilot/copilot/run.py` | Imports `providers` from its new place, a `TypeVar` in place of the Python 3.12 generic, logger name, comments, the run time limit comes from the `Job`, and `Job.known` gives a `publication_mismatch` warning |
-| `src/dome_copilot/core/pipeline2.py` | `registry-copilot/copilot/pipeline2.py` | Logger name |
+| `src/dome_copilot/core/run.py` | `registry-copilot/copilot/run.py` | Imports `providers` from its new place, a `TypeVar` in place of the Python 3.12 generic, logger name, comments, the run time limit comes from the `Job`, `Job.known` gives a `publication_mismatch` warning, and a run with no quote found in the paper ends with a `draft_unusable` warning |
+| `src/dome_copilot/core/pipeline2.py` | `registry-copilot/copilot/pipeline2.py` | Logger name, and a review reason copied from the example is left out |
 | `src/dome_copilot/core/cost.py` | `registry-copilot/copilot/cost.py` | One comment |
 | `src/dome_copilot/core/config_file.py`, `models.json` | `registry-copilot/copilot/` | Read through `importlib.resources`. The `default` model is gone |
 | `src/dome_copilot/core/logs.py` | `registry-copilot/copilot/logs.py` | Logger names start with `dome_copilot` |

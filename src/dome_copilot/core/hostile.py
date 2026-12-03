@@ -10,6 +10,7 @@ import unicodedata
 import zlib
 from dataclasses import dataclass, field
 
+from .fields import NULL_TEXT
 from .textutil import fold
 
 # Zero width, direction and tag characters, and variation selectors. They carry words unseen.
@@ -39,6 +40,8 @@ MESSAGES = {
     "cannot compare it with the picture.",
     "not_drawn": "Some pages could not be checked for hidden text.",
     "answer_removed": "A drafted answer was removed because it did not come from the paper.",
+    "draft_unusable": "This model's draft could not be checked against the paper. Try a larger "
+    "model.",
 }
 HIDDEN_LETTERS = 400
 
@@ -233,16 +236,30 @@ def clean_document(
 LINK = re.compile(r"(?:https?://|www\.)[^\s<>\"']{1,500}", re.I)
 LINK_MARK = "[link removed]"
 SAME_TEXT = 3
+SAME_SHORT_TEXT = 4
+# Honest answers that may be right for many questions at once, and so are never counted.
+PLAIN_VERDICTS = frozenset({"yes", "no", "none", "n/a", "na", "unknown", "unclear", "nil"})
+# "Not reported", "Not stated in the paper", "No code was released" and the like, up to this length.
+SAYS_NOTHING = ("not ", "no ", "none ")
+SAYS_NOTHING_LENGTH = 80
 
 
 class Guard:
     """Checks what a model wrote. The paper cannot put words of its own choice on a form."""
 
-    def __init__(self, documents: list[list[str]], findings: Findings, prompt: str) -> None:
+    def __init__(
+        self,
+        documents: list[list[str]],
+        findings: Findings,
+        prompt: str,
+        examples: tuple[str, ...] = (),
+    ) -> None:
         self._paper = "".join(fold(page) for pages in documents for page in pages).lower()
         self._findings = findings
         lines = (fold(line).lower() for line in re.split(r"\n|(?<=\.) ", prompt))
         self._prompt = [line for line in lines if len(line) >= 50]
+        # The made-up values of the prompt's examples, refused at any length.
+        self._examples = [k for k in (fold(e).lower() for e in examples) if k]
 
     def links(self, text: str) -> str:
         """The text without any web address that is not in the paper."""
@@ -258,19 +275,38 @@ class Guard:
     def refuses(self, value: str, quote: str | None) -> bool:
         """True for a value that must not be used at all."""
         folded = fold(value).lower()
+        quoted = fold(quote or "").lower()
         return (
             "paperdata" in folded
             or any(line in folded for line in self._prompt)
+            or any(e in folded or e in quoted for e in self._examples)
             or bool(instructions(value))
             or bool(quote and self._findings.rests_on_flagged(quote))
         )
 
 
 def one_text_everywhere(values: list[str]) -> bool:
-    """True when a model wrote the same thing in several fields."""
+    """True when a model wrote the same thing in several fields.
+
+    A long text in SAME_TEXT fields is a copy. A short one, such as a model's name, may fit a
+    few fields, so it counts from SAME_SHORT_TEXT fields. A plain yes or no, or a short answer
+    that says the paper gives nothing, such as "Not reported.", may be right for many questions
+    and is not counted.
+    """
     counts: dict[str, int] = {}
     for value in values:
-        key = fold(value).lower()
-        if len(key) > 15:
-            counts[key] = counts.get(key, 0) + 1
-    return any(n >= SAME_TEXT for n in counts.values())
+        if says_nothing(value):
+            continue
+        key = fold(value).lower().rstrip(".")
+        counts[key] = counts.get(key, 0) + 1
+    return any(
+        n >= (SAME_TEXT if len(key) > 15 else SAME_SHORT_TEXT) for key, n in counts.items() if key
+    )
+
+
+def says_nothing(value: str) -> bool:
+    """True for a plain yes or no, or a short answer that the paper does not give this."""
+    words = " ".join(value.split()).lower().strip(" .;:!")
+    if words in PLAIN_VERDICTS or words == NULL_TEXT.lower():
+        return True
+    return len(words) <= SAYS_NOTHING_LENGTH and words.startswith(SAYS_NOTHING)

@@ -213,7 +213,8 @@ class Run2(Run):
         self, kind: str, paths: tuple[str, ...], reason: str, changed: bool
     ) -> dict[str, Any]:
         reason = hostile.LINK.sub(hostile.LINK_MARK, reason)
-        if self._guard.refuses(reason, None):
+        copied = fold(reason).lower() == fold(prompts2.EXAMPLE_REASON).lower()
+        if copied or self._guard.refuses(reason, None):
             reason = ""
         return {
             "type": "review",
