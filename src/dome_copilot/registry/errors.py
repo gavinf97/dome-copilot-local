@@ -91,6 +91,11 @@ class Unprocessable(RegistryError):
             if isinstance(p, Mapping)
         ]
 
+    def with_problems(self) -> str:
+        """The message and then what the Registry said about each path, word for word."""
+        said = [f"{p['path']}: {p['message']}" for p in self.problems if p["message"].strip()]
+        return " ".join([self.message, *said])
+
 
 class RateLimited(RegistryError):
     """429: too many requests. `retry_after` is in seconds, when the Registry said."""

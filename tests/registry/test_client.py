@@ -312,6 +312,27 @@ def test_a_422_about_something_else_is_raised(client, fake):
         client.save_entry(*document(), entry_id="d1")
 
 
+@pytest.mark.parametrize(
+    "message", ["The answer is longer than 20,000 characters.", "", "A person wrote it."]
+)
+def test_a_422_on_an_answer_for_another_reason_is_raised_with_its_words(client, fake, message):
+    fake.queued += [
+        httpx.Response(200, json=fake.add("d1").view()),
+        httpx.Response(
+            422,
+            json={
+                "message": "Some answers could not be saved.",
+                "problems": [{"path": "dataset/provenance", "message": message}],
+            },
+        ),
+    ]
+    with pytest.raises(Unprocessable) as raised:
+        client.save_entry(*document(), entry_id="d1")
+    assert raised.value.problems == [{"path": "dataset/provenance", "message": message}]
+    assert raised.value.with_problems().endswith(message)
+    assert len(answer_calls(fake)) == 1
+
+
 # Every error
 
 

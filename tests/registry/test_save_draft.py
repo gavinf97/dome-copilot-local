@@ -3,6 +3,7 @@
 import asyncio
 import json
 
+import httpx
 import pytest
 
 from dome_copilot import registry
@@ -141,6 +142,29 @@ def test_a_registry_fault_is_never_a_401_for_the_page(fake):
     with pytest.raises(ServiceError) as raised:
         asyncio.run(RealServices().registry_save(SITE, "drs_" + "Z" * 43, [], {"doi": "x"}, run))
     assert raised.value.status != 401
+
+
+def test_the_page_gets_what_the_registry_said_about_each_answer(fake):
+    said = "The answer is longer than 20,000 characters."
+    fake.queued += [
+        httpx.Response(200, json=fake.add("d1").view()),
+        httpx.Response(
+            422,
+            json={
+                "message": "Some answers could not be saved.",
+                "problems": [{"path": "dataset/provenance", "message": said}],
+            },
+        ),
+    ]
+    answers = [Answer(path, f"Answer for {path}.", "A quote", 2, 0, True) for path in PATHS]
+    run = RunInfo(provider="custom", model="m-1")
+
+    with pytest.raises(ServiceError) as raised:
+        asyncio.run(
+            RealServices().registry_save(SITE, TOKEN, answers, {"doi": "10.1000/known"}, run)
+        )
+    assert raised.value.message == f"Some answers could not be saved. dataset/provenance: {said}"
+    assert raised.value.status == 400
 
 
 def test_a_quote_that_was_not_found_is_not_sent():

@@ -74,6 +74,9 @@ DRAFT_PAGE = "/submit/{id}"
 TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 CONFLICT_RETRIES = 2
 PERSON_WROTE = "A person wrote or accepted this answer, so it was left as it is."
+# What the Registry says about each answer it refuses because a person wrote it, word for word
+# from registry-ws/src/entries/draft-rules.ts. Any other message is a different refusal.
+REGISTRY_PERSON_WROTE = "A person wrote or accepted this answer, so change it on the website."
 
 
 @dataclass(frozen=True)
@@ -501,8 +504,11 @@ class RegistryClient:
                 continue
             except Unprocessable as error:
                 sent = {a.path for a in send}
-                found = {p["path"]: p["message"] or PERSON_WROTE for p in error.problems}
-                if not found or not set(found) <= sent:
+                found = {p["path"]: p["message"] for p in error.problems}
+                person = {p: m for p, m in found.items() if m.strip() == REGISTRY_PERSON_WROTE}
+                # Only a refusal because a person wrote the answer is left out and tried again.
+                # Anything else goes to the person as the Registry said it.
+                if not found or person != found or not set(found) <= sent:
                     raise
                 # The Registry saves all or nothing, so the rev is still the same.
                 refused.update(found)

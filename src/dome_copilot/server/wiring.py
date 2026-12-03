@@ -289,6 +289,8 @@ class RealServices:
 
         try:
             result = await asyncio.to_thread(save)
+        except registry.Unprocessable as error:
+            raise ServiceError(error.with_problems(), _status(error)) from None
         except registry.RegistryError as error:
             raise ServiceError(error.message, _status(error)) from None
         return Saved(result.entry_id, result.url, _saved_message(result))
