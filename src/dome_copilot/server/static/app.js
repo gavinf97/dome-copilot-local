@@ -23,6 +23,8 @@
     screen: 'model',
     resolved: null,
     files: [],
+    // The open PDF downloaded for the paper that was found, while it is in `files`.
+    fetchedPdf: null,
     run: null,
     answers: {},
     exported: null,
@@ -471,11 +473,14 @@
     button.disabled = true;
     button.textContent = 'Looking';
     try {
-      state.resolved = await api('/api/resolve', { method: 'POST', body: { identifier: given } });
+      const found = await api('/api/resolve', { method: 'POST', body: { identifier: given } });
+      dropFetched(false);
+      state.resolved = found;
       setError(input, 'identifier-problem', '');
       showFound();
       announce(`Found ${state.resolved.publication.title || 'the paper'}`);
     } catch (problem) {
+      dropFetched(false);
       state.resolved = null;
       showFound();
       setError(input, 'identifier-problem', problem.message);
@@ -501,14 +506,121 @@
     add('DOI', pub.doi);
     add('PMID', pub.pmid);
     add('PMCID', pub.pmcid);
+    add('Licence', licenceText(r));
     add(
       'Full text',
       r.fullText
-        ? `Open full text is available${r.licence ? ` (${r.licence})` : ''}, so you do not need a PDF`
+        ? 'Open full text is available, so you do not need a PDF'
         : 'No open full text was found, so add the PDF',
     );
-    box.replaceChildren(el('h3', {}, pub.title || 'Untitled paper'), pub.authors ? el('p', {}, pub.authors) : null, facts);
+    box.replaceChildren(
+      el('h3', {}, pub.title || 'Untitled paper'),
+      pub.authors ? el('p', {}, pub.authors) : null,
+      facts,
+      r.openPdf ? pdfOption() : null,
+    );
     box.hidden = false;
+  }
+
+  // The licence in words, with its name linked to the deed when it is a Creative Commons licence.
+  function licenceText(r) {
+    const name = r.licence
+      ? r.licenceUrl
+        ? el(
+            'a',
+            { href: r.licenceUrl, target: '_blank', rel: 'noopener noreferrer' },
+            r.licence,
+            el('span', { class: 'visually-hidden' }, ' (opens in a new tab)'),
+          )
+        : r.licence
+      : null;
+    const unchecked = r.openAccess === null || r.openAccess === undefined;
+    if (name && r.openAccess) return el('span', {}, name, ', open access');
+    if (name && unchecked) return el('span', {}, name, ', but open access could not be checked');
+    if (name) return el('span', {}, name, ', but not marked as open access, so check that you may share it');
+    if (unchecked) return 'The licence could not be checked, so check that you may share it';
+    return 'No open licence was found, so check that you may share it';
+  }
+
+  // The open PDF, off until the person ticks it. Then it is downloaded and added as the paper.
+  function pdfOption() {
+    const box = el('input', { type: 'checkbox', id: 'get-pdf', 'aria-describedby': 'get-pdf-help get-pdf-status get-pdf-problem' });
+    box.checked = !!state.fetchedPdf;
+    box.addEventListener('change', () => (box.checked ? getPdf() : dropFetched(true)));
+    return el(
+      'div',
+      { class: 'field pdf-option' },
+      el('div', { class: 'choice' }, box, el('label', { for: 'get-pdf' }, 'Download the open access PDF and add it as the paper')),
+      el('p', { class: 'field-help', id: 'get-pdf-help' }, 'Copilot then drafts from the PDF instead of the open text'),
+      el('p', { class: 'field-help', id: 'get-pdf-status', role: 'status' }, state.fetchedPdf ? `${state.fetchedPdf.name} is the paper` : ''),
+      el('p', { class: 'field-error', id: 'get-pdf-problem' }),
+    );
+  }
+
+  async function getPdf() {
+    const r = state.resolved;
+    const box = $('get-pdf');
+    const status = $('get-pdf-status');
+    const limits = state.info.limits;
+    box.disabled = true;
+    status.textContent = 'Downloading the PDF';
+    setError(null, 'get-pdf-problem', '');
+    try {
+      if (state.files.length >= limits.files) throw new Problem(`Add at most ${limits.files} files`);
+      let response;
+      try {
+        response = await fetch('/api/paper-pdf', {
+          method: 'POST',
+          headers: { 'X-Dome-Token': state.token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: r.id }),
+          credentials: 'omit',
+          cache: 'no-store',
+        });
+      } catch {
+        throw new Problem('DOME Copilot is not answering, so check that its window is still open.');
+      }
+      if (response.status === 401) {
+        noToken();
+        return;
+      }
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Problem(data.detail || 'The PDF could not be downloaded, so add it yourself.');
+      }
+      const blob = await response.blob();
+      // Another paper was found while this one downloaded, so this PDF is not wanted.
+      if (state.resolved !== r) return;
+      const file = new File([blob], `${r.publication.pmcid || 'paper'}.pdf`, { type: 'application/pdf' });
+      if (file.size > limits.fileMb * MB) throw new Problem(`The PDF is larger than ${limits.fileMb} MB, so add it yourself`);
+      state.files.unshift(file);
+      state.fetchedPdf = file;
+      showFiles();
+      status.textContent = `${file.name} is added as the paper`;
+      setError($('pdfs'), 'pdfs-problem', '');
+    } catch (problem) {
+      if ($('get-pdf') === box) {
+        box.checked = false;
+        status.textContent = '';
+        setError(null, 'get-pdf-problem', problem.message);
+      }
+    } finally {
+      box.disabled = false;
+    }
+  }
+
+  // The downloaded PDF belongs to the paper that was found, so it goes when that paper does.
+  function dropFetched(announced) {
+    const file = state.fetchedPdf;
+    state.fetchedPdf = null;
+    if ($('get-pdf')) {
+      $('get-pdf').checked = false;
+      $('get-pdf-status').textContent = '';
+    }
+    if (!file) return;
+    const at = state.files.indexOf(file);
+    if (at >= 0) state.files.splice(at, 1);
+    showFiles();
+    if (announced) announce(`${file.name} removed`);
   }
 
   function addFiles(list) {
@@ -567,6 +679,7 @@
 
   function removeFile(index) {
     const [file] = state.files.splice(index, 1);
+    if (file === state.fetchedPdf) dropFetched(false);
     showFiles();
     announce(`${file.name} removed`);
     list0Focus();
@@ -1247,6 +1360,7 @@
 
   // Another paper: the paper that was looked up and any corrections no longer hold.
   function anotherPaper() {
+    dropFetched(false);
     state.resolved = null;
     state.edits = {};
     $('identifier').value = '';
@@ -1256,6 +1370,7 @@
 
   function again() {
     state.files = [];
+    state.fetchedPdf = null;
     state.resolved = null;
     state.edits = {};
     state.answers = {};
@@ -1345,6 +1460,7 @@
     });
     $('identifier').addEventListener('input', () => {
       if (state.resolved) {
+        dropFetched(false);
         state.resolved = null;
         showFound();
       }
