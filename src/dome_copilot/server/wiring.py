@@ -19,6 +19,7 @@ import httpx
 
 from .. import draft as library
 from .. import entry as entries
+from .. import registry
 from ..core.errors import RunError
 from ..providers import Call, Caller, LostCall, Refused, catalog_stub, new_http_client, provider_for
 from ..providers.caller import ANTHROPIC_VERSION, MODEL_ID
@@ -224,7 +225,17 @@ class RealServices:
         )
 
     async def registry_test(self, registry_url: str, token: str) -> RegistryCheck:
-        raise ServiceError("Saving to the Registry is not ready yet, so download the files.")
+        """One cheap read with the token, through the Registry client."""
+
+        def check() -> None:
+            with registry.RegistryClient(registry_url, token) as client:
+                client.whoami_check()
+
+        try:
+            await asyncio.to_thread(check)
+        except registry.RegistryError as error:
+            return RegistryCheck(False, error.message)
+        return RegistryCheck(True, "The Registry accepted your token.")
 
     async def registry_save(
         self,
@@ -234,7 +245,46 @@ class RealServices:
         publication: Mapping[str, str],
         run: RunInfo,
     ) -> Saved:
-        raise ServiceError("Saving to the Registry is not ready yet, so download the files.")
+        """Saves the answers as agent drafts. A blank answer is left out by the client."""
+        made = await self.export(answers, publication, run)
+
+        def save() -> registry.SaveResult:
+            with registry.RegistryClient(registry_url, token) as client:
+                return client.save_entry(made.entry, made.evidence)
+
+        try:
+            result = await asyncio.to_thread(save)
+        except registry.RegistryError as error:
+            raise ServiceError(error.message, _status(error)) from None
+        return Saved(result.entry_id, result.url, _saved_message(result))
+
+
+def _status(error: Exception) -> int:
+    """The status the page gets for a Registry fault. Never 401, which the page reads as its own
+    start-up token being refused."""
+    if isinstance(error, registry.Conflict):
+        return 409
+    if isinstance(error, registry.RateLimited):
+        return 429
+    if isinstance(error, registry.Unreachable | registry.ServerFault):
+        return 502
+    return 400
+
+
+def _saved_message(result: registry.SaveResult) -> str:
+    said = ["The answers are saved as a draft, so check and accept them on the website."]
+    kept, blank = len(result.refused), len(result.blank)
+    if kept == 1:
+        said.append("1 answer that a person wrote or accepted stayed as it was.")
+    elif kept:
+        said.append(f"{kept} answers that a person wrote or accepted stayed as they were.")
+    if blank == 1:
+        said.append("1 blank answer was not sent.")
+    elif blank:
+        said.append(f"{blank} blank answers were not sent.")
+    if result.duplicates:
+        said.append("The Registry has other entries for this paper, so check them too.")
+    return " ".join(said)
 
 
 def _probe_fault(error: RunError) -> ProbeResult:

@@ -1,0 +1,136 @@
+"""`dome-copilot save-draft` and the page's Registry calls, against the stand-in Registry."""
+
+import asyncio
+import json
+
+import pytest
+
+from dome_copilot import registry
+from dome_copilot.cli import main
+from dome_copilot.core.fields import NULL_TEXT, PATHS
+from dome_copilot.entry import build
+from dome_copilot.server.services import Answer, RunInfo, ServiceError
+from dome_copilot.server.wiring import RealServices
+
+from .fake_registry import TOKEN, FakeRegistry
+
+SITE = "https://registry.example.org"
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    found = FakeRegistry()
+    real = registry.RegistryClient
+
+    def client(site, token, **given):
+        return real(site, token, transport=found.transport, **given)
+
+    monkeypatch.setattr(registry, "RegistryClient", client)
+    monkeypatch.delenv("DOME_COPILOT_REGISTRY_URL", raising=False)
+    monkeypatch.delenv("DOME_COPILOT_REGISTRY_TOKEN", raising=False)
+    return found
+
+
+def made(blank=("model/duration",)):
+    """An entry and its evidence as `dome-copilot run` saves them."""
+    events = [{"type": "started", "model": "m-1", "promptVersion": "p-2"}]
+    for path in PATHS:
+        if path in blank:
+            continue
+        value = NULL_TEXT if path == "model/output" else f"Answer for {path}."
+        events.append(
+            {"type": "answer", "path": path, "value": value, "quote": "A quote", "page": 2}
+        )
+    events.append({"type": "done", "answers": len(PATHS)})
+    draft = build(events, publication={"title": "A paper", "doi": "10.1000/known"})
+    return draft.entry, draft.evidence
+
+
+@pytest.fixture
+def files(tmp_path):
+    entry, evidence = made()
+    (tmp_path / "entry.json").write_text(json.dumps(entry))
+    (tmp_path / "evidence.json").write_text(json.dumps(evidence))
+    return tmp_path
+
+
+def save_draft(files, *more):
+    return main(
+        ["save-draft", str(files / "entry.json"), "--evidence", str(files / "evidence.json"), *more]
+    )
+
+
+def test_a_dry_run_sends_nothing_and_needs_no_token(files, fake, capsys):
+    assert save_draft(files, "--registry", SITE, "--dry-run") == 0
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["registry"] == SITE
+    assert plan["blank"] == ["model/duration"]
+    sent = {a["path"]: a for a in plan["answers"]}
+    assert "model/duration" not in sent
+    assert sent["model/output"] == {
+        "path": "model/output",
+        "value": NULL_TEXT,
+        "source": "agent_skill",
+    }
+    assert sent["dataset/splits"]["quote"] == "A quote"
+    assert fake.calls == []
+
+
+def test_save_draft_saves_with_the_token_from_the_environment(files, fake, monkeypatch, capsys):
+    monkeypatch.setenv("DOME_COPILOT_REGISTRY_URL", SITE)
+    monkeypatch.setenv("DOME_COPILOT_REGISTRY_TOKEN", TOKEN)
+    assert save_draft(files) == 0
+    out, err = capsys.readouterr()
+    assert out.strip() == f"{SITE}/submit/e1"
+    assert TOKEN not in out + err
+    saved = fake.entries["e1"]
+    assert saved.content["dataset"]["splits"] == "Answer for dataset/splits."
+    assert saved.content["model"]["output"] == NULL_TEXT
+    assert saved.content["model"]["duration"] == ""
+    assert "blank" in err
+
+
+def test_save_draft_needs_an_address_and_a_token(files, fake, monkeypatch, capsys):
+    assert save_draft(files) == 2
+    assert "--registry" in capsys.readouterr().err
+    assert save_draft(files, "--registry", SITE) == 2
+    assert "DOME_COPILOT_REGISTRY_TOKEN" in capsys.readouterr().err
+    monkeypatch.setenv("DOME_COPILOT_REGISTRY_TOKEN", "drs_" + "Z" * 43)
+    assert save_draft(files, "--registry", SITE) == 5
+    assert fake.entries == {}
+
+
+def test_save_draft_refuses_an_entry_that_does_not_fit(files, fake, capsys):
+    entry = json.loads((files / "entry.json").read_text())
+    entry["isAiGenerated"] = False
+    (files / "entry.json").write_text(json.dumps(entry))
+    assert save_draft(files, "--registry", SITE, "--dry-run") == 1
+    assert fake.calls == []
+
+
+def test_the_page_tests_the_token(fake):
+    found = asyncio.run(RealServices().registry_test(SITE, TOKEN))
+    assert found.ok is True
+    refused = asyncio.run(RealServices().registry_test(SITE, "drs_" + "Z" * 43))
+    assert refused.ok is False
+    assert "token" in refused.message
+
+
+def test_the_page_saves_a_draft_and_leaves_out_blank_answers(fake):
+    answers = [Answer(path, f"Answer for {path}.", "A quote", 2, 0, True) for path in PATHS[1:]]
+    run = RunInfo(provider="custom", model="m-1", prompt_version="p-2")
+    saved = asyncio.run(
+        RealServices().registry_save(SITE, TOKEN, answers, {"doi": "10.1000/known"}, run)
+    )
+    assert saved.url == f"{SITE}/submit/{saved.entry_id}"
+    assert "1 blank answer was not sent." in saved.message
+    entry = fake.entries[saved.entry_id]
+    assert entry.content["dataset"]["provenance"] == ""
+    assert entry.content["dataset"]["splits"] == "Answer for dataset/splits."
+
+
+def test_a_registry_fault_is_never_a_401_for_the_page(fake):
+    run = RunInfo(provider="custom", model="m-1")
+    with pytest.raises(ServiceError) as raised:
+        asyncio.run(RealServices().registry_save(SITE, "drs_" + "Z" * 43, [], {"doi": "x"}, run))
+    assert raised.value.status != 401

@@ -3,6 +3,7 @@
     dome-copilot serve [--port N] [--host HOST] [--no-browser]
     dome-copilot run PAPER.pdf [SUPPLEMENT.pdf ...] --base-url URL --model NAME
     dome-copilot validate entry.json
+    dome-copilot save-draft entry.json --evidence evidence.json [--registry URL] [--dry-run]
 
 Each command is a function that adds its own subparser and sets `handler`, and is listed in
 COMMANDS. A handler takes the parsed arguments and returns the exit code. The commands in COMING
@@ -35,6 +36,7 @@ NOT_VALID = 1
 BAD_REQUEST = 2
 NOT_ML = 3
 MODEL_FAULT = 4
+REGISTRY_FAULT = 5
 CANCELLED = 130
 
 # Fatal error codes of a run that come from the files given, not from the model.
@@ -42,7 +44,6 @@ INPUT_CODES = frozenset({"bad_pdf", "no_text", "too_long"})
 
 COMING = {
     "providers": "List the model providers Copilot knows.",
-    "save-draft": "Save a draft to DOME Registry.",
     "mcp": "Offer Copilot to an AI assistant as an MCP server.",
 }
 
@@ -141,12 +142,46 @@ def _add_validate(commands: Any) -> None:
     found.set_defaults(handler=_validate)
 
 
+def _add_save_draft(commands: Any) -> None:
+    found = commands.add_parser(
+        "save-draft",
+        allow_abbrev=False,
+        help="Save a draft to DOME Registry.",
+        description=(
+            "Save an entry made by `dome-copilot run` to DOME Registry as a draft, which you then "
+            "check and submit on the website. A token cannot submit. The token is read from "
+            f"{envnames.REGISTRY_TOKEN} only, so that it stays out of your shell history. Exit "
+            "codes: 0 saved, 1 the entry does not fit DOME schema v1.0.0, 2 a bad request, 5 the "
+            "Registry refused or did not answer."
+        ),
+        epilog=(
+            "Blank answers are not sent, so an earlier draft of the field stays. Answers that a "
+            "person wrote or accepted on the website are left as they are."
+        ),
+    )
+    found.add_argument("entry", type=Path, metavar="ENTRY.json")
+    found.add_argument(
+        "--evidence", type=Path, metavar="FILE", help="the quotes and pages that `run` saved"
+    )
+    found.add_argument(
+        "--registry",
+        metavar="URL",
+        help=f"the address of the Registry, {envnames.REGISTRY_URL} if not given",
+    )
+    found.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print what would be sent, and send nothing",
+    )
+    found.set_defaults(handler=_save_draft)
+
+
 def _add_coming(commands: Any, name: str, about: str) -> None:
     found = commands.add_parser(name, help=about, description=about)
     found.set_defaults(handler=_coming)
 
 
-COMMANDS: list[Callable[[Any], None]] = [_add_serve, _add_run, _add_validate]
+COMMANDS: list[Callable[[Any], None]] = [_add_serve, _add_run, _add_validate, _add_save_draft]
 
 
 def parser() -> argparse.ArgumentParser:
@@ -228,6 +263,84 @@ def _validate(args: argparse.Namespace) -> int:
             say(f"  {problem}")
         return NOT_VALID
     say(f"{args.entry} fits DOME schema v1.0.0.")
+    return DONE
+
+
+def _read_json(path: Path) -> dict[str, Any] | None:
+    """One JSON object from a file. None after a message when it cannot be read."""
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        say(f"{path} was not found.")
+        return None
+    except (OSError, UnicodeDecodeError, ValueError):
+        say(f"{path} could not be read as JSON.")
+        return None
+    if not isinstance(found, dict):
+        say(f"{path} does not hold one JSON object.")
+        return None
+    return found
+
+
+def _save_draft(args: argparse.Namespace) -> int:
+    from . import registry
+    from .entry import Invalid, validate
+
+    document = _read_json(args.entry)
+    if document is None:
+        return BAD_REQUEST
+    evidence = _read_json(args.evidence) if args.evidence is not None else {}
+    if evidence is None:
+        return BAD_REQUEST
+    try:
+        validate(document)
+    except Invalid as invalid:
+        say(f"{args.entry} does not fit DOME schema v1.0.0, so it was not saved:")
+        for problem in invalid.problems:
+            say(f"  {problem}")
+        return NOT_VALID
+    address = (args.registry or os.environ.get(envnames.REGISTRY_URL, "")).strip()
+    if not address:
+        say(f"Give the Registry address with --registry or {envnames.REGISTRY_URL}.")
+        return BAD_REQUEST
+    try:
+        site = registry.registry_address(address)
+        answers = registry.answers_from_entry(document, evidence)
+    except registry.RegistryError as error:
+        say(error.message)
+        return BAD_REQUEST
+    if args.dry_run:
+        plan = {
+            "registry": site,
+            "publication": registry.clean_publication(document.get("publication")),
+            "answers": [a.payload() for a in answers if a.value.strip()],
+            "blank": [a.path for a in answers if not a.value.strip()],
+        }
+        print(json.dumps(plan, indent=2, ensure_ascii=False))
+        say("Nothing was sent, because this was a dry run.")
+        return DONE
+    token = os.environ.get(envnames.REGISTRY_TOKEN, "").strip()
+    if not token:
+        say(f"Set {envnames.REGISTRY_TOKEN} to a token from your account page on {site}.")
+        return BAD_REQUEST
+    try:
+        with registry.RegistryClient(site, token) as client:
+            result = client.save_entry(document, evidence)
+    except (registry.BadAddress, registry.BadToken, registry.InvalidInput) as error:
+        say(error.message)
+        return BAD_REQUEST
+    except registry.RegistryError as error:
+        say(error.message)
+        return REGISTRY_FAULT
+    say(f"Saved {len(result.saved)} answers to the draft at {result.url}.")
+    for refused in result.refused:
+        say(f"  {refused['path']}: {refused['message']}")
+    if result.blank:
+        say(f"Left out {len(result.blank)} blank answers, so their earlier drafts stay.")
+    for other in result.duplicates:
+        say(f"The Registry has another entry for this paper: {other['id']} {other['title']}")
+    say("Check and accept the answers on that page, then submit the entry there.")
+    print(result.url)
     return DONE
 
 
