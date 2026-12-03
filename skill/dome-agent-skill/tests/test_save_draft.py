@@ -90,12 +90,15 @@ def test_answers_a_person_wrote_or_accepted_are_left_alone(env, answers_path, ca
     env.working["provenance"]["model/duration"] = {"source": "agent_skill", "accepted": False}
     env.working["content"]["model"]["availability"] = "Drafted and accepted."
     env.working["provenance"]["model/availability"] = {"source": "copilot", "accepted": True}
+    env.working["content"]["model"]["interpretability"] = "Drafted, then changed by a person."
+    env.working["provenance"]["model/interpretability"] = {"source": "agent_skill", "accepted": False, "edited": True}
     assert save_draft.main([str(answers_path), "--entry-id", "abc123"]) == 0
     report = output(capsys)
     assert env.calls() == [("GET", "/api/entries/abc123/working"), ("PATCH", "/api/entries/abc123/working")]
     sent = [a["path"] for a in env.requests[1]["body"]["answers"]]
     assert "model/output" not in sent and "model/availability" not in sent and "model/duration" in sent
-    assert report["kept_person_answers"] == ["model/output", "model/availability"]
+    assert "model/interpretability" not in sent
+    assert report["kept_person_answers"] == ["model/interpretability", "model/output", "model/availability"]
     assert env.requests[1]["body"]["publication"]["tags"]
 
 
@@ -172,7 +175,14 @@ def test_needs_a_registry_token(monkeypatch, registry, answers_path, capsys):
         ("https://registry.dome-ml.org/api/", True),
         ("http://localhost:8180", True),
         ("http://192.168.1.20", True),
+        ("http://[::1]:8180", True),
         ("http://registry.dome-ml.org", False),
+        ("http://169.254.169.254", False),
+        ("https://169.254.169.254", False),
+        ("http://[::ffff:169.254.169.254]", False),
+        ("http://[fe80::1]", False),
+        ("http://3627734734", False),
+        ("http://0x08080808", False),
         ("ftp://registry.dome-ml.org", False),
         ("https://user:pw@registry.dome-ml.org", False),
     ],
@@ -183,6 +193,27 @@ def test_registry_address_rules(url, ok):
     else:
         with pytest.raises(save_draft.SettingsError):
             save_draft.site_url(url)
+
+
+@pytest.mark.parametrize(
+    "origin, person",
+    [
+        ({"source": "agent_skill"}, False),
+        ({"source": "copilot", "accepted": False, "edited": False}, False),
+        ({"source": "agent_skill", "accepted": True}, True),
+        ({"source": "copilot", "edited": True}, True),
+        ({"source": "manual"}, True),
+        ({}, True),
+    ],
+)
+def test_written_by_person(origin, person):
+    working = {"content": {"model": {"output": "Some text."}}, "provenance": {"model/output": origin}}
+    assert save_draft.written_by_person(working, "model/output") is person
+
+
+def test_an_empty_answer_is_never_a_person_answer():
+    working = {"content": {"model": {"output": "  "}}, "provenance": {"model/output": {"source": "manual"}}}
+    assert save_draft.written_by_person(working, "model/output") is False
 
 
 def test_an_invalid_answers_file_is_not_sent(env, answers_path, capsys):

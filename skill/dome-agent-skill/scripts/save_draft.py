@@ -84,17 +84,34 @@ def site_url(raw: str) -> str:
         raise SettingsError(f"{URL_NAME} must be a web address such as https://registry.dome-ml.org, not {raw!r}.")
     if parts.username or parts.password or parts.query or parts.fragment:
         raise SettingsError(f"{URL_NAME} must not hold a user name, password, query or fragment.")
+    if _link_local(parts.hostname):
+        raise SettingsError(f"{URL_NAME} cannot be a link-local address such as 169.254.169.254.")
     if parts.scheme == "http" and not _local(parts.hostname):
         raise SettingsError("Use https for a Registry on another machine, so the token is not sent in clear text.")
     return url
 
 
-def _local(host: str) -> bool:
-    if host == "localhost" or host.endswith(".localhost"):
-        return True
+def _ip(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
+        return None
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        return address.ipv4_mapped
+    return address
+
+
+def _link_local(host: str) -> bool:
+    address = _ip(host)
+    return address is not None and address.is_link_local
+
+
+def _local(host: str) -> bool:
+    """This machine or a private network. Link-local addresses, which is_private includes, are not."""
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    address = _ip(host)
+    if address is None or address.is_link_local:
         return False
     return address.is_loopback or address.is_private
 
@@ -162,13 +179,14 @@ def detail_inputs(data: dict) -> list[dict]:
 
 
 def written_by_person(working: dict, path: str) -> bool:
-    """True when the draft holds a value that a person wrote or accepted. The token may not change it."""
+    """True when the draft holds a value that a person wrote, edited or accepted. The token may not change it."""
     section, field = path.split("/")
     value = ((working.get("content") or {}).get(section) or {}).get(field)
     if not isinstance(value, str) or not value.strip():
         return False
     origin = (working.get("provenance") or {}).get(path) or {}
-    return not (origin.get("source") in DRAFTED and not origin.get("accepted"))
+    untouched = origin.get("source") in DRAFTED and not origin.get("accepted") and not origin.get("edited")
+    return not untouched
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
