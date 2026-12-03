@@ -1,0 +1,159 @@
+"""The paper's details and open text, with every public service played by a stub. No network."""
+
+import asyncio
+import io
+import json
+import zipfile
+
+import httpx
+import pytest
+
+from dome_copilot.server.services import ServiceError
+from dome_copilot.server.wiring import RealServices
+from dome_copilot.sources import fulltext, http
+from dome_copilot.sources import resolve as lookup
+
+ARTICLE = (
+    "<article><front><title>A paper</title></front><body><p>Random forest.</p></body></article>"
+)
+
+
+class Services:
+    """Answers each GET by the start of its address. An address not listed is a 404."""
+
+    def __init__(self, answers):
+        self.answers = answers
+        self.asked = []
+
+    def __call__(self, url, *, params=None, timeout=10.0, limit=http.MAX_BYTES):
+        self.asked.append(url)
+        for start, answer in self.answers.items():
+            if url.startswith(start):
+                if isinstance(answer, Exception):
+                    raise answer
+                status, body = answer
+                data = body if isinstance(body, bytes) else json.dumps(body).encode()
+                return http.Fetched(status, data)
+        return http.Fetched(404, b"")
+
+
+def stub(monkeypatch, answers):
+    found = Services(answers)
+    monkeypatch.setattr(lookup, "get", found)
+    monkeypatch.setattr(fulltext, "get", found)
+    return found
+
+
+EPMC = {
+    "https://www.ncbi.nlm.nih.gov/pmc/utils/idconv": (
+        200,
+        {"records": [{"pmid": "123456", "pmcid": "PMC7654321"}]},
+    ),
+    "https://api.crossref.org/works/10.1000/known": (
+        200,
+        {
+            "message": {
+                "title": ["A paper"],
+                "author": [{"family": "Lovelace", "given": "Ada"}],
+                "container-title": ["Journal of Tests"],
+                "published-print": {"date-parts": [[2024, 1]]},
+            }
+        },
+    ),
+    "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC7654321/fullTextXML": (
+        200,
+        ARTICLE.encode(),
+    ),
+}
+
+
+def test_identifiers_are_read_from_messy_input():
+    assert lookup.clean_and_extract_doi("https://doi.org/10.1000/known.") == "10.1000/known"
+    assert lookup.extract_pmcid("see pmc123 here") == "PMC123"
+    assert lookup.extract_pmid("https://pubmed.ncbi.nlm.nih.gov/123456/") == "123456"
+    assert lookup.arxiv_id("10.48550/arXiv.2401.00001") == "2401.00001"
+
+
+def test_a_doi_resolves_through_crossref_with_the_ids_of_pmc(monkeypatch):
+    stub(monkeypatch, EPMC)
+    found = lookup.resolve("10.1000/known")
+    assert found == {
+        "title": "A paper",
+        "authors": "Lovelace Ada",
+        "journal": "Journal of Tests",
+        "year": "2024",
+        "pmid": "123456",
+        "pmcid": "PMC7654321",
+        "doi": "10.1000/known",
+        "source": "CrossRef",
+    }
+
+
+def test_nothing_found_is_an_error_and_a_fault_is_not_raised(monkeypatch):
+    stub(monkeypatch, {"https://api.crossref.org": httpx.ConnectError("down")})
+    assert "error" in lookup.resolve("10.1000/unknown")
+    assert "error" in lookup.resolve("no identifier here", webpage=False)
+
+
+def test_open_text_comes_from_europe_pmc(monkeypatch):
+    stub(monkeypatch, EPMC)
+    text, source = fulltext.open_text("PMC7654321", "10.1000/known")
+    assert "Random forest." in text
+    assert "<" not in text
+    assert source == "Europe PMC"
+    assert fulltext.open_text("", "10.1000/known") == (None, None)
+
+
+def test_fetch_saves_the_text_and_only_small_documents(monkeypatch, tmp_path):
+    package = io.BytesIO()
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("methods.pdf", b"%PDF-1.7 methods")
+        archive.writestr("../../escape.txt", b"kept in the folder")
+        archive.writestr("data.csv", b"a,b")
+        archive.writestr("figure.svg", b"<svg/>")
+    answers = dict(EPMC)
+    answers["https://www.ebi.ac.uk/europepmc/webservices/rest/PMC7654321/supplementaryFiles"] = (
+        200,
+        package.getvalue(),
+    )
+    stub(monkeypatch, answers)
+    found = fulltext.fetch(str(tmp_path), pmcid="PMC7654321")
+    assert found["source"] == "EuropePMC"
+    assert found["needs_manual_upload"] is False
+    assert sorted(p.split("/")[-1] for p in found["supplementary"]) == ["escape.txt", "methods.pdf"]
+    assert all(str(tmp_path) in p for p in found["supplementary"])
+    assert {s["name"] for s in found["skipped_supplementary"]} == {"data.csv", "figure.svg"}
+    assert not (tmp_path.parent / "escape.txt").exists()
+
+
+def test_fetch_without_text_asks_for_the_pdf(monkeypatch, tmp_path):
+    stub(monkeypatch, {})
+    found = fulltext.fetch(str(tmp_path), doi="10.1000/closed")
+    assert found["main_text"] is None
+    assert found["needs_manual_upload"] is True
+
+
+def test_the_page_finds_a_paper_and_its_open_text(monkeypatch):
+    services = stub(monkeypatch, EPMC)
+    found = asyncio.run(RealServices().resolve("10.1000/known"))
+    assert found.publication["pmcid"] == "PMC7654321"
+    assert found.publication["journal"] == "Journal of Tests"
+    assert "Random forest." in found.text
+    assert found.source == "Europe PMC"
+    # An identifier is looked up, never a web page.
+    assert all("doi.org/10" not in url for url in services.asked)
+
+
+@pytest.mark.parametrize("given", ["https://example.org/paper", "drop table", "10.1/x y"])
+def test_the_page_takes_only_an_identifier(monkeypatch, given):
+    services = stub(monkeypatch, EPMC)
+    with pytest.raises(ServiceError, match="DOI, a PMID or a PMCID"):
+        asyncio.run(RealServices().resolve(given))
+    assert services.asked == []
+
+
+def test_the_page_says_when_nothing_is_found(monkeypatch):
+    stub(monkeypatch, {})
+    with pytest.raises(ServiceError, match="No paper was found") as raised:
+        asyncio.run(RealServices().resolve("PMC1"))
+    assert raised.value.status == 404

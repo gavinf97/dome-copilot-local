@@ -15,6 +15,9 @@ Usage:
 
 Progress goes to stderr and only the JSON result to stdout. Exit code 0 on success, 1 on failure,
 with {"error": "..."} on stdout.
+
+When the dome_copilot package is installed, the lookup runs in dome_copilot.sources.resolve, and
+the copy below is used only when it is not.
 """
 
 import argparse
@@ -23,7 +26,10 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
-import requests
+try:  # The dome_copilot package holds the same code. This copy is used when it is not installed.
+    from dome_copilot.sources import resolve as _package
+except ImportError:
+    _package = None
 
 CONTACT_EMAIL = "contact@dome-ml.org"
 USER_AGENT = f"DomeAgentSkill/1.0 (mailto:{CONTACT_EMAIL})"
@@ -31,6 +37,13 @@ USER_AGENT = f"DomeAgentSkill/1.0 (mailto:{CONTACT_EMAIL})"
 
 def log(msg: str) -> None:
     print(msg, file=sys.stderr)
+
+
+def _requests():
+    """requests is needed only by the copy below, when the package is not installed."""
+    import requests
+
+    return requests
 
 
 # ── Input parsing ────────────────────────────────────────────────────────────
@@ -70,7 +83,7 @@ def find_doi_on_webpage(url: str) -> str | None:
     if not url.lower().startswith(("http://", "https://")):
         return None
     try:
-        resp = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=15)
+        resp = _requests().get(url, headers={"User-Agent": USER_AGENT}, timeout=15)
         if resp.status_code != 200:
             return None
         m = re.search(
@@ -95,7 +108,7 @@ def get_ids_from_pmc_converter(doi: str | None = None, pmid: str | None = None,
     params = {"tool": "dome_agent_skill", "email": CONTACT_EMAIL, "ids": ident, "format": "json"}
     ids = {"pmid": pmid or "", "pmcid": pmcid or ""}
     try:
-        response = requests.get(url, params=params, timeout=10)
+        response = _requests().get(url, params=params, timeout=10)
         if response.status_code == 200:
             records = response.json().get("records", [])
             if records:
@@ -112,7 +125,7 @@ def get_ids_from_pmc_converter(doi: str | None = None, pmid: str | None = None,
 def get_crossref_metadata(doi: str) -> dict | None:
     try:
         headers = {"User-Agent": USER_AGENT}
-        response = requests.get(f"https://api.crossref.org/works/{doi}", headers=headers, timeout=10)
+        response = _requests().get(f"https://api.crossref.org/works/{doi}", headers=headers, timeout=10)
         if response.status_code != 200:
             log(f"  [CrossRef] Failed with status: {response.status_code}")
             return None
@@ -169,13 +182,13 @@ def get_zenodo_metadata(doi: str) -> dict | None:
     match = re.search(r'10\.5281/zenodo\.(\d+)', doi)
     if match:
         try:
-            response = requests.get(f"https://zenodo.org/api/records/{match.group(1)}", timeout=10)
+            response = _requests().get(f"https://zenodo.org/api/records/{match.group(1)}", timeout=10)
             if response.status_code == 200:
                 return parse_zenodo_record(response.json(), doi)
         except Exception as exc:
             log(f"  [Zenodo] Direct lookup error: {exc}")
     try:
-        response = requests.get("https://zenodo.org/api/records", params={"q": doi}, timeout=10)
+        response = _requests().get("https://zenodo.org/api/records", params={"q": doi}, timeout=10)
         if response.status_code == 200:
             hits = response.json().get("hits", {}).get("hits", [])
             if hits:
@@ -193,7 +206,7 @@ def get_arxiv_metadata(doi: str) -> dict | None:
     params = {"id_list": arxiv_id, "start": 0, "max_results": 1} if arxiv_id else \
         {"search_query": f"doi:{doi}", "start": 0, "max_results": 1}
     try:
-        response = requests.get("http://export.arxiv.org/api/query", params=params, timeout=10)
+        response = _requests().get("http://export.arxiv.org/api/query", params=params, timeout=10)
         if response.status_code != 200:
             return None
         ns = {"atom": "http://www.w3.org/2005/Atom"}
@@ -215,7 +228,7 @@ def get_arxiv_metadata(doi: str) -> dict | None:
 
 def get_biorxiv_medrxiv_metadata(doi: str, server: str) -> dict | None:
     try:
-        response = requests.get(f"https://api.biorxiv.org/details/{server}/{doi}", timeout=10)
+        response = _requests().get(f"https://api.biorxiv.org/details/{server}/{doi}", timeout=10)
         if response.status_code != 200:
             return None
         data = response.json()
@@ -239,7 +252,7 @@ def get_europe_pmc_metadata(pmid: str = "", pmcid: str = "", doi: str = "") -> d
         return None
     query = f"ext_id:{pmid} src:med" if pmid else f"PMCID:{pmcid}"
     try:
-        response = requests.get(
+        response = _requests().get(
             "https://www.ebi.ac.uk/europepmc/webservices/rest/search",
             params={"query": query, "format": "json", "resultType": "core"}, timeout=10,
         )
@@ -323,7 +336,13 @@ def main() -> None:
     parser.add_argument("--out", help="Optional file path to also write the JSON result to")
     args = parser.parse_args()
 
-    result = resolve(args.input)
+    if _package is not None:
+        import logging
+
+        logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(message)s")
+        result = _package.resolve(args.input)
+    else:
+        result = resolve(args.input)
     output = json.dumps(result, indent=2)
     print(output)
     if args.out:

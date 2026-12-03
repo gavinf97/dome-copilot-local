@@ -13,7 +13,8 @@ Uses the PMCID and DOI found by resolve_publication.py, in this order:
 Only PDF, DOC, DOCX and TXT supplementary files up to 20 MB are kept. Data files, images and
 larger files are listed in skipped_supplementary with the reason.
 
-Carried over from dome-agent-skill.
+Carried over from dome-agent-skill. When the dome_copilot package is installed, the work runs in
+dome_copilot.sources.fulltext, and the copy below is used only when it is not.
 
 Usage:
     python3 fetch_fulltext.py --outdir DIR [--pmcid PMCXXXXXXX] [--doi 10.xxxx/yyyy]
@@ -37,7 +38,10 @@ import re
 import sys
 import zipfile
 
-import requests
+try:  # The dome_copilot package holds the same code. This copy is used when it is not installed.
+    from dome_copilot.sources import fulltext as _package
+except ImportError:
+    _package = None
 
 MAX_SUPPLEMENTARY_MB = 20
 ALLOWED_SUPP_EXTENSIONS = {".pdf", ".doc", ".docx", ".txt"}
@@ -55,6 +59,13 @@ def log(msg: str) -> None:
     print(msg, file=sys.stderr)
 
 
+def _requests():
+    """requests is needed only by the copy below, when the package is not installed."""
+    import requests
+
+    return requests
+
+
 def strip_xml_tags(xml_text: str) -> str:
     text = re.sub(r"<!DOCTYPE[^>]*>", "", xml_text, flags=re.DOTALL)
     text = re.sub(r"<[^>]+>", " ", text)
@@ -69,7 +80,7 @@ def strip_xml_tags(xml_text: str) -> str:
 def fetch_main_text_epmc(pmcid: str, outdir: str) -> str | None:
     url = f"https://www.ebi.ac.uk/europepmc/webservices/rest/{pmcid}/fullTextXML"
     try:
-        r = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=30)
+        r = _requests().get(url, headers={"User-Agent": USER_AGENT}, timeout=30)
         if r.status_code == 200 and r.text.strip():
             text = strip_xml_tags(r.text)
             path = os.path.join(outdir, f"{pmcid}_main.txt")
@@ -90,7 +101,7 @@ def fetch_supplementary_epmc(pmcid: str, outdir: str) -> tuple[list[str], list[d
 
     url = f"https://www.ebi.ac.uk/europepmc/webservices/rest/{pmcid}/supplementaryFiles"
     try:
-        r = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=60)
+        r = _requests().get(url, headers={"User-Agent": USER_AGENT}, timeout=60)
         if r.status_code != 200 or not r.content:
             log(f"  [supplementary] No supplementary files available (status={r.status_code}).")
             return kept, skipped
@@ -132,7 +143,7 @@ def fetch_supplementary_epmc(pmcid: str, outdir: str) -> tuple[list[str], list[d
 
 def fetch_main_pdf_direct(url: str, outdir: str, filename: str) -> str | None:
     try:
-        r = requests.get(url, timeout=30, allow_redirects=True, headers={"User-Agent": USER_AGENT})
+        r = _requests().get(url, timeout=30, allow_redirects=True, headers={"User-Agent": USER_AGENT})
         if r.status_code == 200 and r.content[:4] == b"%PDF":
             path = os.path.join(outdir, filename)
             with open(path, "wb") as f:
@@ -148,7 +159,7 @@ def fetch_main_pdf_direct(url: str, outdir: str, filename: str) -> str | None:
 def fetch_main_text_preprint_server(doi: str, server: str, outdir: str) -> str | None:
     """Use the server's own /details API to find a jatsxml URL, then fetch + strip it."""
     try:
-        r = requests.get(f"https://api.{server}.org/details/{server}/{doi}", timeout=15)
+        r = _requests().get(f"https://api.{server}.org/details/{server}/{doi}", timeout=15)
         if r.status_code != 200:
             return None
         data = r.json()
@@ -160,7 +171,7 @@ def fetch_main_text_preprint_server(doi: str, server: str, outdir: str) -> str |
         jatsxml_url = collection[-1].get("jatsxml")
         if not jatsxml_url:
             return None
-        xr = requests.get(jatsxml_url, headers={"User-Agent": USER_AGENT}, timeout=30, allow_redirects=True)
+        xr = _requests().get(jatsxml_url, headers={"User-Agent": USER_AGENT}, timeout=30, allow_redirects=True)
         if xr.status_code == 200 and xr.text.strip():
             text = strip_xml_tags(xr.text)
             path = os.path.join(outdir, f"{server}_main.txt")
@@ -181,6 +192,14 @@ def main() -> None:
     args = parser.parse_args()
 
     os.makedirs(args.outdir, exist_ok=True)
+
+    if _package is not None:
+        import logging
+
+        logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(message)s")
+        result = _package.fetch(args.outdir, pmcid=args.pmcid, doi=args.doi)
+        print(json.dumps(result, indent=2))
+        sys.exit(0 if result["main_text"] else 1)
 
     main_text = None
     main_text_format = None

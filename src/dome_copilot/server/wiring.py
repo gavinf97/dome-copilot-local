@@ -12,6 +12,7 @@ Two parts are stand-ins until the providers pass, which replaces them:
 
 import asyncio
 import json
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -23,8 +24,11 @@ from .. import registry
 from ..core.errors import RunError
 from ..providers import Call, Caller, LostCall, Refused, catalog_stub, new_http_client, provider_for
 from ..providers.caller import ANTHROPIC_VERSION, MODEL_ID
+from ..sources import fulltext
+from ..sources import resolve as lookup
 from . import report
 from .services import (
+    PUBLICATION_FIELDS,
     Answer,
     Emit,
     Exported,
@@ -42,6 +46,12 @@ MODELS_SECONDS = 30.0
 PROBE_SECONDS = 120.0
 MAX_LIST = 2 * 1024 * 1024
 MAX_MODELS = 500
+# A DOI, a PMID or a PMCID, alone or in a doi.org or PubMed address. Nothing else is looked up.
+IDENTIFIER = re.compile(
+    r"(?:https?://(?:dx\.)?doi\.org/)?10\.\d{4,9}/\S+|PMC\d{1,9}|\d{1,9}"
+    r"|https?://pubmed\.ncbi\.nlm\.nih\.gov/\d{1,9}/?",
+    re.IGNORECASE,
+)
 NOT_ANSWERING = "The provider is not answering, so check the address and that it is running."
 PROBE = Call(
     system="You check that a connection works. Reply with JSON only.",
@@ -177,7 +187,20 @@ class RealServices:
     # The paper.
 
     async def resolve(self, identifier: str) -> Resolved:
-        raise ServiceError("Finding a paper by its identifier is not ready yet, so add the PDF.")
+        """The details from the public services, and the open text when there is one."""
+        given = identifier.strip()
+        if not IDENTIFIER.fullmatch(given):
+            raise ServiceError("Enter a DOI, a PMID or a PMCID, such as 10.1234/abc or PMC123456.")
+        found = await asyncio.to_thread(lookup.resolve, given, webpage=False)
+        if "error" in found:
+            raise ServiceError(
+                "No paper was found for this identifier, so check it or add the PDF.", 404
+            )
+        publication = {k: str(found.get(k) or "").strip() for k in PUBLICATION_FIELDS}
+        text, source = await asyncio.to_thread(
+            fulltext.open_text, publication["pmcid"], publication["doi"]
+        )
+        return Resolved(publication, text=text, source=source or found.get("source"))
 
     # The run.
 
