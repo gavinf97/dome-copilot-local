@@ -1,0 +1,16 @@
+{
+  "name": "dome-marketplace",
+  "owner": {
+    "name": "Gavin Farrell",
+    "email": "contact@dome-ml.org"
+  },
+  "description": "DOME agent skill for Claude Code, from the dome-copilot-local repository.",
+  "plugins": [
+    {
+      "name": "dome-agent-skill",
+      "source": "./skill/dome-agent-skill",
+      "description": "Drafts a DOME schema v1.0.0 entry for a supervised machine learning paper, with a quote and a confidence level for every answer, and after human review saves it to DOME Registry v3 as a draft.",
+      "version": "0.2.0"
+    }
+  ]
+}

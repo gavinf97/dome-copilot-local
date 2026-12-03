@@ -59,7 +59,8 @@ addopts = "-p no:cacheprovider"
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-extend-exclude = ["src/dome_copilot/vendor"]
+# The agent skill keeps its own style and has its own checks in CI.
+extend-exclude = ["src/dome_copilot/vendor", "skill"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "RUF", "PT", "SIM"]

@@ -1,0 +1,164 @@
+{
+  "_comment": "Fictional example of the answers file for DOME schema v1.0.0. The quotes come from tests/fixtures/example_paper.txt, a made-up paper.",
+  "schemaVersion": "1.0.0",
+  "publication": {
+    "title": "BindPredict: a random forest model for predicting protein-ligand binding residues from sequence features",
+    "authors": "Example A, Demonstration B, Fictitious C",
+    "journal": "Bioinformatics",
+    "year": "2023",
+    "doi": "10.1093/bioinformatics/example000",
+    "pmid": "",
+    "pmcid": "",
+    "tags": [
+      "protein-ligand binding",
+      "binding site prediction",
+      "sequence features",
+      "random forest"
+    ],
+    "source": "example"
+  },
+  "answers": {
+    "dataset/provenance": {
+      "value": "Data Source Name: BioLiP database (version 2023-01).\nTotal Data Points: N=41,962 residues (3,842 binding and 38,120 non-binding) across 512 proteins.\nPrevious Use: Not stated.",
+      "source": "paper",
+      "quote": "Protein-ligand binding residue annotations were extracted from the BioLiP database (version 2023-01).",
+      "page": 1,
+      "confidence": "high"
+    },
+    "dataset/splits": {
+      "value": "Number of Splits: Training, Validation, Test.\nSplit Counts: Train: 70%, Validation: 10%, Test: 20%. Counts are not given.\nClass Distribution: stratified random sampling, no counts per split.",
+      "source": "paper",
+      "quote": "Data were split into training (70%), validation (10%) and independent test (20%) sets by stratified random sampling.",
+      "page": 2,
+      "confidence": "medium",
+      "note": "The paper gives shares, not counts."
+    },
+    "dataset/redundancy": {
+      "value": "Redundancy Methodology: cd-hit at 30% pairwise identity.\nIndependent Sets: Yes, proteins with more than 30% identity to the test set were removed from training.\nIndependence Enforcement: identity filter against the test set.",
+      "source": "paper",
+      "quote": "Sequence redundancy was reduced using cd-hit at a 30% pairwise identity threshold.",
+      "page": 1,
+      "confidence": "high"
+    },
+    "dataset/availability": {
+      "value": "Dataset Publicly Available: Yes.\nDataset URL/License: https://github.com/example-org/bindpredict | Licence not stated.",
+      "source": "paper",
+      "quote": "The method and all data are available at https://github.com/example-org/bindpredict.",
+      "page": 1,
+      "confidence": "medium",
+      "note": "No licence is named."
+    },
+    "optimization/algorithm": {
+      "value": "ML Algorithm Class: Random Forest.\nAlgorithm Novelty: Application of existing method.",
+      "source": "paper",
+      "quote": "We trained a Random Forest classifier (scikit-learn 1.2.2) with 500 decision trees.",
+      "page": 2,
+      "confidence": "high"
+    },
+    "optimization/meta": {
+      "value": "Not enough information is available",
+      "source": "none",
+      "confidence": "medium",
+      "note": "Random Forest is one model. The paper names no other model whose output it uses."
+    },
+    "optimization/encoding": {
+      "value": "Data Encoding Method: a window of eleven residues encoded with position-specific scoring matrix values from PSI-BLAST.",
+      "source": "paper",
+      "quote": "The window was encoded using position-specific scoring matrix values from PSI-BLAST.",
+      "page": 2,
+      "confidence": "high"
+    },
+    "optimization/parameters": {
+      "value": "Parameter Count (p): Not reported.\nArchitecture Selection: 5-fold cross-validation grid search on the training set.",
+      "source": "paper",
+      "quote": "selected by 5-fold cross-validation grid search on the training set",
+      "page": 2,
+      "confidence": "medium"
+    },
+    "optimization/features": {
+      "value": "Number of Features (f): 66.\nTraining-Restricted Selection: Unclear.",
+      "source": "paper",
+      "quote": "Each residue was represented by a 66-dimensional feature vector built from a sliding window of eleven residues.",
+      "page": 2,
+      "confidence": "high"
+    },
+    "optimization/fitting": {
+      "value": "Not enough information is available",
+      "source": "none",
+      "confidence": "medium"
+    },
+    "optimization/regularization": {
+      "value": "Not enough information is available",
+      "source": "none",
+      "confidence": "high"
+    },
+    "optimization/config": {
+      "value": "Configuration Source: Methods, page 2: n_estimators=500, max_features='sqrt', class_weight='balanced'. No configuration file is named.",
+      "source": "paper",
+      "quote": "Key hyperparameters were n_estimators=500, max_features='sqrt' and class_weight='balanced'",
+      "page": 2,
+      "confidence": "high"
+    },
+    "model/interpretability": {
+      "value": "Model Interpretability: Black-box.\nXAI Methods: feature importance from mean decrease in Gini impurity, in Supplementary Table S2.",
+      "source": "paper",
+      "quote": "Feature importance scores derived from mean decrease in Gini impurity are reported for all 66 features in Supplementary Table S2.",
+      "page": 3,
+      "confidence": "medium"
+    },
+    "model/output": {
+      "value": "Prediction Task: Classification.\nTarget Variable: probability that a residue binds a ligand, from 0 to 1.",
+      "source": "paper",
+      "quote": "The model outputs a binding probability between 0 and 1 for each residue.",
+      "page": 2,
+      "confidence": "high"
+    },
+    "model/duration": {
+      "value": "Execution Time: Training: about 12 minutes | Inference: not reported.\nHardware Used: one Intel Xeon CPU core.",
+      "source": "paper",
+      "quote": "Training took approximately 12 minutes on a single Intel Xeon CPU core.",
+      "page": 2,
+      "confidence": "high"
+    },
+    "model/availability": {
+      "value": "Source Code Released: Yes.\nCode URL/License: Source: https://github.com/example-org/bindpredict | License: not stated.\nSimplified Run Method: Not stated.",
+      "source": "paper",
+      "quote": "The method and all data are available at https://github.com/example-org/bindpredict.",
+      "page": 1,
+      "confidence": "medium",
+      "note": "No licence is named."
+    },
+    "evaluation/method": {
+      "value": "Evaluation Strategy: independent hold-out test set, plus 5-fold cross-validation for tuning.",
+      "source": "paper",
+      "quote": "Final performance was assessed on a fully held-out independent test set not used during any stage of training or tuning.",
+      "page": 3,
+      "confidence": "high"
+    },
+    "evaluation/measure": {
+      "value": "Performance Metrics: AUROC, MCC, precision, recall, F1-score. Test MCC 0.48.",
+      "source": "paper",
+      "quote": "We report AUROC, MCC, precision, recall and F1-score.",
+      "page": 3,
+      "confidence": "high"
+    },
+    "evaluation/comparison": {
+      "value": "Comparison Performed: Yes.\n- BindN+ (MCC 0.41)\n- SitePredict (MCC 0.38)",
+      "source": "paper",
+      "quote": "BindPredict achieved a test MCC of 0.48, outperforming BindN+ (MCC=0.41) and SitePredict (MCC=0.38) on the same test set.",
+      "page": 3,
+      "confidence": "high"
+    },
+    "evaluation/confidence": {
+      "value": "Not enough information is available",
+      "source": "none",
+      "confidence": "medium"
+    },
+    "evaluation/availability": {
+      "value": "Not enough information is available",
+      "source": "none",
+      "confidence": "low",
+      "note": "The repository may hold results, but the paper does not say so."
+    }
+  }
+}

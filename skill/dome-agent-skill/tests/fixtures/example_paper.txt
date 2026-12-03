@@ -1,0 +1,46 @@
+--- Page 1 ---
+BindPredict: a random forest model for predicting protein-ligand
+binding residues from sequence features
+Example A, Demonstration B, Fictitious C
+This is a fictional paper, written to test the DOME agent skill.
+
+Abstract
+We present BindPredict, a Random Forest classifier that predicts
+ligand binding residues from protein sequence alone. The method
+and all data are available at https://github.com/example-org/bindpredict.
+
+1 Data
+Protein-ligand binding residue annotations were extracted from the BioLiP
+database (version 2023-01). The final dataset contains 3,842 positive
+(binding) residue instances and 38,120 negative (non-binding) instances
+across 512 non-redundant proteins.
+Sequence redundancy was reduced using cd-hit at a 30% pairwise iden-
+tity threshold. Proteins with more than 30% identity to any entry in the
+test set were removed from training to prevent data leakage.
+
+--- Page 2 ---
+BindPredict                                                    2
+Data were split into training (70%), validation (10%) and independent
+test (20%) sets by stratified random sampling.
+
+2 Methods
+We trained a Random Forest classifier (scikit-learn 1.2.2) with 500
+decision trees. Each residue was represented by a 66-dimensional feature
+vector built from a sliding window of eleven residues. The window was
+encoded using position-specific scoring matrix values from PSI-BLAST.
+Key hyperparameters were n_estimators=500, max_features='sqrt' and
+class_weight='balanced', selected by 5-fold cross-validation grid search
+on the training set.
+The model outputs a binding probability between 0 and 1 for each residue.
+Training took approximately 12 minutes on a single Intel Xeon CPU core.
+
+--- Page 3 ---
+BindPredict                                                    3
+3 Evaluation
+Final performance was assessed on a fully held-out independent test set
+not used during any stage of training or tuning. We report AUROC, MCC,
+precision, recall and F1-score.
+BindPredict achieved a test MCC of 0.48, outperforming BindN+ (MCC=0.41)
+and SitePredict (MCC=0.38) on the same test set.
+Feature importance scores derived from mean decrease in Gini impurity
+are reported for all 66 features in Supplementary Table S2.

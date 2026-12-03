@@ -1,0 +1,43 @@
+{
+  "isAiGenerated": true,
+  "tags": [],
+  "publication": {
+    "title": "",
+    "authors": "",
+    "journal": "",
+    "year": "",
+    "doi": "",
+    "pmid": "",
+    "pmcid": "",
+    "tags": []
+  },
+  "dataset": {
+    "provenance": "",
+    "splits": "",
+    "redundancy": "",
+    "availability": ""
+  },
+  "optimization": {
+    "algorithm": "",
+    "meta": "",
+    "encoding": "",
+    "parameters": "",
+    "features": "",
+    "fitting": "",
+    "regularization": "",
+    "config": ""
+  },
+  "model": {
+    "interpretability": "",
+    "output": "",
+    "duration": "",
+    "availability": ""
+  },
+  "evaluation": {
+    "method": "",
+    "measure": "",
+    "comparison": "",
+    "confidence": "",
+    "availability": ""
+  }
+}

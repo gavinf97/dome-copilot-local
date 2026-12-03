@@ -1,0 +1,6 @@
+{
+  "name": "dome-agent-skill",
+  "version": "0.2.0",
+  "description": "Drafts a DOME schema v1.0.0 entry for a supervised machine learning paper, with a quote and a confidence level for every answer, and after human review saves it to DOME Registry v3 as a draft.",
+  "contextFileName": "GEMINI.md"
+}

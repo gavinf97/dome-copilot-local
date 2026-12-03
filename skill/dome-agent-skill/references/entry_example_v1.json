@@ -1,0 +1,53 @@
+{
+  "isAiGenerated": true,
+  "tags": [
+    "protein-ligand binding",
+    "binding site prediction",
+    "sequence features",
+    "random forest"
+  ],
+  "publication": {
+    "title": "BindPredict: a random forest model for predicting protein-ligand binding residues from sequence features",
+    "authors": "Example A, Demonstration B, Fictitious C",
+    "journal": "Bioinformatics",
+    "year": "2023",
+    "doi": "10.1093/bioinformatics/example000",
+    "pmid": "",
+    "pmcid": "",
+    "tags": [
+      "protein-ligand binding",
+      "binding site prediction",
+      "sequence features",
+      "random forest"
+    ]
+  },
+  "dataset": {
+    "provenance": "Data Source Name: BioLiP database (version 2023-01).\nTotal Data Points: N=41,962 residues (3,842 binding and 38,120 non-binding) across 512 proteins.\nPrevious Use: Not stated.",
+    "splits": "Number of Splits: Training, Validation, Test.\nSplit Counts: Train: 70%, Validation: 10%, Test: 20%. Counts are not given.\nClass Distribution: stratified random sampling, no counts per split.",
+    "redundancy": "Redundancy Methodology: cd-hit at 30% pairwise identity.\nIndependent Sets: Yes, proteins with more than 30% identity to the test set were removed from training.\nIndependence Enforcement: identity filter against the test set.",
+    "availability": "Dataset Publicly Available: Yes.\nDataset URL/License: https://github.com/example-org/bindpredict | Licence not stated."
+  },
+  "optimization": {
+    "algorithm": "ML Algorithm Class: Random Forest.\nAlgorithm Novelty: Application of existing method.",
+    "meta": "Not enough information is available",
+    "encoding": "Data Encoding Method: a window of eleven residues encoded with position-specific scoring matrix values from PSI-BLAST.",
+    "parameters": "Parameter Count (p): Not reported.\nArchitecture Selection: 5-fold cross-validation grid search on the training set.",
+    "features": "Number of Features (f): 66.\nTraining-Restricted Selection: Unclear.",
+    "fitting": "Not enough information is available",
+    "regularization": "Not enough information is available",
+    "config": "Configuration Source: Methods, page 2: n_estimators=500, max_features='sqrt', class_weight='balanced'. No configuration file is named."
+  },
+  "model": {
+    "interpretability": "Model Interpretability: Black-box.\nXAI Methods: feature importance from mean decrease in Gini impurity, in Supplementary Table S2.",
+    "output": "Prediction Task: Classification.\nTarget Variable: probability that a residue binds a ligand, from 0 to 1.",
+    "duration": "Execution Time: Training: about 12 minutes | Inference: not reported.\nHardware Used: one Intel Xeon CPU core.",
+    "availability": "Source Code Released: Yes.\nCode URL/License: Source: https://github.com/example-org/bindpredict | License: not stated.\nSimplified Run Method: Not stated."
+  },
+  "evaluation": {
+    "method": "Evaluation Strategy: independent hold-out test set, plus 5-fold cross-validation for tuning.",
+    "measure": "Performance Metrics: AUROC, MCC, precision, recall, F1-score. Test MCC 0.48.",
+    "comparison": "Comparison Performed: Yes.\n- BindN+ (MCC 0.41)\n- SitePredict (MCC 0.38)",
+    "confidence": "Not enough information is available",
+    "availability": "Not enough information is available"
+  }
+}
