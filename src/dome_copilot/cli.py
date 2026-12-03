@@ -9,6 +9,10 @@
     dome-copilot validate entry.json
     dome-copilot save-draft entry.json --evidence evidence.json [--registry URL] [--dry-run]
 
+Exit codes: 0 done, 1 the entry does not fit DOME schema v1.0.0, 2 a bad request, 3 not a machine
+learning paper, 4 a fault of the model or provider, 5 a fault of the Registry, 6 a run that saved
+its files but has no answer with a quote found in the paper, 130 cancelled.
+
 Each command is a function that adds its own subparser and sets `handler`, and is listed in
 COMMANDS. A handler takes the parsed arguments and returns the exit code.
 
@@ -39,6 +43,8 @@ BAD_REQUEST = 2
 NOT_ML = 3
 MODEL_FAULT = 4
 REGISTRY_FAULT = 5
+# The run finished and its files were saved, but no answer has a quote found in the paper.
+DRAFT_UNUSABLE = 6
 CANCELLED = 130
 
 # Fatal error codes of a run that come from the files given, not from the model.
@@ -89,7 +95,8 @@ def _add_run(commands: Any) -> None:
             f"DOME_COPILOT_KEY_<ID> in the environment or a .env file, then {KEY_ENV}. A key is "
             "never read from the command line, so that it stays out of your shell history. Exit "
             "codes: 0 done, 2 a bad request, 3 not a machine learning paper, 4 a fault of the "
-            "model or provider, 130 cancelled."
+            "model or provider, 6 saved but no answer has a quote found in the paper, 130 "
+            "cancelled."
         ),
         epilog=(
             "A model on your own computer or network may take 3 hours a run and 30 minutes a "
@@ -491,6 +498,12 @@ class Progress:
     def finished(self) -> bool:
         return any(e.get("type") == "done" for e in self.events)
 
+    def unusable(self) -> bool:
+        """True when no answer has a quote that was found in the paper."""
+        return any(
+            e.get("type") == "warning" and e.get("code") == "draft_unusable" for e in self.events
+        )
+
     def cost(self) -> float | None:
         used = [e for e in self.events if e.get("type") == "usage"]
         value = used[-1].get("costUsd") if used else None
@@ -544,7 +557,14 @@ def _run(args: argparse.Namespace) -> int:
             events_file.close()
     if code is not None:
         return code
-    return _write(args, progress, address.check(chosen.provider.base_url).host)
+    code = _write(args, progress, address.check(chosen.provider.base_url).host)
+    if code == DONE and progress.unusable():
+        say(
+            "No answer has a quote that was found in the paper, so check the saved files and try "
+            "a larger model."
+        )
+        return DRAFT_UNUSABLE
+    return code
 
 
 def _draft(

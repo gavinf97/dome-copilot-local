@@ -259,3 +259,30 @@ def test_providers_models_and_test(fake, capsys, monkeypatch):
     assert main(["providers", "test", "nobody", "--model", "m-1"]) == 2
     assert main(["providers", "models", "zai"]) == 4
     assert "type the model name" in capsys.readouterr().err
+
+
+def test_a_draft_with_no_quote_found_is_saved_and_exits_6(fake, files, capsys):
+    item = {"value": "Label: content", "quote": "words copied from the paper", "page": 3}
+
+    def script(entry, _):
+        task = FakeProvider.task(entry)
+        section = section_of(task)
+        if section is None and "Fill every field." not in task:
+            return None
+        paths = [p for p in PATHS if section is None or p.startswith(f"{section}/")]
+        return 200, {}, openai_reply(json.dumps({"answers": {p: item for p in paths}}))
+
+    fake.script = script
+    code = run(fake, files, "--evidence", str(files / "evidence.json"))
+    assert code == 6
+    err = capsys.readouterr().err
+    assert "No answer has a quote that was found in the paper" in err
+    assert err.count("No answer has a quote") == 1
+    entry = json.loads((files / "entry.json").read_text())
+    validate(entry)
+    assert json.loads((files / "evidence.json").read_text())["finished"] is True
+
+
+def test_a_draft_with_a_quote_found_exits_0(fake, files, capsys):
+    assert run(fake, files) == 0
+    assert "No answer has a quote" not in capsys.readouterr().err

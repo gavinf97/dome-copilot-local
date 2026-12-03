@@ -57,6 +57,19 @@ dome-copilot validate entry.json
 
 `dome-copilot providers list` shows the provider ids, `dome-copilot providers models ollama` lists the models of one, and `dome-copilot providers test openai --model <name>` checks a model before a run. For a cloud service, set its key first, such as `read -rs DOME_COPILOT_KEY_OPENAI && export DOME_COPILOT_KEY_OPENAI`, and use `--provider openai`. The key is read from the keyring where the page saved it, from `DOME_COPILOT_KEY_<ID>` in the environment or a `.env` file, from `DOME_COPILOT_KEY`, or from the environment variable that `--key-env` names, and never from the command line, so it stays out of your shell history. Use `--base-url` for an address that is not in the list. Progress goes to the screen as short lines, and `dome-copilot run --help` lists every option and the exit codes.
 
+`dome-copilot run` exits with one of these codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | Done, and the files are saved |
+| 2 | A bad request, such as a file that is not a PDF or a paper too long for the model |
+| 3 | The paper uses no machine learning |
+| 4 | A fault of the model or the provider |
+| 6 | The files are saved, but no answer has a quote that was found in the paper, so look at them and try a larger model |
+| 130 | Cancelled |
+
+`dome-copilot validate` exits 1 when an entry does not fit DOME schema v1.0.0, and `dome-copilot save-draft` exits 5 when the Registry refused or did not answer.
+
 A model on your own computer or network may take 3 hours a run and 30 minutes a call, because it can be slow on a laptop. Set `DOME_COPILOT_RUN_SECONDS` and `DOME_COPILOT_CALL_SECONDS` to change that. Such a model is always called directly, even when a proxy is set.
 
 ## Save to DOME Registry
