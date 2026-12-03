@@ -188,3 +188,14 @@ def test_validate(fake, files, capsys):
 def test_commands_still_to_come_say_so(capsys, name):
     assert main([name]) == 2
     assert capsys.readouterr().err.strip() == "Coming in this release: not wired yet"
+
+
+def test_serve_passes_its_options_on(monkeypatch, capsys):
+    from dome_copilot import server
+
+    seen = {}
+    monkeypatch.setattr(server, "serve", lambda **given: seen.update(given))
+    assert main(["serve", "--no-browser", "--port", "8799", "--host", "127.0.0.1"]) == 0
+    assert seen == {"open_browser": False, "port": 8799, "host": "127.0.0.1", "demo": False}
+    assert main(["serve", "--port", "70000"]) == 2
+    assert "--port" in capsys.readouterr().err

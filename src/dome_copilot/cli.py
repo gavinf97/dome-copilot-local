@@ -1,5 +1,6 @@
 """The `dome-copilot` command.
 
+    dome-copilot serve [--port N] [--host HOST] [--no-browser]
     dome-copilot run PAPER.pdf [SUPPLEMENT.pdf ...] --base-url URL --model NAME
     dome-copilot validate entry.json
 
@@ -22,11 +23,11 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from . import __version__
+from . import __version__, envnames
 
 # A frozen app starts itself again with this first argument to read a PDF. See core/pdf.py.
 PDF_WORKER = "--pdf-worker"
-KEY_ENV = "DOME_COPILOT_KEY"
+KEY_ENV = envnames.KEY
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
 
 DONE = 0
@@ -40,7 +41,6 @@ CANCELLED = 130
 INPUT_CODES = frozenset({"bad_pdf", "no_text", "too_long"})
 
 COMING = {
-    "serve": "Open Copilot in your browser.",
     "providers": "List the model providers Copilot knows.",
     "save-draft": "Save a draft to DOME Registry.",
     "mcp": "Offer Copilot to an AI assistant as an MCP server.",
@@ -49,6 +49,33 @@ COMING = {
 
 def say(line: str) -> None:
     print(line, file=sys.stderr, flush=True)
+
+
+def _add_serve(commands: Any) -> None:
+    found = commands.add_parser(
+        "serve",
+        allow_abbrev=False,
+        help="Open Copilot in your browser.",
+        description=(
+            "Start DOME Copilot on this computer and open it in your browser. It listens on "
+            f"127.0.0.1, port 8765, or a free port when 8765 is busy. {envnames.HOST} and "
+            f"{envnames.PORT} set them when --host and --port are not given."
+        ),
+        epilog="Keep the window open while you use it, and press Ctrl+C to stop.",
+    )
+    found.add_argument(
+        "--port", type=int, metavar="N", help="the port to listen on, 0 for any free port"
+    )
+    found.add_argument(
+        "--host", metavar="HOST", help="the address to listen on, 127.0.0.1 if not given"
+    )
+    found.add_argument(
+        "--no-browser", action="store_true", help="print the address but do not open it"
+    )
+    found.add_argument(
+        "--demo", action="store_true", help="show the page with invented answers and no model"
+    )
+    found.set_defaults(handler=_serve)
 
 
 def _add_run(commands: Any) -> None:
@@ -119,7 +146,7 @@ def _add_coming(commands: Any, name: str, about: str) -> None:
     found.set_defaults(handler=_coming)
 
 
-COMMANDS: list[Callable[[Any], None]] = [_add_run, _add_validate]
+COMMANDS: list[Callable[[Any], None]] = [_add_serve, _add_run, _add_validate]
 
 
 def parser() -> argparse.ArgumentParser:
@@ -155,6 +182,28 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _coming(_: argparse.Namespace) -> int:
     say("Coming in this release: not wired yet")
     return BAD_REQUEST
+
+
+def _serve(args: argparse.Namespace) -> int:
+    if args.port is not None and not 0 <= args.port <= 65535:
+        say("--port takes a port number from 0 to 65535.")
+        return BAD_REQUEST
+    try:
+        from .server import serve
+    except ImportError:
+        say("The page needs FastAPI and uvicorn, so install dome-copilot-local again with pip.")
+        return BAD_REQUEST
+    try:
+        serve(open_browser=not args.no_browser, port=args.port, host=args.host, demo=args.demo)
+    except ValueError as bad:
+        say(str(bad))
+        return BAD_REQUEST
+    except OSError:
+        say("The port is in use or cannot be used, so choose another with --port.")
+        return BAD_REQUEST
+    except KeyboardInterrupt:
+        pass
+    return DONE
 
 
 def _validate(args: argparse.Namespace) -> int:
