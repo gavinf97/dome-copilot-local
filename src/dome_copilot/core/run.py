@@ -174,7 +174,9 @@ class Run:
         self._paper = prompts.paper_block(self._documents, title, pages=self._has_pages)
         self._paper_tokens = estimate_tokens(self._system + self._paper)
         self._finder = QuoteFinder(self._documents)
-        self._guard = hostile.Guard(self._documents, self._findings, self._system, prompts.EXAMPLES)
+        self._guard = hostile.Guard(
+            self._documents, self._findings, self._system, prompts.refused_examples()
+        )
         if self._details:
             self._evidence = detail_values.Evidence(self._documents)
 

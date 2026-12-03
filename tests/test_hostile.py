@@ -431,6 +431,20 @@ def test_the_examples_of_the_prompt_are_refused_and_real_text_is_not():
     assert "One short sentence" not in "".join(prompts.EXAMPLES)
 
 
+def test_a_placeholder_of_the_answer_formats_is_refused():
+    # A 3B model wrote these on a real paper, with quotes that were in the paper.
+    from dome_copilot.core import prompts
+
+    pages = ["\n".join(page) for page in PAPER]
+    guard = hostile.Guard([pages], hostile.Findings(), "", prompts.refused_examples())
+    assert "[Name]" in prompts.refused_examples()
+    assert guard.refuses("Data Source Name: [Name].", "into 3000 training")
+    assert guard.refuses("Dataset Publicly Available: [Yes/No] | [URL] | [License].", None)
+    assert guard.refuses("Redundancy Methodology: [description].", None)
+    assert not guard.refuses("Data Source Name: TCGA. Name of the cohort given in [21].", None)
+    assert not guard.refuses("Number of Splits: [Train, Test]", None)
+
+
 def copied_everywhere(entry, _):
     """Every answer is the example of the prompt, as a 1B model wrote it."""
     import json

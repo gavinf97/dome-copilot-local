@@ -116,6 +116,7 @@ These runs drafted one paper, PMC10716825 (MLcps, in GigaScience, 9 pages), on 3
 | Z.ai GLM | glm-5.3-flash | 356 s | not shown, as the app has no price for it | 19 of 21 | 19 of 19 | Closest to the published entry, but slow, with about 43,000 output tokens |
 | Ollama | gemma3:1b | 57 to 86 s | none | 0 of 21 | 0 | Copied the example from the prompt into every field, even with a context of 32,768 tokens |
 | Ollama | qwen2.5:3b | 677 s | none | 21 of 21 | 0 of 21 | Filled every field with template labels and made-up facts, such as 1.2M parameters. Partly on the processor of a laptop with 4 GB of graphics memory, at about 4 tokens a second. The run ended with exit code 6 |
+| Ollama | qwen2.5:3b, pipeline 1 | 703 s | none | 14 of 21 | 9 | Real quotes, but answers such as "Data Source Name: [Name]" copied the answer formats, and others were made up. Copilot now refuses an answer that holds such a placeholder |
 
 "Fields answered" counts answers other than "Not enough information is available". "Quotes found" counts the quotes that Copilot found word for word in the paper, out of those the model gave. `dome-copilot validate entry.json --evidence evidence.json` gives both numbers for a run of your own.
 

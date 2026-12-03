@@ -7,6 +7,7 @@ serves the repeated part. The sections are separate because a short JSON answer 
 blank less often, and a fault then costs one section.
 """
 
+import re
 import secrets
 from functools import lru_cache
 from typing import Any
@@ -158,6 +159,21 @@ def questions(section: str, name: str) -> str:
 EXAMPLE_VALUE = "Label: content"
 EXAMPLE_QUOTE = "words copied from the paper"
 EXAMPLES = (EXAMPLE_VALUE, EXAMPLE_QUOTE)
+# A placeholder of the questionnaire's answer formats, such as [Name] or [Yes/No].
+PLACEHOLDER = re.compile(r"\[[A-Za-z][A-Za-z/ ,()-]{1,40}\]")
+
+
+@lru_cache(maxsize=1)
+def refused_examples() -> tuple[str, ...]:
+    """EXAMPLES and the placeholders of the questionnaire and prompts, for hostile.Guard.
+
+    A small model may copy an answer format, such as "Data Source Name: [Name]", in place of an
+    answer. The placeholders are read from the vendored files, so they follow them.
+    """
+    found: set[str] = set()
+    for name in ("dome-questionnaire.yml", "prompt-system.jinja", "prompt-query.jinja"):
+        found.update(PLACEHOLDER.findall(_read(name)))
+    return EXAMPLES + tuple(sorted(found))
 
 
 def _example(section: str) -> str:
