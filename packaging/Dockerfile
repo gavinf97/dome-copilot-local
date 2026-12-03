@@ -7,11 +7,12 @@ ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /src
 COPY pyproject.toml README.md LICENSE NOTICE ./
 COPY src ./src
-# The wheel is built here and installed like any other. Dependencies come as wheels only, so no
+# The wheel is built here and installed like any other, with the MCP SDK and the keyring, so
+# that `docker run -i ... dome-copilot mcp` works too. Dependencies come as wheels only, so no
 # build script of a dependency runs.
 RUN python -m pip wheel --no-deps --wheel-dir /dist . \
  && python -m venv /opt/venv \
- && /opt/venv/bin/pip install --only-binary :all: /dist/*.whl \
+ && /opt/venv/bin/pip install --only-binary :all: "$(echo /dist/*.whl)[mcp,keyring]" \
  && /opt/venv/bin/python -m compileall -q /opt/venv \
  && /opt/venv/bin/pip uninstall -y pip
 

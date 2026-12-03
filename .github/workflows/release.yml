@@ -64,7 +64,8 @@ jobs:
         with: { python-version: "3.13" }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: python, path: dist }
-      - run: pip install dist/*.whl -r packaging/requirements-build.txt
+      # The extras put the MCP SDK and the keyring in every build.
+      - run: pip install "$(echo dist/*.whl)[mcp,keyring]" -r packaging/requirements-build.txt
       - run: >-
           pyinstaller packaging/pyinstaller/dome-copilot.spec --noconfirm --clean
           --distpath build/dist --workpath build/work

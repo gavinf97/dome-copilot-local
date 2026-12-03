@@ -1,7 +1,8 @@
 # PyInstaller build of the `dome-copilot` command for Windows, Linux and macOS.
 #
-# Run from the repository root, in an environment where the wheel is installed:
-#   pip install dist/dome_copilot_local-*.whl pyinstaller
+# Run from the repository root, in an environment where the wheel is installed with its mcp and
+# keyring extras, so that `dome-copilot mcp` and the keyring work in every build:
+#   pip install "$(echo dist/dome_copilot_local-*.whl)[mcp,keyring]" pyinstaller
 #   pyinstaller packaging/pyinstaller/dome-copilot.spec --noconfirm --clean
 #
 # One folder: dist/dome-copilot/ with the program and an _internal folder. The .deb and the
@@ -28,11 +29,8 @@ REQUIRED = [
     "dome_copilot/vendor",
     "dome_copilot/schema",
     "dome_copilot/server/static",
+    "dome_copilot/providers/providers.yml",
 ]
-# The provider list is required once the repository has it. Until then the app uses
-# providers/catalog_stub.py, which is code.
-if (ROOT / "src" / "dome_copilot" / "providers" / "providers.yml").is_file():
-    REQUIRED.append("dome_copilot/providers/providers.yml")
 
 datas = collect_data_files("dome_copilot", excludes=["**/__pycache__/**", "**/*.pyc"])
 found = {Path(dest).as_posix() for _, dest in datas} | {
@@ -49,12 +47,18 @@ if not binaries:
     raise SystemExit("The PDFium library of pypdfium2 was not found.")
 datas += collect_data_files("pypdfium2_raw") + collect_data_files("pypdfium2")
 datas += copy_metadata("dome-copilot-local")
+# The MCP SDK for `dome-copilot mcp`, and the keyring with the back ends it finds through its
+# package metadata. The build stops when either is not installed.
+datas += collect_data_files("mcp") + copy_metadata("mcp")
+datas += copy_metadata("keyring")
 
 # Modules that are imported by name at run time: the PDF worker, which the frozen program runs as
 # `dome-copilot --pdf-worker`, the server, and the loops and protocols uvicorn picks when it starts.
 hiddenimports = sorted(
     set(collect_submodules("dome_copilot"))
     | set(collect_submodules("uvicorn"))
+    | set(collect_submodules("mcp"))
+    | set(collect_submodules("keyring"))
     | {"dome_copilot.core.pdfworker"}
 )
 
