@@ -12,9 +12,9 @@ description: Prepare a release of DOME Copilot Local. Use for "make a release", 
    scripts/heavy.sh .venv/bin/python -m pytest
    ```
 3. Choose the version: major for a change that breaks the command line, the MCP tools or the exported JSON, minor for new features, patch for fixes. Before 1.0.0, a breaking change is minor.
-4. Set the version in `src/dome_copilot/__init__.py`, which `pyproject.toml` reads, and in `CITATION.cff` (`version` and `date-released`). The two must match.
-5. Add a section to `CHANGELOG.md` with the version and date: what changed for people, in plain sentences. Name any change to the limits in `docs/limits.md` and any new provider.
-6. Commit with "Prepare release X.Y.Z" and push it. Wait for CI to be green on that commit.
+4. Set the version in `src/dome_copilot/__init__.py`, which `pyproject.toml` reads. Once `CITATION.cff` exists, set its `version` and `date-released` too, so the two match.
+5. In `CHANGELOG.md`, turn the Unreleased section into one with the version and date, and start a new empty Unreleased section above it. Write what changed for people, in plain sentences. Name any change to the limits in `docs/limits.md` and any new provider.
+6. Commit with "Prepare release X.Y.Z". **STOP.** Ask: "Shall I push this commit to main?" Push only after a yes. Wait for CI to be green on that commit.
 7. **STOP.** Ask: "CI is green on <commit>. Shall I tag vX.Y.Z and push the tag? The release workflow will build the wheel, the Windows .exe and the .deb and make a draft release." Tag only after a yes in this conversation:
    ```
    git tag -a vX.Y.Z -m "DOME Copilot Local X.Y.Z"

@@ -10,3 +10,6 @@ dist/
 .env.*
 *.log
 !packaging/.env.example
+
+# Results of copilot-eval-local, which hold paper text and answers.
+reports/

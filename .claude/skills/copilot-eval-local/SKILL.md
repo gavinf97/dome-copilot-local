@@ -18,7 +18,7 @@ A run sends each paper to the chosen provider. A paid provider costs money, and 
 ## The run
 
 6. Run `scripts/heavy.sh .venv/bin/python -m pytest` first. It uses the fake provider and costs nothing.
-7. Run each paper with `dome-copilot run <paper.pdf> --base-url <url> --model <name> --key-env <VAR> --max-cost-usd <n> --out <entry> --evidence <evidence> --events <events>`, one paper first. The key stays in the variable and never goes on the command line. Read it, then run the rest one at a time. Local models run one at a time because of memory.
+7. Run each paper with `dome-copilot run <paper.pdf> --provider <id> --model <name> --key-env <VAR> --max-cost-usd <n> --out <entry> --evidence <evidence> --events <events>`, one paper first. The key stays in the variable and never goes on the command line. Read it, then run the rest one at a time. Local models run one at a time because of memory.
 8. Add up `costUsd` from the last `usage` event of each run, and count the whole limit for a run that has none. Stop when the total reaches the agreed amount, when two papers in a row fail, or when the provider asks for credit. Do not raise the limit yourself.
 9. Keep results in `reports/`, which git ignores. Do not commit paper text or answers.
 
