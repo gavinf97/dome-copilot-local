@@ -1,6 +1,12 @@
 """Only the page that the command line opened can drive the server."""
 
+import asyncio
+import logging
+
 import pytest
+
+from dome_copilot.server.app import Guard
+from dome_copilot.server.fakes import FakeServices
 
 from .conftest import BASE, PORT, TOKEN, make_client
 
@@ -201,3 +207,44 @@ def test_a_bad_port_in_the_environment_is_refused(monkeypatch, store):
     monkeypatch.setenv("DOME_COPILOT_PORT", "eighty")
     with pytest.raises(ValueError, match="DOME_COPILOT_PORT"):
         run_serve(monkeypatch, store)
+
+
+def test_a_failure_gives_a_500_and_logs_only_its_type(caplog):
+    secret = "sk-secret-0123456789 and the text of the paper"
+
+    class Broken(FakeServices):
+        def list_providers(self):
+            raise RuntimeError(secret)
+
+    caplog.set_level(logging.DEBUG)
+    with make_client(Broken()) as client:
+        response = client.get("/api/providers")
+    assert response.status_code == 500
+    assert secret not in response.text
+    assert secret not in caplog.text
+    assert "Traceback" not in caplog.text
+    assert all(record.exc_info is None for record in caplog.records)
+    assert "RuntimeError" in caplog.text
+
+
+def test_a_failure_after_the_answer_started_is_not_raised_again(caplog):
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        raise ValueError("paper text")
+
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    async def receive():
+        return {"type": "http.request", "body": b""}
+
+    scope = {
+        "type": "http",
+        "path": "/health",
+        "headers": [(b"host", f"127.0.0.1:{PORT}".encode())],
+    }
+    asyncio.run(Guard(app, port=PORT, token=TOKEN)(scope, receive, send))
+    assert [m["type"] for m in sent] == ["http.response.start"]
+    assert "paper text" not in caplog.text

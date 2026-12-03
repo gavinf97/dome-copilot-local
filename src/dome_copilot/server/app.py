@@ -107,9 +107,12 @@ class Guard:
             return
 
         fresh = scope["path"] == "/" or scope["path"].startswith("/api/")
+        started = False
 
         async def send_safely(message: Message) -> None:
+            nonlocal started
             if message["type"] == "http.response.start":
+                started = True
                 dropped = {b"server", b"cache-control"} if fresh else {b"server"}
                 message["headers"] = [
                     *[h for h in message.get("headers", []) if h[0].lower() not in dropped],
@@ -118,7 +121,15 @@ class Guard:
                 ]
             await send(message)
 
-        await self.app(scope, receive, send_safely)
+        try:
+            await self.app(scope, receive, send_safely)
+        except Exception as error:
+            # Starlette sends its 500 and then raises again, and the server would log the
+            # traceback with the message, which could hold a key or paper text. The type only.
+            log.error("request failed with %s", type(error).__name__)
+            if not started:
+                failed = _problem("Something went wrong, so please try again.", 500)
+                await failed(scope, receive, send_safely)
 
     def _refused(self, headers: Headers, path: str) -> Response | None:
         if headers.get("host", "") not in self.hosts:
