@@ -33,12 +33,10 @@ jobs:
       - run: ruff check . && ruff format --check .
       - run: python -m pytest
 
-  # The PDF reader and the command on the other systems. Not yet run there, so a fault is
-  # reported without stopping the build, until the first green run.
+  # The PDF reader and the command on the other systems.
   other-systems:
     name: Python 3.12 on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
