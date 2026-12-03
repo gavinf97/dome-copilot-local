@@ -19,6 +19,8 @@ This repository includes files that are not ours.
 
    Source:   https://github.com/BioComputingUP/dome-schema
    Commit:   e32303ae4550ab395bed38215aebadafcd49bae2, folder releases/v1.0.0
+   Licence:  Creative Commons Attribution 4.0 International (CC BY 4.0),
+             https://creativecommons.org/licenses/by/4.0/
    Here:     src/dome_copilot/schema/v1.0.0/, with sums in src/dome_copilot/schema/dome-schema.lock.json
 
 3. The Lato font by Lukasz Dziedzic

@@ -3,11 +3,13 @@
 https may go to any host on any port. Plain http may go only to this computer and private
 networks, so a key or a paper never crosses the internet unencrypted. Names are not looked up:
 a name counts as local only by its form, such as localhost, host.docker.internal or a single word
-like a Docker service name.
+like a Docker service name. A host written as numbers, such as 3627734734, 0x08080808 or 127.1, is
+an IPv4 address to the system that connects, so it is read as one and the address rules apply.
 """
 
 import ipaddress
 import re
+import socket
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -27,6 +29,8 @@ LOCAL_NAMES = frozenset(
 LOCAL_ENDINGS = (".localhost", ".local", ".internal", ".lan", ".home.arpa")
 _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _PATH = re.compile(r"(?:/[A-Za-z0-9._~@:+-]+)*")
+# Characters of an IPv4 address written as decimal, octal or hex numbers.
+_NUMBERS = re.compile(r"[0-9a-fx.]+")
 
 
 class Refused(ValueError):
@@ -52,11 +56,22 @@ class Address:
         return f"{self.scheme}://{host}{port}{self.path}"
 
 
+def _numeric(host: str) -> bool:
+    """True when the system would read the host as an IPv4 address, not look it up as a name."""
+    last = host.rsplit(".", 1)[-1]
+    return last.isdigit() or last.startswith("0x")
+
+
 def _ip(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
-        return None
+        if not _numeric(host) or not _NUMBERS.fullmatch(host):
+            return None
+        try:
+            return ipaddress.IPv4Address(socket.inet_aton(host))
+        except OSError:
+            return None
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         return ip.ipv4_mapped
     return ip
@@ -74,6 +89,9 @@ def is_local(host: str) -> bool:
         if ip.is_link_local:
             return False
         return ip.is_loopback or ip.is_private or (ip.version == 4 and ip in SHARED)
+    if _numeric(host):
+        # Numbers that do not make an address are never trusted as a local name.
+        return False
     return host in LOCAL_NAMES or host.endswith(LOCAL_ENDINGS) or "." not in host
 
 
@@ -101,7 +119,7 @@ def check(text: str) -> Address:
         raise Refused("The address cannot have a ? or # part, so remove it.")
     host = (parts.hostname or "").lower()
     ip = _ip(host)
-    if not host or (ip is None and not _is_name(host)):
+    if not host or (ip is None and (_numeric(host) or not _is_name(host))):
         raise Refused("This address has no valid host name, so check that it is typed correctly.")
     if ip is not None and (ip.is_unspecified or ip.is_multicast or ip.is_link_local):
         raise Refused("This address cannot be used, because it does not name one computer.")

@@ -31,6 +31,13 @@ from dome_copilot.providers.address import Refused, check, is_local
         ("http://router.home.arpa/v1", "http://router.home.arpa/v1"),
         ("http://app.localhost:9000", "http://app.localhost:9000"),
         ("  https://api.mistral.ai/v1  ", "https://api.mistral.ai/v1"),
+        # Numbers that name this computer or a private network.
+        ("http://2130706433:11434", "http://2130706433:11434"),
+        ("http://0x7f000001:11434", "http://0x7f000001:11434"),
+        ("http://127.1:11434", "http://127.1:11434"),
+        ("http://0177.0.0.1:11434", "http://0177.0.0.1:11434"),
+        ("http://167772165:8000", "http://167772165:8000"),
+        ("https://3627734734/v1", "https://3627734734/v1"),
     ],
 )
 def test_allowed(typed, url):
@@ -54,6 +61,26 @@ def test_allowed(typed, url):
         "https://[fe80::1]/v1",
         "http://0.0.0.0:11434",
         "https://224.0.0.1/v1",
+        # An IPv4 address written as one number or in hex is not a local name.
+        "http://3627734734:8080",
+        "http://0x08080808",
+        "http://0X08080808",
+        "http://134744072/v1",
+        "http://8.8.2056/v1",
+        "http://0x8.0x8.0x8.0x8/v1",
+        "http://010.010.010.010/v1",
+        # The link-local metadata address, written in other ways.
+        "http://2852039166/latest",
+        "https://2852039166/latest",
+        "https://0xa9fea9fe/latest",
+        "https://169.254.43518/latest",
+        "https://0251.0376.0251.0376/latest",
+        "https://[fe80::1%25eth0]/v1",
+        # Numbers that make no address at all.
+        "http://99999999999",
+        "http://0xzz",
+        "http://08",
+        "http://1.2.3.4.5",
         # Other schemes and odd forms.
         "ftp://localhost/v1",
         "file:///etc/passwd",
@@ -114,6 +141,19 @@ def test_a_key_in_the_address_is_named():
         ("8.8.8.8", False),
         ("169.254.169.254", False),
         ("localhost.example.org", False),
+        ("3627734734", False),
+        ("0x08080808", False),
+        ("2852039166", False),
+        ("0xa9fea9fe", False),
+        ("169.254.43518", False),
+        ("fe80::1", False),
+        ("99999999999", False),
+        ("0xzz", False),
+        ("2130706433", True),
+        ("0x7f000001", True),
+        ("127.1", True),
+        ("167772165", True),
+        ("deadbeef", True),
     ],
 )
 def test_what_counts_as_local(host, local):

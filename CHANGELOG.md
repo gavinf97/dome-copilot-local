@@ -4,11 +4,21 @@ What changed for people in each version of DOME Copilot Local. The newest is fir
 
 ## Unreleased
 
+The first version, not yet released.
+
+- Draft the 21 DOME answers from a paper with a model you choose, on a page in your browser or from the command line, and export a DOME schema v1.0.0 entry with the quote and page behind each answer.
+- Save a draft to DOME Registry v3 with a personal token, then check and submit it on the website.
+- Use the DOME agent skill in Claude Code, claude.ai, Codex, Gemini CLI or Cursor, or the same tools over MCP with `dome-copilot mcp`. The Windows, Linux and macOS builds and the Docker image include it.
+- Install with Docker, a Windows zip, a Linux `.deb` or a Python wheel.
 - The model list comes from `providers.yml`: local servers (Ollama, LM Studio, llama.cpp, vLLM, Jan), the cloud services of DOME Registry v3 and more, and any other OpenAI-compatible address.
 - Ollama is called through its own API, so Copilot sets the context size for each paper. A context limit in the model settings keeps it within the memory of your computer.
 - Test connection says whether the address answers, whether the key is accepted, how the model gives JSON and how much context it takes.
 - When the model says how much context it takes, a paper that leaves little room is drafted one section at a time, and one that does not fit is refused with the size it needs.
 - Keys are found in one order: a key typed for the run, then the saved one, then `DOME_COPILOT_KEY_<ID>` in the environment or a `.env` file.
 - `dome-copilot providers` lists the providers, their models, and tests one.
-- `dome-copilot mcp` offers the Copilot tools to an AI assistant over MCP. The Windows, Linux and macOS builds and the Docker image include it.
 - A quote that was not found in the paper is no longer sent to the Registry.
+- Plain http cannot reach the internet through a host written as numbers, such as `3627734734`, and link-local addresses are refused.
+- The skill's `save_draft.py` treats an answer a person edited as their own, as the app does.
+- A quote with an escaped character in the open text of a paper, such as `p &lt; 0.05`, is now found.
+- A download from a public service stops at 25 MB or after two minutes in all.
+- The PDF reader's process is stopped only while it still runs, so no other program is hit.

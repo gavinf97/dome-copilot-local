@@ -1,0 +1,87 @@
+cff-version: 1.2.0
+message: "If you use DOME Copilot Local in your work, please cite it as below, together with the DOME recommendations and the DOME Copilot preprint."
+title: "DOME Copilot Local"
+abstract: "DOME Copilot on your own computer, with the model of your choice. It drafts the 21 DOME answers for a machine learning paper, each with a quote from the paper, as a DOME schema v1.0.0 entry that a person checks and can save to DOME Registry as a draft."
+type: software
+license: MIT
+version: 0.1.0.dev0
+# Updated at each release, together with version, as the release skill says.
+date-released: 2026-12-03
+repository-code: "https://github.com/gavinf97/dome-copilot-local"
+keywords:
+  - DOME
+  - DOME Registry
+  - DOME Copilot
+  - machine learning
+  - large language models
+  - reproducibility
+  - FAIR
+  - ELIXIR
+  - bioinformatics
+  - agent skill
+  - MCP
+authors:
+  - family-names: Farrell
+    given-names: Gavin
+    affiliation: University of Padova
+    orcid: "https://orcid.org/0000-0001-5166-8551"
+references:
+  - type: article
+    title: "DOME: recommendations for supervised machine learning validation in biology"
+    journal: "Nature Methods"
+    volume: 18
+    issue: "10"
+    start: "1122"
+    end: "1127"
+    year: 2021
+    doi: 10.1038/s41592-021-01205-4
+    authors:
+      - family-names: Walsh
+        given-names: Ian
+      - family-names: Fishman
+        given-names: Dmytro
+      - family-names: Garcia-Gasulla
+        given-names: Dario
+      - family-names: Titma
+        given-names: Tiina
+      - family-names: Pollastri
+        given-names: Gianluca
+      - name: ELIXIR Machine Learning Focus Group
+      - family-names: Harrow
+        given-names: Jennifer
+      - family-names: Psomopoulos
+        given-names: Fotis E.
+      - family-names: Tosatto
+        given-names: Silvio C. E.
+  - type: article
+    title: "DOME Copilot: Making transparency and reproducibility for artificial intelligence methods simple"
+    journal: "bioRxiv"
+    year: 2026
+    doi: 10.64898/2026.04.16.718888
+    # The first four authors as dome-schema/README.md lists them. The full list is in the preprint.
+    authors:
+      - family-names: Farrell
+        given-names: Gavin
+      - family-names: Attafi
+        given-names: Omar Abdelghani
+      - family-names: Fragkouli
+        given-names: S. C.
+      - family-names: Heredia
+        given-names: I.
+  - type: software
+    title: "dome-copilot"
+    abstract: "The prompts and questionnaire in src/dome_copilot/vendor/dome-copilot come from this repository, folder etc/v2."
+    repository-code: "https://github.com/IFCA-Advanced-Computing/dome-copilot"
+    license: Apache-2.0
+    commit: e157c7b56b2ef326dd9b3523b270591ba65a3542
+    authors:
+      - name: IFCA Advanced Computing
+  - type: software
+    title: "DOME schema"
+    abstract: "The copy of DOME schema v1.0.0 in src/dome_copilot/schema/v1.0.0 comes from this repository, folder releases/v1.0.0."
+    repository-code: "https://github.com/BioComputingUP/dome-schema"
+    license: CC-BY-4.0
+    version: 1.0.0
+    commit: e32303ae4550ab395bed38215aebadafcd49bae2
+    authors:
+      - name: BioComputingUP, University of Padova

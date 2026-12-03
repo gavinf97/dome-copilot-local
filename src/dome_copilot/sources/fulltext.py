@@ -17,6 +17,7 @@ the package is installed and keeps its own copy for when it is not. `open_text` 
 alone, in memory, for the local server.
 """
 
+import html
 import io
 import logging
 import os
@@ -64,7 +65,8 @@ EPMC_REST = "https://www.ebi.ac.uk/europepmc/webservices/rest"
 def strip_xml_tags(xml_text: str) -> str:
     text = re.sub(r"<!DOCTYPE[^>]*>", "", xml_text, flags=re.DOTALL)
     text = re.sub(r"<[^>]+>", " ", text)
-    text = re.sub(r"&amp;", "&", text)
+    # After the tags are gone, so that an escaped < in the text cannot start a tag.
+    text = html.unescape(text)
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n\s*\n+", "\n\n", text)
     return text.strip()

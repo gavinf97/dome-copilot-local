@@ -8,6 +8,7 @@ import zipfile
 import httpx
 import pytest
 
+from dome_copilot.core.textutil import QuoteFinder
 from dome_copilot.server.services import ServiceError
 from dome_copilot.server.wiring import RealServices
 from dome_copilot.sources import fulltext, http
@@ -157,3 +158,23 @@ def test_the_page_says_when_nothing_is_found(monkeypatch):
     with pytest.raises(ServiceError, match="No paper was found") as raised:
         asyncio.run(RealServices().resolve("PMC1"))
     assert raised.value.status == 404
+
+
+def test_escaped_characters_in_the_xml_become_the_characters_of_the_paper():
+    xml = (
+        "<article><body><p>Accuracy rose (p &lt; 0.05) and recall stayed &gt;= 0.9 for "
+        "&quot;held out&quot; data in R&amp;D, tested by O&apos;Brien &#x3b1;.</p>"
+        "<p>&lt;tag&gt; is text here.</p></body></article>"
+    )
+    text = fulltext.strip_xml_tags(xml)
+    assert "p < 0.05" in text
+    assert ">= 0.9" in text
+    assert '"held out"' in text
+    assert "R&D" in text
+    assert "O'Brien" in text
+    assert "\u03b1" in text
+    assert "<tag> is text here." in text
+    assert "&lt;" not in text
+    assert "&gt;" not in text
+    finder = QuoteFinder([[text]])
+    assert finder.find("Accuracy rose (p < 0.05) and recall stayed >= 0.9", 0, 1) == (0, 1)
