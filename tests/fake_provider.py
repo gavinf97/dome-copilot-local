@@ -113,6 +113,12 @@ class FakeProvider:
         self.script: Callable[[dict[str, Any], int], Reply | None] | None = None
         self.delay = 0.0
         self.disconnects = 0
+        # The answer to GET .../models, as an OpenAI-compatible provider lists its models.
+        self.listing: Reply = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps({"object": "list", "data": [{"id": "m-2"}, {"id": "m-1"}]}).encode(),
+        )
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -126,7 +132,13 @@ class FakeProvider:
                 number = len(fake.requests)
                 time.sleep(fake.delay)
                 reply = fake.script(entry, number) if fake.script else None
-                status, headers, data = reply or fake.default(entry)
+                self.answer(*(reply or fake.default(entry)))
+
+            def do_GET(self) -> None:
+                fake.requests.append({"path": self.path, "headers": dict(self.headers)})
+                self.answer(*fake.listing)
+
+            def answer(self, status: int, headers: dict[str, str], data: bytes) -> None:
                 try:
                     self.send_response(status)
                     for key, value in headers.items():
