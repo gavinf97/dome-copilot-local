@@ -79,3 +79,77 @@ def test_an_answer_within_the_deadline_is_read(serve, monkeypatch):
 
 def test_too_slow_is_one_of_the_faults_callers_catch():
     assert http.TooSlow in http.FAULTS
+
+
+HOSTS = frozenset({"files.example.org"})
+
+
+@pytest.fixture
+def route(monkeypatch):
+    """Answers each GET through `answer(request)`, and keeps every address that was asked."""
+    asked = []
+
+    def use(answer):
+        def record(request):
+            asked.append(str(request.url))
+            return answer(request)
+
+        transport = httpx.MockTransport(record)
+        monkeypatch.setattr(
+            http.httpx, "Client", functools.partial(httpx.Client, transport=transport)
+        )
+        return asked
+
+    return use
+
+
+def moved(to):
+    return lambda request: (
+        httpx.Response(302, headers={"location": to})
+        if request.url.path == "/start"
+        else httpx.Response(200, content=b"%PDF-1.7 end")
+    )
+
+
+def test_a_redirect_on_an_allowed_host_is_followed(route):
+    asked = route(moved("/end.pdf"))
+    got = http.get("https://files.example.org/start", hosts=HOSTS)
+    assert got.content == b"%PDF-1.7 end"
+    assert asked == ["https://files.example.org/start", "https://files.example.org/end.pdf"]
+
+
+@pytest.mark.parametrize(
+    "to",
+    [
+        "https://elsewhere.example.org/end.pdf",
+        "http://files.example.org/end.pdf",
+        "https://files.example.org:8443/end.pdf",
+        "file:///etc/passwd",
+    ],
+)
+def test_a_redirect_away_from_the_allowed_hosts_is_refused(route, to):
+    asked = route(moved(to))
+    with pytest.raises(http.NotAllowed):
+        http.get("https://files.example.org/start", hosts=HOSTS)
+    assert asked == ["https://files.example.org/start"]
+
+
+@pytest.mark.parametrize(
+    "url", ["https://elsewhere.example.org/x.pdf", "http://files.example.org/x.pdf"]
+)
+def test_an_address_off_the_allowed_hosts_is_never_asked(route, url):
+    asked = route(lambda request: httpx.Response(200, content=b"%PDF-1.7"))
+    with pytest.raises(http.NotAllowed):
+        http.get(url, hosts=HOSTS)
+    assert asked == []
+
+
+def test_redirects_in_a_circle_end(route):
+    asked = route(lambda request: httpx.Response(302, headers={"location": "/start"}))
+    with pytest.raises(http.NotAllowed):
+        http.get("https://files.example.org/start", hosts=HOSTS)
+    assert len(asked) == http.MAX_REDIRECTS + 1
+
+
+def test_not_allowed_is_one_of_the_faults_callers_catch():
+    assert issubclass(http.NotAllowed, http.FAULTS)

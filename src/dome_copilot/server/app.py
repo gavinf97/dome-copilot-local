@@ -412,8 +412,34 @@ def create_app(
             "fullText": bool(found.text),
             "characters": len(found.text or ""),
             "licence": found.licence,
+            "licenceUrl": found.licence_url,
+            "openAccess": found.open_access,
+            "openPdf": found.open_pdf,
             "source": found.source,
         }
+
+    @app.post("/api/paper-pdf")
+    async def paper_pdf(request: Request) -> Response:
+        """The open PDF of a paper found by /api/resolve, for the page to add as the paper. It is
+        held in memory only, and sent as the PDF that the person chose would be."""
+        found = lookups.get(_text(await _json(request), "id", 64, needed=True))
+        if found is None:
+            raise ServiceError("Find the paper again, because its details are no longer held.", 410)
+        if not found.open_pdf:
+            raise ServiceError("This paper has no open PDF to download, so add it yourself.", 409)
+        data = await services.paper_pdf(found)
+        if len(data) > max_file or not data.startswith(b"%PDF-"):
+            raise ServiceError("The PDF could not be downloaded, so add it yourself.", 502)
+        pmcid = found.publication.get("pmcid", "")
+        name = pmcid if re.fullmatch(r"PMC\d{1,9}", pmcid) else "paper"
+        return Response(
+            data,
+            media_type="application/pdf",
+            headers={
+                "content-disposition": f'attachment; filename="{name}.pdf"',
+                "cache-control": "no-store",
+            },
+        )
 
     async def read_files(files: list[UploadFile]) -> list[bytes]:
         if len(files) > MAX_FILES:

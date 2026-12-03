@@ -271,11 +271,27 @@ def test_resolve_uses_the_shared_lookup_and_the_open_text(monkeypatch):
     monkeypatch.setattr(
         wiring.lookup, "publication", lambda given: found if "known" in given else None
     )
-    monkeypatch.setattr(wiring.fulltext, "open_text", lambda pmcid, doi: ("Text.", "Europe PMC"))
+    monkeypatch.setattr(
+        wiring.fulltext,
+        "open_paper",
+        lambda pmcid, doi: wiring.fulltext.OpenPaper(
+            "Text.", "Europe PMC", "https://creativecommons.org/licenses/by/4.0/"
+        ),
+    )
+    asked = []
+
+    def access(pmcid, pmid, doi):
+        asked.append((pmcid, pmid, doi))
+        return wiring.openaccess.Access(True, "cc by", True, pmcid)
+
+    monkeypatch.setattr(wiring.openaccess, "access", access)
     resolved = asyncio.run(RealServices().resolve(" 10.1000/known "))
     assert resolved.publication["journal"] == "Journal of Tests"
     assert "source" not in resolved.publication
     assert (resolved.text, resolved.source) == ("Text.", "Europe PMC")
+    assert asked == [("PMC7654321", "", "10.1000/known")]
+    assert (resolved.licence, resolved.open_access, resolved.open_pdf) == ("CC BY 4.0", True, True)
+    assert resolved.licence_url == "https://creativecommons.org/licenses/by/4.0/"
     with pytest.raises(ServiceError) as caught:
         asyncio.run(RealServices().resolve("10.1000/other"))
     assert caught.value.status == 404

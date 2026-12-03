@@ -18,7 +18,7 @@ from .. import registry
 from ..core.errors import RunError
 from ..envnames import key_env_name
 from ..providers import Refused, address, catalog, models, new_http_client, probe
-from ..sources import fulltext
+from ..sources import fulltext, openaccess
 from ..sources import resolve as lookup
 from . import report
 from .services import (
@@ -187,10 +187,34 @@ class RealServices:
                 "No paper was found for this identifier, so check it or add the PDF.", 404
             )
         publication = {k: found[k] for k in PUBLICATION_FIELDS}
-        text, source = await asyncio.to_thread(
-            fulltext.open_text, publication["pmcid"], publication["doi"]
+        # The text and the licence come from two services, so they are asked at once.
+        opened, facts = await asyncio.gather(
+            asyncio.to_thread(fulltext.open_paper, publication["pmcid"], publication["doi"]),
+            asyncio.to_thread(
+                openaccess.access, publication["pmcid"], publication["pmid"], publication["doi"]
+            ),
         )
-        return Resolved(publication, text=text, source=source or found["source"] or None)
+        name, deed = openaccess.licence(facts.code if facts else None, opened.licence_url)
+        return Resolved(
+            publication,
+            text=opened.text,
+            source=opened.source or found["source"] or None,
+            licence=name,
+            licence_url=deed,
+            open_access=facts.open_access if facts else None,
+            open_pdf=bool(facts and facts.open_pdf),
+        )
+
+    async def paper_pdf(self, found: Resolved) -> bytes:
+        """The open PDF from PMC, never for a paper without an open licence."""
+        pmcid = found.publication.get("pmcid", "")
+        if not found.open_pdf or not pmcid:
+            raise ServiceError(openaccess.NOT_OPEN, 409)
+        try:
+            return await asyncio.to_thread(openaccess.pdf, pmcid)
+        except openaccess.NoPdf as failed:
+            status = {openaccess.NOT_OPEN: 409, openaccess.TOO_LARGE: 413}.get(failed.reason, 502)
+            raise ServiceError(failed.reason, status) from None
 
     # The run.
 

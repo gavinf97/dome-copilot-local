@@ -14,7 +14,7 @@ larger files are listed in `skipped_supplementary` with the reason.
 
 Moved here from `skill/dome-agent-skill/scripts/fetch_fulltext.py`, which now calls `fetch` when
 the package is installed and keeps its own copy for when it is not. `open_text` gives the text
-alone, in memory, for the local server.
+alone, in memory, and `open_paper` gives it with the address of its licence, for the local server.
 """
 
 import html
@@ -23,7 +23,7 @@ import logging
 import os
 import re
 import zipfile
-from typing import Any
+from typing import Any, NamedTuple
 
 from .http import FAULTS, get
 from .resolve import arxiv_id
@@ -86,8 +86,31 @@ def _write(outdir: str, name: str, data: str | bytes) -> str:
 # The text in memory
 
 
-def epmc_text(pmcid: str) -> str | None:
-    """The open text of a paper in Europe PMC, or None when it has none."""
+class OpenPaper(NamedTuple):
+    """The open text, where it came from, and the address of its licence when the text gives one."""
+
+    text: str | None
+    source: str | None
+    licence_url: str | None = None
+
+
+# The licence of the article in JATS, such as <license xlink:href="https://creativecommons.org/...">
+# or a link to the licence in its <license-p>.
+_LICENCE = re.compile(r"<license\b.*?</license>", re.DOTALL | re.IGNORECASE)
+_CC_LINK = re.compile(
+    r"https?://creativecommons\.org/(?:licenses|publicdomain)/[a-z0-9.\-/]+", re.IGNORECASE
+)
+
+
+def licence_url(xml_text: str) -> str | None:
+    """The Creative Commons address in the licence of a JATS article, or None."""
+    found = _LICENCE.search(xml_text)
+    link = _CC_LINK.search(found.group(0)) if found else None
+    return link.group(0) if link else None
+
+
+def epmc_xml(pmcid: str) -> str | None:
+    """The JATS XML of a paper in Europe PMC, or None when it has none."""
     # Europe PMC is sometimes slow for a while, so a fault is tried once more.
     for attempt in (1, 2):
         try:
@@ -98,9 +121,15 @@ def epmc_text(pmcid: str) -> str | None:
             if attempt == 2:
                 return None
     if response.status == 200 and response.text.strip():
-        return strip_xml_tags(response.text)
+        return response.text
     log.info("  [main text] Europe PMC fullTextXML not available (status=%s).", response.status)
     return None
+
+
+def epmc_text(pmcid: str) -> str | None:
+    """The open text of a paper in Europe PMC, or None when it has none."""
+    xml = epmc_xml(pmcid)
+    return strip_xml_tags(xml) if xml else None
 
 
 def preprint_text(doi: str, server: str) -> str | None:
@@ -125,18 +154,25 @@ def preprint_text(doi: str, server: str) -> str | None:
     return None
 
 
-def open_text(pmcid: str = "", doi: str = "") -> tuple[str | None, str | None]:
-    """The open text and where it came from, or (None, None). A PDF is not read here."""
+def open_paper(pmcid: str = "", doi: str = "") -> OpenPaper:
+    """The open text, where it came from and its licence address. A PDF is not read here."""
     if pmcid:
-        text = epmc_text(pmcid)
+        xml = epmc_xml(pmcid)
+        text = strip_xml_tags(xml) if xml else None
         if text:
-            return text, "Europe PMC"
+            return OpenPaper(text, "Europe PMC", licence_url(xml or ""))
     if doi.startswith("10.1101/"):
         for server in ("biorxiv", "medrxiv"):
             text = preprint_text(doi, server)
             if text:
-                return text, server.capitalize()
-    return None, None
+                return OpenPaper(text, server.capitalize())
+    return OpenPaper(None, None)
+
+
+def open_text(pmcid: str = "", doi: str = "") -> tuple[str | None, str | None]:
+    """The open text and where it came from, or (None, None). A PDF is not read here."""
+    found = open_paper(pmcid, doi)
+    return found.text, found.source
 
 
 # The files on disk, for the agent skill

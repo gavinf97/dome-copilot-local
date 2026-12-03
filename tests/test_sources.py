@@ -11,7 +11,7 @@ import pytest
 from dome_copilot.core.textutil import QuoteFinder
 from dome_copilot.server.services import ServiceError
 from dome_copilot.server.wiring import RealServices
-from dome_copilot.sources import fulltext, http
+from dome_copilot.sources import fulltext, http, openaccess
 from dome_copilot.sources import resolve as lookup
 
 ARTICLE = (
@@ -25,9 +25,11 @@ class Services:
     def __init__(self, answers):
         self.answers = answers
         self.asked = []
+        self.hosts = []
 
-    def __call__(self, url, *, params=None, timeout=10.0, limit=http.MAX_BYTES):
+    def __call__(self, url, *, params=None, timeout=10.0, limit=http.MAX_BYTES, hosts=None):
         self.asked.append(url)
+        self.hosts.append(hosts)
         for start, answer in self.answers.items():
             if url.startswith(start):
                 if isinstance(answer, Exception):
@@ -42,6 +44,7 @@ def stub(monkeypatch, answers):
     found = Services(answers)
     monkeypatch.setattr(lookup, "get", found)
     monkeypatch.setattr(fulltext, "get", found)
+    monkeypatch.setattr(openaccess, "get", found)
     return found
 
 
