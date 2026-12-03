@@ -74,7 +74,8 @@ DESCRIPTIONS = {
         "Run DOME Copilot on PDFs with a model the person chooses, and return a draft entry with "
         "quotes checked against the paper. This sends the paper's text to that model provider "
         "and may cost money, so ask the person first and name the provider and model. A model on "
-        "this computer, such as Ollama, sends nothing away. key_env is the name of the "
+        "this computer, such as Ollama, sends nothing away. provider is an id from "
+        "list_providers, and base_url may then be left empty. key_env is the name of the "
         "environment variable that holds the key, such as DOME_COPILOT_KEY_OPENAI, never the key "
         "itself."
     ),

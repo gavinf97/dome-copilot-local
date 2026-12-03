@@ -474,3 +474,11 @@ def test_draft_with_model_refuses_before_any_call(fake, pdf_file, over, words):
     with pytest.raises(ToolError, match=words):
         run(tools.draft_with_model(**arguments))
     assert fake.requests == []
+
+
+def test_drafts_with_ollama_by_its_id(fake, pdf_file):
+    found = run(
+        tools.draft_with_model([str(pdf_file)], fake.url, "m-1", pipeline="1", provider="ollama")
+    )
+    assert found["finished"] is True
+    assert any(r["path"] == "/api/chat" for r in fake.requests)

@@ -451,14 +451,18 @@ def list_providers() -> list[dict[str, Any]]:
 
 async def draft_with_model(
     pdf_paths: list[str],
-    base_url: str,
+    base_url: str = "",
     model: str,
     key_env: str = "",
     pipeline: str = drafting.DEFAULT_PIPELINE,
     max_cost_usd: float | None = None,
     publication: Mapping[str, Any] | None = None,
+    provider: str = "",
 ) -> dict[str, Any]:
-    """Runs the Copilot pipeline on the PDFs with the chosen model and builds the entry."""
+    """Runs the Copilot pipeline on the PDFs with the chosen model and builds the entry.
+
+    `provider` is an id from list_providers, such as ollama, and then base_url may be empty.
+    """
     if not isinstance(pdf_paths, list) or not pdf_paths or len(pdf_paths) > MAX_FILES:
         raise ToolError("Give the paths of 1 to 10 PDFs, the paper first.")
     if not isinstance(key_env, str) or (key_env and not ENV_NAME.fullmatch(key_env)):
@@ -480,7 +484,7 @@ async def draft_with_model(
         raise ToolError("The spending limit must be a number of dollars.")
     pdfs = [_pdf_file(p).read_bytes() for p in pdf_paths]
     try:
-        chosen = drafting.model(base_url, model, key)
+        chosen = drafting.model(base_url, model, key, provider=provider or None)
     except drafting.BadRequest as bad:
         raise ToolError(bad.message) from None
     events: list[dict[str, Any]] = []
@@ -515,7 +519,7 @@ async def draft_with_model(
         return {**out, "entry": None, "evidence": None}
     given = {k: str(v) for k, v in (publication or {}).items() if isinstance(v, str | int)}
     try:
-        made = entries.build(events, publication=given, host=urlsplit(base_url).hostname)
+        made = entries.build(events, publication=given, host=urlsplit(chosen.provider.base_url).hostname)
     except entries.Invalid as invalid:
         return {**out, "entry": None, "evidence": None, "problems": invalid.problems}
     return {**out, "entry": made.entry, "evidence": made.evidence}
