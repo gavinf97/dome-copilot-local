@@ -47,6 +47,8 @@ dome-copilot serve
 
 This opens the page in your browser at an address on `127.0.0.1`. It takes you through the model, the paper, the run, a check of each answer beside its quote, and the download or save. Add `--demo` to look around with invented answers and no model. Press Ctrl+C in the terminal to stop it.
 
+On the paper step, Find paper looks the paper up by its DOI, PMID or PMCID and shows its licence, such as CC BY 4.0, from Europe PMC. An open access paper is drafted from its open text, so it needs no PDF. When the paper also has an open PDF, you can tick a box to download it from PMC and add it as the paper. The box is off at first. The PDF is kept in memory and sent with the run like a PDF you add yourself, and it is only offered for a paper under a Creative Commons licence.
+
 ### The command line
 
 ```
