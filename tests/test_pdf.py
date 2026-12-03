@@ -132,7 +132,8 @@ class _Running(_Ended):
 @pytest.mark.parametrize("code", [0, 1, -9])
 def test_an_ended_reader_is_not_signalled(monkeypatch, code):
     sent = []
-    monkeypatch.setattr(pdf.os, "killpg", lambda pid, sig: sent.append((pid, sig)))
+    # Windows has no killpg, so the stand-in is added there.
+    monkeypatch.setattr(pdf.os, "killpg", lambda pid, sig: sent.append((pid, sig)), raising=False)
     ended = _Ended()
     ended.returncode = code
     pdf._kill(ended)
@@ -179,7 +180,12 @@ def test_the_worker_has_limits_and_no_settings(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(pdf, "WORKER", worker)
     page = read(tmp_path, paper())[0]
-    assert page.startswith("[[536870912, 45, 0, 0], false")
+    limits, proxy = json.loads(page.rstrip("x"))[:2]
+    assert limits[1:] == [45, 0, 0]
+    assert proxy is False
+    # macOS refuses a limit on the address space, and the worker leaves it out there.
+    if sys.platform.startswith("linux"):
+        assert limits[0] == 536870912
 
 
 def test_the_reader_is_this_python_from_a_source_install():
