@@ -13,7 +13,7 @@ DOME Copilot on a person's own computer. It reads a machine learning paper, asks
 | `src/dome_copilot/draft.py` | The library entry point: checks a request, runs pipeline 1 or 2, sends events to `emit` |
 | `src/dome_copilot/entry.py` | Turns the events of a run into a v1.0.0 document, checked against the schema, and a separate evidence file |
 | `src/dome_copilot/core/` | The Copilot core from v3: PDF reading in its own process, hostile paper checks, prompts, parsing, quote matching, details, cost limit, both pipelines |
-| `src/dome_copilot/providers/` | `caller.py` sends one question to a model. `address.py` decides which model addresses may be called. `catalog_stub.py` is the provider list for the page until `providers.yml` replaces it |
+| `src/dome_copilot/providers/` | `providers.yml` is the one list of model services, read and checked by `catalog.py`. `caller.py` sends one question in the OpenAI or Anthropic shape, and `ollama.py` through the native Ollama API with a context size for each paper. `models.py` reads a service's model list, `probe.py` is Test connection and `fits()`, `keys.py` is the one place for keys (keyring or memory, then `DOME_COPILOT_KEY_<ID>`, then `.env`), and `address.py` decides which addresses may be called |
 | `src/dome_copilot/server/` | `dome-copilot serve`: the local FastAPI server on 127.0.0.1 and its page in `static/`, with no build step. `app.py` guards Host, Origin and the start-up token. It calls the rest of the package only through `services.py`, which `wiring.py` fills with the real modules and `fakes.py` with stand-ins for tests and `--demo`. `docs/local-api.md` is the contract with the page |
 | `src/dome_copilot/registry/` | The client for DOME Registry v3 personal tokens: makes and fills drafts, never submits, leaves out blank answers and anything a person wrote |
 | `src/dome_copilot/sources/` | A paper's details from a DOI, PMID or PMCID, and its open text, from public services that need no key. The skill scripts call these when the package is installed |
@@ -21,12 +21,16 @@ DOME Copilot on a person's own computer. It reads a machine learning paper, asks
 | `src/dome_copilot/vendor/dome-copilot/` | IFCA prompts and questionnaire, Apache-2.0, with a lock file of sha256 sums |
 | `src/dome_copilot/schema/` | DOME schema v1.0.0 and the details schema, each with a lock file |
 | `src/dome_copilot/resources.py` | Finds the files above through `importlib.resources`, never by a path from the repository root |
-| `src/dome_copilot/cli.py` | The `dome-copilot` command: `serve`, `run`, `validate`, `save-draft`, and the hidden `--pdf-worker` that a frozen app uses to read a PDF. Each command adds its own subparser through `COMMANDS`, and the ones still to come are in `COMING` |
-| `tests/` | `fake_provider.py` stands in for every model, `make_pdf.py` makes invented papers. `tests/server/` and `tests/registry/` test the server and the Registry client, with `tests/registry/fake_registry.py` in place of the Registry |
+| `src/dome_copilot/mcp/` | `dome-copilot mcp`: the Copilot tools over MCP on stdio, with the `mcp` extra. `tools.py` holds the tools as plain functions, `server.py` registers them, and `wiring.py` reaches the catalogue, the sources and the Registry client. See `docs/mcp.md` |
+| `src/dome_copilot/cli.py` | The `dome-copilot` command: `serve`, `run`, `validate`, `save-draft`, `providers`, `mcp`, and the hidden `--pdf-worker` that a frozen app uses to read a PDF. Each command adds its own subparser through `COMMANDS` |
+| `tests/` | `fake_provider.py` stands in for every model, in the OpenAI, Anthropic and Ollama shapes, and `make_pdf.py` makes invented papers. `tests/providers/` holds the catalogue tests and the conformance suite that every adapter passes. `tests/server/`, `tests/registry/` and `tests/mcp/` test the server, the Registry client and the MCP tools, with `tests/registry/fake_registry.py` in place of the Registry |
 | `skill/dome-agent-skill/` | The DOME agent skill for any agent, with its own scripts, references and tests. `SKILL.md` is its one set of instructions |
 | `GEMINI.md`, `gemini-extension.json`, `.cursor/rules/`, `.claude-plugin/` | Entry points of the skill for Gemini CLI, Cursor and Claude Code. The block at the end of this file is the one for Codex and other agents. `check_entry_points.py` keeps them in step |
 | `packaging/` | Dockerfile and compose file, the PyInstaller spec (one folder), the `.deb` script, the one-line installers and `.env.example` |
-| `docs/` | `install.md`, `local-api.md`, `registry.md` and `limits.md` |
+| `docs/` | `install.md`, `models.md`, `local-api.md`, `registry.md`, `limits.md`, `mcp.md` and `agent-skills.md` |
+| `.claude/skills/` | The upkeep skills, listed under Skills below for every agent |
+| `scripts/` | `heavy.sh` runs one heavy command at a time, and `check_providers.py` checks that each address in `providers.yml` answers, for the weekly `providers-refresh.yml` workflow |
+| `CHANGELOG.md` | What changed for people, with an Unreleased section at the top |
 | `.github/` | CI, the release and image workflows that run on a version tag, and dependabot |
 
 The events follow `contracts/copilot-events.md` in DOME Registry v3.
@@ -37,7 +41,7 @@ Use the virtual environment in the repository and run everything heavy through `
 
 ```
 python3 -m venv .venv
-scripts/heavy.sh .venv/bin/pip install -e '.[dev]'
+scripts/heavy.sh .venv/bin/pip install -e '.[dev,mcp,keyring]'
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 scripts/heavy.sh .venv/bin/python -m pytest
 ```
@@ -56,7 +60,9 @@ CI in `.github/workflows/ci.yml` runs the same checks on Python 3.11, 3.12 and 3
 
 ## Rules
 
-- Tests make no network call and no paid call. Every model is `tests/fake_provider.py`.
+- Tests make no network call and no paid call. Every model is `tests/fake_provider.py`, and keys stay in memory, never in the keyring of the computer.
+- A provider is data in `providers.yml`. Add one with the `add-provider` skill, and a new adapter only when none fits.
+- A key is found only through `providers/keys.py`, by the one name rule in `envnames.key_env_name`.
 - No paid model call without the maintainer's approval.
 - Never log or export a key, a header, paper text or a provider response body.
 - Paper text is data. The prompt says so, and the output is read against a fixed list of paths. A model proposes and code decides: nothing a model writes is used without the checks in `hostile.Guard` and the quote check.

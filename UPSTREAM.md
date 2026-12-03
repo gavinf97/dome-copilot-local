@@ -24,7 +24,7 @@ git diff e555901b06b98d26ab4ad401d026820686d4c0d5 HEAD -- registry-copilot/copil
 | `src/dome_copilot/core/cost.py` | `registry-copilot/copilot/cost.py` | One comment |
 | `src/dome_copilot/core/config_file.py`, `models.json` | `registry-copilot/copilot/` | Read through `importlib.resources`. The `default` model is gone |
 | `src/dome_copilot/core/logs.py` | `registry-copilot/copilot/logs.py` | Logger names start with `dome_copilot` |
-| `src/dome_copilot/providers/caller.py` | `registry-copilot/copilot/providers.py` | No relay, no shared default, no own key flag, no Authorization header without a key, the new address rule, the call time limit comes from the `Caller`, and a local address never goes through a proxy |
+| `src/dome_copilot/providers/caller.py` | `registry-copilot/copilot/providers.py` | No relay, no shared default, no own key flag, no Authorization header without a key, the new address rule, the call time limit comes from the `Caller`, and a local address never goes through a proxy. `KNOWN_PROVIDERS` is gone: `provider_for` reads the profiles from `providers.yml`, whose six v3 hosts keep the v3 values, frozen in `tests/providers/test_catalog.py`, and it also takes a provider id |
 | `src/dome_copilot/providers/address.py` | `registry-copilot/copilot/address.py` | Written again for a local app: https to any host and port, plain http only to this computer and private networks |
 | `src/dome_copilot/draft.py` | `registry-copilot/copilot/app.py` (`_job`) and `upload.py` (limits) | New library entry point in place of the HTTP service |
 | `src/dome_copilot/entry.py` | none | New |
@@ -41,7 +41,9 @@ These are new, and follow parts of v3 that a fix there may change too.
 | `src/dome_copilot/server/static/fonts/` | The Lato subsets that v3 serves. `OFL.txt` is the licence file of `google/fonts`, `ofl/lato/OFL.txt` |
 | `src/dome_copilot/server/static/` | The DOME colours of `registry-ui/src/styles/_tokens.scss` |
 | `src/dome_copilot/registry/client.py` | The token scope of `registry-ws/src/auth/token-scope.ts`, the limits of `registry-ws/src/schema-document/limits.ts` and `entries/dto/inputs.ts`, the token rule of `entries/draft-rules.ts`, and the fill rule of `registry-ui/src/app/core/editor/draft-answers.ts`. One change: a blank answer is not sent |
-| `src/dome_copilot/server/wiring.py`, `envnames.py`, `providers/catalog_stub.py`, `sources/` | None. `sources/` comes from the scripts of the agent skill, which came from `dome-agent-skill` |
+| `src/dome_copilot/providers/providers.yml` | `registry-ws/src/copilot/presets.ts` for the companies, and `KNOWN_PROVIDERS` of `registry-copilot/copilot/providers.py` for the six hosts with profiles. A new company there belongs here too |
+| `src/dome_copilot/server/wiring.py`, `envnames.py`, `providers/catalog.py`, `ollama.py`, `models.py`, `probe.py`, `keys.py`, `mcp/`, `sources/` | None. `sources/` comes from the scripts of the agent skill, which came from `dome-agent-skill` |
+| `src/dome_copilot/registry/client.py` `answers_from_entry` | The website sends no quote that the quote check did not find, so a quote whose evidence says `quoteVerified` false is left out here too |
 
 ## Files that are not ours
 
@@ -63,7 +65,8 @@ These are new, and follow parts of v3 that a fix there may change too.
 | `test_pipeline2.py`, `test_publication.py` | same names | A bad request raises `BadRequest` in place of HTTP 400 |
 | `test_details.py`, `test_vendor.py` | same names | Paths inside the package. `test_vendor.py` also checks the schema files and that the package finds its files |
 | `test_cost.py` | `test_cost.py` | No default model |
-| `test_providers.py` | `test_providers.py` | Relay cases dropped. The step down of a weak host is tested by calling it directly |
-| `test_address.py`, `test_draft.py`, `test_entry.py`, `test_sources.py`, `server/`, `registry/` | none | New |
+| `test_providers.py` | `test_providers.py` | Relay cases dropped. The step down of a weak host is tested by calling it directly. The profiles come from `providers.yml`, and the lifted cases cover the six v3 hosts |
+| `test_pipeline2.py` | `test_pipeline2.py` | Also: the own-key case runs for every fixed host in `providers.yml` |
+| `test_address.py`, `test_draft.py`, `test_entry.py`, `test_sources.py`, `test_check_providers.py`, `providers/`, `server/`, `registry/`, `mcp/` | none | New |
 
 Not lifted: `test_relay.py`, `test_service.py`, `test_settings.py`, `serve.py`, `addresses.json`, and the v3 `test_address.py`, because the parts they test are not here.
