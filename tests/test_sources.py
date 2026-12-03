@@ -226,3 +226,17 @@ def test_a_pmcid_or_pmid_resolves_through_europe_pmc(monkeypatch, given):
     assert found["doi"] == "10.1000/known"
     assert found["pmid"] == "123456"
     assert found["pmcid"] == "PMC7654321"
+
+
+def test_the_open_text_is_tried_again_after_a_fault(monkeypatch):
+    tries = []
+
+    def flaky(url, **_):
+        tries.append(url)
+        if len(tries) == 1:
+            raise httpx.ReadTimeout("slow")
+        return http.Fetched(200, ARTICLE.encode())
+
+    monkeypatch.setattr(fulltext, "get", flaky)
+    assert "Random forest." in fulltext.epmc_text("PMC7654321")
+    assert len(tries) == 2

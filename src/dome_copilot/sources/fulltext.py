@@ -88,11 +88,15 @@ def _write(outdir: str, name: str, data: str | bytes) -> str:
 
 def epmc_text(pmcid: str) -> str | None:
     """The open text of a paper in Europe PMC, or None when it has none."""
-    try:
-        response = get(f"{EPMC_REST}/{pmcid}/fullTextXML", timeout=30)
-    except FAULTS as error:
-        log.info("  [main text] Europe PMC fullTextXML error: %s", type(error).__name__)
-        return None
+    # Europe PMC is sometimes slow for a while, so a fault is tried once more.
+    for attempt in (1, 2):
+        try:
+            response = get(f"{EPMC_REST}/{pmcid}/fullTextXML", timeout=30)
+            break
+        except FAULTS as error:
+            log.info("  [main text] Europe PMC fullTextXML error: %s", type(error).__name__)
+            if attempt == 2:
+                return None
     if response.status == 200 and response.text.strip():
         return strip_xml_tags(response.text)
     log.info("  [main text] Europe PMC fullTextXML not available (status=%s).", response.status)
