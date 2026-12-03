@@ -2,11 +2,22 @@
 
 `dome-copilot mcp` offers the Copilot tools to any agent that speaks the Model Context Protocol (MCP), so the agent can draft a DOME entry without the skill files. It runs on your computer and talks to the agent over standard input and output.
 
-The server is built on the official MCP Python SDK, version 2 (`mcp` 2.3.0, checked on 2 December 2026). Install the app with the `mcp` extra:
+The server is built on the official MCP Python SDK, version 2 (`mcp` 2.3.0, checked on 2 December 2026). The Windows, Linux and macOS builds and the Docker image have it already. With Python, install the app with the `mcp` extra:
 
 ```
 pipx install 'dome-copilot-local[mcp]'
+pipx install './dome_copilot_local-<version>-py3-none-any.whl[mcp]'
 ```
+
+The first line works once the package is on PyPI, and the second with the wheel from a release.
+
+With Docker, the agent starts the image for each session. Pass the settings with `-e`, which takes each value from your environment:
+
+```
+docker run -i --rm -e DOME_COPILOT_REGISTRY_URL -e DOME_COPILOT_REGISTRY_TOKEN -e DOME_COPILOT_KEY_OPENAI ghcr.io/gavinf97/dome-copilot-local dome-copilot mcp
+```
+
+`read_pdf` then sees only the files inside the container, so add `-v "$HOME/papers:/papers:ro"` and give paths under `/papers`.
 
 ## Tools
 
@@ -19,7 +30,7 @@ pipx install 'dome-copilot-local[mcp]'
 | `validate_entry(entry)` | Whether an entry fits DOME schema v1.0.0 with all 21 fields | No |
 | `build_entry(answers, publication, text)` | A v1.0.0 entry and its evidence. A quote counts only if it is found in `text` | No |
 | `save_draft(entry, evidence, dry_run=True)` | Saves the entry as a draft in DOME Registry v3 | Only with `dry_run` false |
-| `list_providers()` | The model providers the app knows | No |
+| `list_providers()` | The model providers in `providers.yml` | No |
 | `draft_with_model(pdf_paths, base_url, model, key_env)` | Runs Copilot with a model you choose | The paper goes to that provider and may cost money |
 
 What the tools do on their own:
@@ -48,6 +59,12 @@ Write a token or key into a config file only when the client cannot read it from
 In each example, `dome-copilot` must be on the `PATH` that the agent sees. If it is not, give the full path, which `which dome-copilot` prints on Linux and macOS and `where dome-copilot` on Windows.
 
 ### Claude Code
+
+```
+claude mcp add dome-copilot -- dome-copilot mcp
+```
+
+That adds the server for the project you are in. To have it in every project, add `--scope user` before the name:
 
 ```
 claude mcp add --transport stdio --scope user dome-copilot -- dome-copilot mcp
@@ -163,4 +180,4 @@ If the server does not start, run `dome-copilot mcp` in a terminal. It waits for
 
 ## For developers
 
-The tools are plain functions in `src/dome_copilot/mcp/tools.py`, and `server.py` registers them with the SDK. `wiring.py` holds the few lines that reach the provider catalogue, the sources and the Registry client. Tests in `tests/mcp/` call the functions directly and use `tests/fake_provider.py` for every model, so they make no network call.
+The tools are plain functions in `src/dome_copilot/mcp/tools.py`, and `server.py` registers them with the SDK. `wiring.py` holds the few lines that reach the provider catalogue, `dome_copilot.sources` and the Registry client. A dry run of `save_draft` shows `registry.working_payload`, which is what a save sends, as `dome-copilot save-draft --dry-run` does. Tests in `tests/mcp/` call the functions directly and use `tests/fake_provider.py` for every model, so they make no network call.

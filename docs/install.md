@@ -54,7 +54,7 @@ The image is at `ghcr.io/gavinf97/dome-copilot-local`. While the repository is p
 
 ### Ollama with Docker
 
-Inside the container, use `http://host.docker.internal:11434/v1` as the address of Ollama on your computer.
+Inside the container, choose Ollama and use `http://host.docker.internal:11434` as its address on your computer.
 
 On Windows and macOS with Docker Desktop this works as it is. On Linux, Ollama listens only on `127.0.0.1` by default, which the container cannot reach. Either install the app with the `.deb` or pipx instead, or start Ollama with `OLLAMA_HOST=0.0.0.0`, which opens it to your network, so check your firewall first.
 
@@ -63,17 +63,19 @@ On Windows and macOS with Docker Desktop this works as it is. On Linux, Ollama l
 Download the wheel from the release, then:
 
 ```sh
-pipx install ./dome_copilot_local-<version>-py3-none-any.whl
+pipx install './dome_copilot_local-<version>-py3-none-any.whl[mcp,keyring]'
 ```
+
+The `mcp` extra adds `dome-copilot mcp`, which offers the Copilot tools to an AI assistant (see `docs/mcp.md`), and `keyring` keeps keys in the keyring of your system. Leave either out if you do not need it. Once the package is on PyPI, the same is `pipx install 'dome-copilot-local[mcp,keyring]'`.
 
 Without pipx, use a virtual environment:
 
 ```sh
 python3 -m venv ~/.venvs/dome-copilot
-~/.venvs/dome-copilot/bin/pip install ./dome_copilot_local-<version>-py3-none-any.whl
+~/.venvs/dome-copilot/bin/pip install './dome_copilot_local-<version>-py3-none-any.whl[mcp,keyring]'
 ```
 
-Keys typed into the page last until the app stops. To keep them in the keyring of your system, such as the macOS Keychain or the Windows Credential Locker, install the wheel with its `keyring` extra: `pipx install './dome_copilot_local-<version>-py3-none-any.whl[keyring]'`.
+Without the `keyring` extra, keys typed into the page last until the app stops. With it they stay in the keyring of your system, such as the macOS Keychain or the Windows Credential Locker. The Windows, Linux and macOS builds and the Docker image have both extras already.
 
 Once the repository is public, pipx can install straight from the release address. While it is private, `gh release download v<version> --repo gavinf97/dome-copilot-local --pattern '*.whl'` fetches the wheel for people with access.
 
