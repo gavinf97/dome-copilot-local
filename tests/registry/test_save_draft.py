@@ -39,7 +39,14 @@ def made(blank=("model/duration",)):
             continue
         value = NULL_TEXT if path == "model/output" else f"Answer for {path}."
         events.append(
-            {"type": "answer", "path": path, "value": value, "quote": "A quote", "page": 2}
+            {
+                "type": "answer",
+                "path": path,
+                "value": value,
+                "quote": "A quote",
+                "page": 2,
+                "quoteVerified": True,
+            }
         )
     events.append({"type": "done", "answers": len(PATHS)})
     draft = build(events, publication={"title": "A paper", "doi": "10.1000/known"})
@@ -134,3 +141,14 @@ def test_a_registry_fault_is_never_a_401_for_the_page(fake):
     with pytest.raises(ServiceError) as raised:
         asyncio.run(RealServices().registry_save(SITE, "drs_" + "Z" * 43, [], {"doi": "x"}, run))
     assert raised.value.status != 401
+
+
+def test_a_quote_that_was_not_found_is_not_sent():
+    from dome_copilot.registry import working_payload
+
+    entry, evidence = made()
+    path = next(iter(evidence["fields"]))
+    evidence["fields"][path]["quoteVerified"] = False
+    sent = {a["path"]: a for a in working_payload(entry, evidence)["answers"]}
+    assert "quote" not in sent.get(path, {})
+    assert "page" not in sent.get(path, {})
