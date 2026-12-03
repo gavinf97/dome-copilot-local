@@ -35,6 +35,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .. import envnames
+from ..resources import data
 from . import labels
 from .services import (
     NULL_TEXT,
@@ -52,7 +53,8 @@ from .settings import BadSettings, SettingsStore
 
 log = logging.getLogger("dome_copilot.server")
 
-STATIC = Path(__file__).parent / "static"
+# Through importlib.resources, as every file that ships with the app, so a frozen app finds it.
+STATIC = Path(str(data("server", "static")))
 MB = 1024 * 1024
 MAX_FILE = 20 * MB
 MAX_TOTAL = 200 * MB
@@ -618,8 +620,14 @@ def serve(
         services or default_services(demo), token=token, port=chosen, settings=settings
     )
     address = f"http://127.0.0.1:{chosen}/#token={token}"
+    # No websockets: the guard refuses them, so uvicorn need not load a websocket library.
     config = uvicorn.Config(
-        app, log_level="warning", access_log=False, server_header=False, date_header=False
+        app,
+        log_level="warning",
+        access_log=False,
+        server_header=False,
+        date_header=False,
+        ws="none",
     )
     server = uvicorn.Server(config)
 
