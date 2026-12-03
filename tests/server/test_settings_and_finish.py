@@ -1,7 +1,9 @@
 """Settings never give a key back, and the Finish screen gets its files and its draft."""
 
+import base64
 import json
 
+import pypdfium2 as pdfium
 import pytest
 
 from dome_copilot.server.services import NULL_TEXT, PATHS
@@ -125,7 +127,7 @@ FINISH = {
 }
 
 
-def test_export_gives_the_document_evidence_and_report(client):
+def test_export_gives_the_document_evidence_report_and_table(client):
     body = FINISH | {"answers": answers(edited="dataset/splits")}
     data = client.post("/api/export", json=body).json()
     entry = data["entry"]
@@ -138,8 +140,19 @@ def test_export_gives_the_document_evidence_and_report(client):
     assert splits["edited"] is True
     assert splits["quote"] is None
     assert data["evidence"]["fields"]["model/output"]["quoteVerified"] is False
-    assert "20 of 21" in data["report"]
-    assert data["files"]["entry"] == "dome-10-1234-marbles-2025-7.json"
+    report = base64.b64decode(data["report"], validate=True)
+    assert report.startswith(b"%PDF")
+    document = pdfium.PdfDocument(report)
+    text = "".join(document[i].get_textpage().get_text_range() for i in range(len(document)))
+    document.close()
+    assert "Sorting marbles" in text
+    assert "20 of 21" in text
+    assert len(data["table"].splitlines()) == 22
+    assert data["files"] == {
+        "entry": "dome-10-1234-marbles-2025-7.json",
+        "report": "dome-10-1234-marbles-2025-7-report.pdf",
+        "table": "dome-10-1234-marbles-2025-7.tsv",
+    }
 
 
 @pytest.mark.parametrize(

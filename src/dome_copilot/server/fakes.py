@@ -338,7 +338,6 @@ class FakeServices:
         return Exported(
             entry=report.document(answers, publication),
             evidence=report.evidence(answers, run),
-            report=report.markdown(answers, publication, run),
         )
 
     async def registry_test(self, registry_url: str, token: str) -> RegistryCheck:

@@ -118,7 +118,6 @@ class RunInfo:
 class Exported:
     entry: dict[str, Any]
     evidence: dict[str, Any]
-    report: str
 
 
 @dataclass(frozen=True)
@@ -172,7 +171,7 @@ class Services(Protocol):
     async def export(
         self, answers: list[Answer], publication: Mapping[str, str], run: RunInfo
     ) -> Exported:
-        """A DOME v1.0.0 document, its evidence and a short Markdown report."""
+        """A DOME v1.0.0 document and its evidence. The server makes the report and table."""
         ...
 
     async def registry_test(self, registry_url: str, token: str) -> RegistryCheck:
