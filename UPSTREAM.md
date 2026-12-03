@@ -31,6 +31,18 @@ git diff e555901b06b98d26ab4ad401d026820686d4c0d5 HEAD -- registry-copilot/copil
 
 Not lifted: `app.py`, `upload.py`, `server.py`, `settings.py`, `relay.py`, `address.py`, `__main__.py`. They belong to the Registry service, its shared key, Docker secrets and the relay for typed addresses.
 
+## Written here against v3
+
+These are new, and follow parts of v3 that a fix there may change too.
+
+| Here | Follows in v3 |
+|---|---|
+| `src/dome_copilot/server/labels.py` | The words of `registry-ui/src/app/core/dome/fields.ts`, copied so the page asks the same questions as the website |
+| `src/dome_copilot/server/static/fonts/` | The Lato subsets that v3 serves. `OFL.txt` is the licence file of `google/fonts`, `ofl/lato/OFL.txt` |
+| `src/dome_copilot/server/static/` | The DOME colours of `registry-ui/src/styles/_tokens.scss` |
+| `src/dome_copilot/registry/client.py` | The token scope of `registry-ws/src/auth/token-scope.ts`, the limits of `registry-ws/src/schema-document/limits.ts` and `entries/dto/inputs.ts`, the token rule of `entries/draft-rules.ts`, and the fill rule of `registry-ui/src/app/core/editor/draft-answers.ts`. One change: a blank answer is not sent |
+| `src/dome_copilot/server/wiring.py`, `envnames.py`, `providers/catalog_stub.py`, `sources/` | None. `sources/` comes from the scripts of the agent skill, which came from `dome-agent-skill` |
+
 ## Files that are not ours
 
 | Here | From v3 | Changes |
@@ -52,6 +64,6 @@ Not lifted: `app.py`, `upload.py`, `server.py`, `settings.py`, `relay.py`, `addr
 | `test_details.py`, `test_vendor.py` | same names | Paths inside the package. `test_vendor.py` also checks the schema files and that the package finds its files |
 | `test_cost.py` | `test_cost.py` | No default model |
 | `test_providers.py` | `test_providers.py` | Relay cases dropped. The step down of a weak host is tested by calling it directly |
-| `test_address.py`, `test_draft.py`, `test_entry.py` | none | New |
+| `test_address.py`, `test_draft.py`, `test_entry.py`, `test_sources.py`, `server/`, `registry/` | none | New |
 
 Not lifted: `test_relay.py`, `test_service.py`, `test_settings.py`, `serve.py`, `addresses.json`, and the v3 `test_address.py`, because the parts they test are not here.

@@ -13,12 +13,21 @@ DOME Copilot on a person's own computer. It reads a machine learning paper, asks
 | `src/dome_copilot/draft.py` | The library entry point: checks a request, runs pipeline 1 or 2, sends events to `emit` |
 | `src/dome_copilot/entry.py` | Turns the events of a run into a v1.0.0 document, checked against the schema, and a separate evidence file |
 | `src/dome_copilot/core/` | The Copilot core from v3: PDF reading in its own process, hostile paper checks, prompts, parsing, quote matching, details, cost limit, both pipelines |
-| `src/dome_copilot/providers/` | `caller.py` sends one question to a model. `address.py` decides which model addresses may be called |
+| `src/dome_copilot/providers/` | `caller.py` sends one question to a model. `address.py` decides which model addresses may be called. `catalog_stub.py` is the provider list for the page until `providers.yml` replaces it |
+| `src/dome_copilot/server/` | `dome-copilot serve`: the local FastAPI server on 127.0.0.1 and its page in `static/`, with no build step. `app.py` guards Host, Origin and the start-up token. It calls the rest of the package only through `services.py`, which `wiring.py` fills with the real modules and `fakes.py` with stand-ins for tests and `--demo`. `docs/local-api.md` is the contract with the page |
+| `src/dome_copilot/registry/` | The client for DOME Registry v3 personal tokens: makes and fills drafts, never submits, leaves out blank answers and anything a person wrote |
+| `src/dome_copilot/sources/` | A paper's details from a DOI, PMID or PMCID, and its open text, from public services that need no key. The skill scripts call these when the package is installed |
+| `src/dome_copilot/envnames.py` | Every environment variable the app reads, and the one rule for a provider's key: `DOME_COPILOT_KEY_<ID>` |
 | `src/dome_copilot/vendor/dome-copilot/` | IFCA prompts and questionnaire, Apache-2.0, with a lock file of sha256 sums |
 | `src/dome_copilot/schema/` | DOME schema v1.0.0 and the details schema, each with a lock file |
 | `src/dome_copilot/resources.py` | Finds the files above through `importlib.resources`, never by a path from the repository root |
-| `src/dome_copilot/cli.py` | The `dome-copilot` command: `run`, `validate`, and the hidden `--pdf-worker` that a frozen app uses to read a PDF. Each command adds its own subparser through `COMMANDS` |
-| `tests/` | `fake_provider.py` stands in for every model, `make_pdf.py` makes invented papers |
+| `src/dome_copilot/cli.py` | The `dome-copilot` command: `serve`, `run`, `validate`, `save-draft`, and the hidden `--pdf-worker` that a frozen app uses to read a PDF. Each command adds its own subparser through `COMMANDS`, and the ones still to come are in `COMING` |
+| `tests/` | `fake_provider.py` stands in for every model, `make_pdf.py` makes invented papers. `tests/server/` and `tests/registry/` test the server and the Registry client, with `tests/registry/fake_registry.py` in place of the Registry |
+| `skill/dome-agent-skill/` | The DOME agent skill for any agent, with its own scripts, references and tests. `SKILL.md` is its one set of instructions |
+| `GEMINI.md`, `gemini-extension.json`, `.cursor/rules/`, `.claude-plugin/` | Entry points of the skill for Gemini CLI, Cursor and Claude Code. The block at the end of this file is the one for Codex and other agents. `check_entry_points.py` keeps them in step |
+| `packaging/` | Dockerfile and compose file, the PyInstaller spec (one folder), the `.deb` script, the one-line installers and `.env.example` |
+| `docs/` | `install.md`, `local-api.md`, `registry.md` and `limits.md` |
+| `.github/` | CI, the release and image workflows that run on a version tag, and dependabot |
 
 The events follow `contracts/copilot-events.md` in DOME Registry v3.
 
@@ -33,7 +42,15 @@ scripts/heavy.sh .venv/bin/pip install -e '.[dev]'
 scripts/heavy.sh .venv/bin/python -m pytest
 ```
 
-Run tests in one process. Do not add pytest-xdist.
+The root run collects `tests/` only. The skill has its own conftest, so check it apart, with its requirements installed:
+
+```
+.venv/bin/python skill/dome-agent-skill/scripts/check_entry_points.py
+.venv/bin/python skill/dome-agent-skill/scripts/build_field_guide.py --check
+scripts/heavy.sh .venv/bin/python -m pytest skill/dome-agent-skill/tests
+```
+
+Ruff leaves out `skill/`, which keeps its own style. Run tests in one process. Do not add pytest-xdist.
 
 CI in `.github/workflows/ci.yml` runs the same checks on Python 3.11, 3.12 and 3.13. Write for Python 3.11: no `type X =`, no generic `def f[T]`, no quotes of the same kind inside an f-string, and no library call newer than 3.11. Ruff has `target-version = "py311"` and flags the syntax.
 
@@ -48,6 +65,8 @@ CI in `.github/workflows/ci.yml` runs the same checks on Python 3.11, 3.12 and 3
 - The words of pipeline 1 are locked by a test. Change pipeline 2 instead, with its `PROMPT_VERSION`.
 - Plain http goes only to this computer and private networks. Change `providers/address.py` and `tests/test_address.py` together.
 - Files that ship with the app are read through `resources.data()`, so they are found in a wheel and in a frozen app.
+- The server never returns 401 for a fault of a provider or the Registry, because the page reads 401 as its own start-up token being refused.
+- A Registry token is read from the environment or the keyring, never from the command line, and never shown.
 - Before a fix to a lifted file, check whether v3 has it already, and note it in `UPSTREAM.md`.
 
 ## Writing
