@@ -22,3 +22,10 @@ The first version, not yet released.
 - A quote with an escaped character in the open text of a paper, such as `p &lt; 0.05`, is now found.
 - A download from a public service stops at 25 MB or after two minutes in all.
 - The PDF reader's process is stopped only while it still runs, so no other program is hit.
+- An answer copied from the example in the prompt is left out, and so is a reply that puts one short text, such as a model's name, in four or more fields. Honest answers such as "Not reported." may be in any number of fields.
+- A run with no answer whose quote was found in the paper ends with a warning that the draft is of no use, and `dome-copilot run` saves the files and exits with code 6.
+- `dome-copilot validate --evidence evidence.json` also says how many fields have an answer and how many of those have a quote found in the paper.
+- A run stops with a clear message when the model read far fewer tokens than were sent, as Ollama's OpenAI-compatible address does when it cuts a paper to fit 4,096 tokens.
+- `dome-copilot run` fills the title, authors, journal, year and identifiers from a DOI, PMID or PMCID given as the paper, with `--id`, or printed on the first pages of the PDF. `--no-publication` leaves them empty, and a lookup that fails is only a warning.
+- An address at Ollama's port 11434 typed without `--provider` uses Ollama's own API, which sets the context for each paper.
+- [docs/models.md](docs/models.md) has a table of the models tried so far on one paper, and advice on the size of a local model.
