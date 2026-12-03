@@ -216,3 +216,21 @@ def test_a_quote_that_was_not_found_is_not_sent():
     sent = {a["path"]: a for a in working_payload(entry, evidence)["answers"]}
     assert "quote" not in sent.get(path, {})
     assert "page" not in sent.get(path, {})
+
+
+def test_saving_the_same_paper_again_asks_for_the_draft_id(files, fake, monkeypatch, capsys):
+    monkeypatch.setenv("DOME_COPILOT_REGISTRY_URL", SITE)
+    monkeypatch.setenv("DOME_COPILOT_REGISTRY_TOKEN", TOKEN)
+    assert save_draft(files) == 0
+    capsys.readouterr()
+    assert save_draft(files) == 2
+    err = capsys.readouterr().err
+    assert "already has an entry" in err
+    assert "e1" in err
+    assert "--entry-id" in err
+    assert list(fake.entries) == ["e1"]
+    assert save_draft(files, "--entry-id", "e1") == 0
+    assert capsys.readouterr().out.strip() == f"{SITE}/submit/e1"
+    assert list(fake.entries) == ["e1"]
+    assert save_draft(files, "--allow-duplicate") == 0
+    assert list(fake.entries) == ["e1", "e2"]

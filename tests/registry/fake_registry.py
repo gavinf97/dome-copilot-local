@@ -148,7 +148,13 @@ class FakeRegistry:
             found = PAPERS.get(body.get("identifier", ""))
             if not found:
                 return _bad(422, "We found no paper.", problems=[{"path": "identifier"}])
-            return httpx.Response(200, json={"publication": found, "duplicates": []})
+            # Like the Registry, the entries already made for the same paper.
+            same = [
+                {"id": e.id, "title": str(e.publication.get("title", ""))}
+                for e in self.entries.values()
+                if found.get("doi") and e.publication.get("doi") == found.get("doi")
+            ]
+            return httpx.Response(200, json={"publication": found, "duplicates": same})
         if method == "POST" and path == "/api/entries":
             return self.create(body, account)
         entry_id = path.split("/")[3]

@@ -212,6 +212,16 @@ def _add_save_draft(commands: Any) -> None:
         help=f"the address of the Registry, {envnames.REGISTRY_URL} if not given",
     )
     found.add_argument(
+        "--entry-id",
+        metavar="ID",
+        help="fill this draft of yours in place of making a new one, as save-draft printed it",
+    )
+    found.add_argument(
+        "--allow-duplicate",
+        action="store_true",
+        help="make a new draft even when the Registry already has an entry for the paper",
+    )
+    found.add_argument(
         "--dry-run",
         action="store_true",
         help="print what would be sent, and send nothing",
@@ -430,7 +440,18 @@ def _save_draft(args: argparse.Namespace) -> int:
         return BAD_REQUEST
     try:
         with registry.RegistryClient(site, token) as client:
-            result = client.save_entry(document, evidence)
+            if args.entry_id is None and not args.allow_duplicate:
+                others = _entries_for_paper(client, document)
+                if others:
+                    say("The Registry already has an entry for this paper, so nothing was saved:")
+                    for other in others:
+                        say(f"  {other['id']} {other['title']}")
+                    say(
+                        "Run again with --entry-id to fill your draft, or with --allow-duplicate "
+                        "to make another."
+                    )
+                    return BAD_REQUEST
+            result = client.save_entry(document, evidence, entry_id=args.entry_id)
     except (registry.BadAddress, registry.BadToken, registry.InvalidInput) as error:
         say(error.message)
         return BAD_REQUEST
@@ -447,6 +468,29 @@ def _save_draft(args: argparse.Namespace) -> int:
     say("Check and accept the answers on that page, then submit the entry there.")
     print(result.url)
     return DONE
+
+
+def _entries_for_paper(client: Any, document: dict[str, Any]) -> list[dict[str, str]]:
+    """The entries the Registry already has for the paper of the document, by its identifier."""
+    from . import registry
+
+    publication = document.get("publication")
+    publication = publication if isinstance(publication, dict) else {}
+    for name in ("doi", "pmid", "pmcid"):
+        identifier = publication.get(name)
+        if not isinstance(identifier, str) or not identifier.strip():
+            continue
+        try:
+            found = client.resolve(identifier)
+        except (registry.NotFound, registry.Unprocessable):
+            continue
+        listed = found.get("duplicates") if isinstance(found, dict) else None
+        return [
+            {"id": str(d.get("id", "")), "title": str(d.get("title", ""))}
+            for d in listed or []
+            if isinstance(d, dict)
+        ]
+    return []
 
 
 def _key(args: argparse.Namespace, provider: str | None = None) -> str | None:
