@@ -193,3 +193,36 @@ def test_escaped_characters_in_the_xml_become_the_characters_of_the_paper():
     assert "&gt;" not in text
     finder = QuoteFinder([[text]])
     assert finder.find("Accuracy rose (p < 0.05) and recall stayed >= 0.9", 0, 1) == (0, 1)
+
+
+EUROPE_PMC_SEARCH = {
+    "https://www.ebi.ac.uk/europepmc/webservices/rest/search": (
+        200,
+        {
+            "resultList": {
+                "result": [
+                    {
+                        "title": "A paper",
+                        "authorList": {"author": [{"lastName": "Lovelace", "firstName": "Ada"}]},
+                        "journalInfo": {"journal": {"title": "Journal of Tests"}},
+                        "pubYear": "2024",
+                        "pmid": "123456",
+                        "pmcid": "PMC7654321",
+                        "doi": "10.1000/known",
+                    }
+                ]
+            }
+        },
+    ),
+}
+
+
+@pytest.mark.parametrize("given", ["PMC7654321", "123456"])
+def test_a_pmcid_or_pmid_resolves_through_europe_pmc(monkeypatch, given):
+    # Europe PMC gives the DOI back, which once clashed with the DOI the lookup started from.
+    stub(monkeypatch, EUROPE_PMC_SEARCH)
+    found = lookup.publication(given)
+    assert found["title"] == "A paper"
+    assert found["doi"] == "10.1000/known"
+    assert found["pmid"] == "123456"
+    assert found["pmcid"] == "PMC7654321"

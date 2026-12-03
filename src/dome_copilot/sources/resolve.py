@@ -106,7 +106,7 @@ def get_ids_from_pmc_converter(
 # Sources of the details
 
 
-def _record(source: str, doi: str, **values: str) -> dict[str, str]:
+def _record(source: str, doi: str, /, **values: str) -> dict[str, str]:
     found = {"title": "", "authors": "", "journal": "", "year": "", "pmid": "", "pmcid": ""}
     return {**found, **values, "doi": values.get("doi", doi), "source": source}
 
@@ -265,6 +265,8 @@ def get_europe_pmc_metadata(
         response = get(
             "https://www.ebi.ac.uk/europepmc/webservices/rest/search",
             params={"query": query, "format": "json", "resultType": "core"},
+            # Its search sometimes takes over 20 seconds, so it gets longer than the others.
+            timeout=30.0,
         )
         if response.status != 200:
             return None
