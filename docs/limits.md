@@ -38,4 +38,4 @@ The app checks these before it sends anything, so a save that breaks one sends n
 
 ## Using the app with no Registry
 
-The app works without a Registry account. At the end of a run, download the DOME JSON file, which follows DOME schema v1.0.0, and a short report. Keep the file, share it, or save it as a draft later with `dome-copilot save-draft`.
+The app works without a Registry account. At the end of a run, download the DOME JSON file, which follows DOME schema v1.0.0, a PDF report with the quote and page behind each answer, and a table of the answers in a TSV file. Keep the file, share it, or save it as a draft later with `dome-copilot save-draft`.

@@ -137,12 +137,13 @@ Up to 21 answers, each path once. An edited answer keeps no quote. Answers:
              "model": {}, "evaluation": {} },
   "evidence": { "fields": { "dataset/splits": { "quote": "...", "page": 2, "document": 0,
                                                 "quoteVerified": true, "edited": false } } },
-  "report": "# DOME Copilot draft: ...",
-  "files": { "entry": "dome-<doi>.json", "evidence": "dome-<doi>-evidence.json",
-             "report": "dome-<doi>-report.md" } }
+  "report": "JVBERi0xLjMK...",
+  "table": "section\tfield\tquestion\tanswer\tquote\tpage\tquote found\tedited\n...",
+  "files": { "entry": "dome-<doi>.json", "report": "dome-<doi>-report.pdf",
+             "table": "dome-<doi>.tsv" } }
 ```
 
-`entry` fits DOME schema v1.0.0. The page turns each part into a download.
+`entry` fits DOME schema v1.0.0. `report` is the PDF report in base64: the paper, the model, the counts, then each answer with its quote, its page and whether the quote was found or the answer edited, and Copilot's notes. `table` is UTF-8 text with a header and one line for each of the 21 fields, with tabs and line breaks inside a value turned into spaces, and a `'` before a value that starts with `=`, `+`, `-` or `@` so a spreadsheet does not read it as a formula. The page downloads `entry`, `report` and `table`. `evidence` is not offered on the page, as it is not part of the entry, but it stays in the answer, and `dome-copilot run --evidence` and the save to the Registry still use it.
 
 ### `POST /api/registry/test`
 

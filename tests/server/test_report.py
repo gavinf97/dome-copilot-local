@@ -30,7 +30,7 @@ def answers() -> list[Answer]:
         for path in PATHS
     ]
     out[1] = Answer(PATHS[1], "Split\tby hand\nin two\r\nparts", "a quote", 2, edited=True)
-    out[2] = Answer(PATHS[2], "=HYPERLINK(1)", "line one\nline two three", 4, 0, True)
+    out[2] = Answer(PATHS[2], "=HYPERLINK(1)", "line one\nline two\u2028three", 4, 0, True)
     out[-1] = Answer(PATHS[-1], NULL_TEXT)
     return out
 
@@ -38,9 +38,7 @@ def answers() -> list[Answer]:
 def pdf_text(data: bytes) -> str:
     document = pdfium.PdfDocument(data)
     try:
-        return "\n".join(
-            document[i].get_textpage().get_text_range() for i in range(len(document))
-        )
+        return "\n".join(document[i].get_textpage().get_text_range() for i in range(len(document)))
     finally:
         document.close()
 

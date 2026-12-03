@@ -101,7 +101,7 @@ def _notes(answers: list[Answer], run: RunInfo) -> list[str]:
 
 TABLE_COLUMNS = ("section", "field", "question", "answer", "quote", "page", "quote found", "edited")
 # Every character that could end a line or a cell, so each row stays one line.
-_BREAKS = re.compile(r"[\t\n\v\f\r\x1c-\x1e\x85  ]+")
+_BREAKS = re.compile(r"[\t\n\v\f\r\x1c-\x1e\x85\u2028\u2029]+")
 
 
 def _cell(value: object) -> str:
@@ -145,7 +145,7 @@ TINT = (233, 240, 244)
 POSITIVE = (27, 122, 77)
 CAUTION = (138, 85, 8)
 # Control characters other than a new line, which a PDF cannot show.
-_CONTROL = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f  ]")
+_CONTROL = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029]")
 
 
 def _plain(text: str) -> str:
@@ -274,7 +274,7 @@ def pdf(answers: list[Answer], publication: Mapping[str, str], run: RunInfo) -> 
                 if answer.edited:
                     text("Edited by a person, so the quote is not kept.", 9, CAUTION)
                 elif answer.quote:
-                    text(f"“{answer.quote.strip()}”", 9.5, MUTED, indent=5)
+                    text(f"\u201c{answer.quote.strip()}\u201d", 9.5, MUTED, indent=5)
                     status = "found in the paper" if answer.quote_verified else "not found"
                     where = f"Page {answer.page}" if answer.page else ""
                     if where and answer.document:
@@ -290,5 +290,5 @@ def pdf(answers: list[Answer], publication: Mapping[str, str], run: RunInfo) -> 
             heading("Notes from Copilot")
             for note in notes:
                 doc.ln(1)
-                text(f"•  {note}", 10)
+                text(f"\u2022  {note}", 10)
         return bytes(doc.output())

@@ -45,7 +45,7 @@ To try a model on your own computer with Ollama:
 dome-copilot serve
 ```
 
-This opens the page in your browser at an address on `127.0.0.1`. It takes you through the model, the paper, the run, a check of each answer beside its quote, and the download or save. Add `--demo` to look around with invented answers and no model. Press Ctrl+C in the terminal to stop it.
+This opens the page in your browser at an address on `127.0.0.1`. It takes you through the model, the paper, the run, a check of each answer beside its quote, and the download or save. You can download the DOME JSON file, a PDF report with each answer, its quote and its page, and the same as a table in a TSV file. Add `--demo` to look around with invented answers and no model. Press Ctrl+C in the terminal to stop it.
 
 ### The command line
 
