@@ -77,6 +77,18 @@ Every word a person reads follows the v3 style: plain words, British spelling, n
 
 The development computer has 15 GB of memory and has frozen when builds ran together. Keep to one heavy command at a time, do not start Docker while other work runs, and commit each small working step.
 
+## Skills
+
+Upkeep tasks are written as skills. Read the file and follow its steps when a task matches. Stop where a step says **STOP** and ask the person.
+
+| Skill | Path | Use for |
+|---|---|---|
+| add-provider | `.claude/skills/add-provider/SKILL.md` | A provider not yet in the catalogue, or one whose API changed |
+| providers-refresh | `.claude/skills/providers-refresh/SKILL.md` | Checking providers' documents and model lists, never with a paid call |
+| run-local | `.claude/skills/run-local/SKILL.md` | Starting, checking and stopping the app |
+| release | `.claude/skills/release/SKILL.md` | Preparing a version, up to the tag |
+| copilot-eval-local | `.claude/skills/copilot-eval-local/SKILL.md` | Comparing models on checked papers, after approval for paid runs |
+
 <!-- dome-agent-skill:start -->
 ## DOME agent skill (`dome-agent-skill`)
 

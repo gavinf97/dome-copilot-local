@@ -1,3 +1,5 @@
+Read [AGENTS.md](AGENTS.md) first: it holds the rules of this repository and lists the upkeep skills in `.claude/skills/`.
+
 <!-- dome-agent-skill:start -->
 ## DOME agent skill (`dome-agent-skill`)
 
