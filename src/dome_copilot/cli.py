@@ -44,6 +44,7 @@ CANCELLED = 130
 # Fatal error codes of a run that come from the files given, not from the model.
 INPUT_CODES = frozenset({"bad_pdf", "no_text", "too_long"})
 
+
 def say(line: str) -> None:
     print(line, file=sys.stderr, flush=True)
 
