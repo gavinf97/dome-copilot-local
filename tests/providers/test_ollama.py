@@ -237,3 +237,10 @@ def test_faults_map_to_codes_without_ollamas_words(status, body, code):
     error = ollama.fault(status, body)
     assert error.code == code
     assert "cudaMalloc" not in error.message
+
+
+def test_a_server_error_points_to_the_ollama_log():
+    error = ollama.fault(500, b'{"error": "something broke inside"}')
+    assert error.code == "provider_down"
+    assert "Ollama log" in error.message
+    assert "something broke" not in error.message

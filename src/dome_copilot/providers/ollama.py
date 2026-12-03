@@ -88,6 +88,13 @@ def fault(status: int, body: bytes, base_url: str = DEFAULT_URL) -> RunError:
         )
     if status == 400 and "does not support" in words:
         return RunError("internal", "This model cannot answer in this way, so choose another.")
+    if status >= 500:
+        # Ollama runs on this computer, so waiting for it does not help as it does for a service.
+        return RunError(
+            "provider_down",
+            "Ollama stopped with an error while it was answering, so try again, and if it happens "
+            "again, read the Ollama log or choose a smaller model.",
+        )
     return _common_fault(status, body)
 
 
