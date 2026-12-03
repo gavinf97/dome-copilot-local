@@ -1,0 +1,6 @@
+# Reviewed false alarms: made-up keys and tokens in tests, none of them real.
+bb192866c8af035d4b82f82b8325c37d83a3f4ad:tests/server/test_guard.py:generic-api-key:213
+2e17495631278bd3d5972e15a35b15a4e9619c2e:tests/mcp/test_tools.py:generic-api-key:465
+521c69609840edde87a4402ba7ec1294c1451ce1:tests/server/test_wiring.py:generic-api-key:86
+bd01b9b1c4c1f11d247c9fac5c677fb366217d8d:tests/server/test_settings_and_finish.py:generic-api-key:12
+bd01b9b1c4c1f11d247c9fac5c677fb366217d8d:tests/server/test_settings_and_finish.py:generic-api-key:13

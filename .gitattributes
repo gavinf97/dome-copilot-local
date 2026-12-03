@@ -1,0 +1,9 @@
+# Keep LF line endings on every system. The bundled schema and prompts are checked against
+# SHA-256 hashes in their lock files, and a CRLF checkout on Windows would break those checks.
+* text=auto eol=lf
+*.pdf binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+*.svg text eol=lf
