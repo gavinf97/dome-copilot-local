@@ -2,7 +2,7 @@
 #   docker build -f packaging/Dockerfile -t dome-copilot-local .
 # Start it with packaging/docker-compose.yml, which publishes the page on 127.0.0.1 only.
 
-FROM python:3.13-slim AS build
+FROM python:3.15-slim AS build
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /src
 COPY pyproject.toml README.md LICENSE NOTICE ./
@@ -16,7 +16,7 @@ RUN python -m pip wheel --no-deps --wheel-dir /dist . \
  && /opt/venv/bin/python -m compileall -q /opt/venv \
  && /opt/venv/bin/pip uninstall -y pip
 
-FROM python:3.13-slim
+FROM python:3.15-slim
 # DOME_COPILOT_HOST makes the app listen on every address inside the container, which it never
 # does by default. Only the port that compose publishes on 127.0.0.1 reaches it.
 ENV PYTHONDONTWRITEBYTECODE=1 \
