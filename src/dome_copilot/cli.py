@@ -5,13 +5,12 @@
     dome-copilot providers list [--local]
     dome-copilot providers models ID [--base-url URL]
     dome-copilot providers test ID --model NAME [--base-url URL] [--key-env VAR]
+    dome-copilot mcp
     dome-copilot validate entry.json
     dome-copilot save-draft entry.json --evidence evidence.json [--registry URL] [--dry-run]
 
 Each command is a function that adds its own subparser and sets `handler`, and is listed in
-COMMANDS. A handler takes the parsed arguments and returns the exit code. The commands in COMING
-are not wired yet: to wire one, write its adder, put it in COMMANDS and take its name out of
-COMING.
+COMMANDS. A handler takes the parsed arguments and returns the exit code.
 
 The modules that do the work are imported inside the handlers, so that `--pdf-worker` and
 `--version` start quickly.
@@ -44,11 +43,6 @@ CANCELLED = 130
 
 # Fatal error codes of a run that come from the files given, not from the model.
 INPUT_CODES = frozenset({"bad_pdf", "no_text", "too_long"})
-
-COMING = {
-    "mcp": "Offer Copilot to an AI assistant as an MCP server.",
-}
-
 
 def say(line: str) -> None:
     print(line, file=sys.stderr, flush=True)
@@ -234,9 +228,18 @@ def _add_providers(commands: Any) -> None:
     tested.set_defaults(handler=_providers_test)
 
 
-def _add_coming(commands: Any, name: str, about: str) -> None:
-    found = commands.add_parser(name, help=about, description=about)
-    found.set_defaults(handler=_coming)
+def _add_mcp(commands: Any) -> None:
+    found = commands.add_parser(
+        "mcp",
+        allow_abbrev=False,
+        help="Offer Copilot to an AI assistant as an MCP server.",
+        description=(
+            "Run the Copilot tools as an MCP server on stdin and stdout, for an AI assistant that "
+            "starts it. It needs the mcp extra: pip install 'dome-copilot-local[mcp]'. See "
+            "docs/mcp.md."
+        ),
+    )
+    found.set_defaults(handler=_mcp)
 
 
 COMMANDS: list[Callable[[Any], None]] = [
@@ -245,6 +248,7 @@ COMMANDS: list[Callable[[Any], None]] = [
     _add_validate,
     _add_save_draft,
     _add_providers,
+    _add_mcp,
 ]
 
 
@@ -258,8 +262,6 @@ def parser() -> argparse.ArgumentParser:
     commands = found.add_subparsers(dest="command", metavar="COMMAND")
     for add in COMMANDS:
         add(commands)
-    for name, about in COMING.items():
-        _add_coming(commands, name, about)
     return found
 
 
@@ -278,9 +280,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     return chosen.handler(chosen)
 
 
-def _coming(_: argparse.Namespace) -> int:
-    say("Coming in this release: not wired yet")
-    return BAD_REQUEST
+def _mcp(_: argparse.Namespace) -> int:
+    from .mcp.server import main as serve_mcp
+
+    return serve_mcp()
 
 
 def _serve(args: argparse.Namespace) -> int:

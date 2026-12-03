@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from dome_copilot import __version__, cli
+from dome_copilot import __version__
 from dome_copilot.cli import main
 from dome_copilot.core.fields import PATHS
 from dome_copilot.entry import validate
@@ -184,10 +184,11 @@ def test_validate(fake, files, capsys):
     assert main(["validate", str(files / "missing.json")]) == 2
 
 
-@pytest.mark.parametrize("name", sorted(cli.COMING))
-def test_commands_still_to_come_say_so(capsys, name):
-    assert main([name]) == 2
-    assert capsys.readouterr().err.strip() == "Coming in this release: not wired yet"
+def test_mcp_starts_the_server(monkeypatch):
+    from dome_copilot.mcp import server
+
+    monkeypatch.setattr(server, "main", lambda: 7)
+    assert main(["mcp"]) == 7
 
 
 def test_serve_passes_its_options_on(monkeypatch, capsys):
