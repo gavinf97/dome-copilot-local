@@ -707,7 +707,8 @@ def serve(
     if host not in ("127.0.0.1", "localhost", "::1"):
         print(f"DOME Copilot listens on {host}, so keep the port closed to other computers.")
     print(f"DOME Copilot is at {address}")
-    print("Keep this window open while you use it, and press Ctrl+C to stop.")
+    # Flushed, so the address shows at once in a log or a service manager too.
+    print("Keep this window open while you use it, and press Ctrl+C to stop.", flush=True)
     if open_browser:
         threading.Thread(target=opener, daemon=True).start()
     server.run(sockets=[sock])

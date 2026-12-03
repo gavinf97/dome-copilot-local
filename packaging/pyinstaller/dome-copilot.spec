@@ -57,7 +57,8 @@ datas += copy_metadata("keyring")
 hiddenimports = sorted(
     set(collect_submodules("dome_copilot"))
     | set(collect_submodules("uvicorn"))
-    | set(collect_submodules("mcp"))
+    # mcp.cli is the SDK's own command line, which needs typer, and Copilot does not use it.
+    | set(collect_submodules("mcp", filter=lambda name: not name.startswith("mcp.cli")))
     | set(collect_submodules("keyring"))
     | {"dome_copilot.core.pdfworker"}
 )
