@@ -4,7 +4,7 @@ title: "DOME Copilot Local"
 abstract: "DOME Copilot on your own computer, with the model of your choice. It drafts the 21 DOME answers for a machine learning paper, each with a quote from the paper, as a DOME schema v1.0.0 entry that a person checks and can save to DOME Registry as a draft."
 type: software
 license: MIT
-version: 0.1.0.dev0
+version: 0.1.0rc1
 # Updated at each release, together with version, as the release skill says.
 date-released: 2026-12-03
 repository-code: "https://github.com/gavinf97/dome-copilot-local"
