@@ -52,7 +52,7 @@ Ollama starts most models with 4,096 tokens on a computer with less than 24 GB o
 
 A larger context uses more memory. If Ollama says it ran out of memory, choose a smaller model, close other programs, or set a lower context limit in the model settings. Copilot also tells Ollama not to drop the start of a long prompt, so a paper is never cut without a message.
 
-Ollama's own OpenAI-compatible address, `http://localhost:11434/v1`, is in the list as Ollama, OpenAI-compatible address. Use it only if the Ollama entry does not work, because it cannot set the context size, so long papers may not fit.
+Ollama's own OpenAI-compatible address, `http://localhost:11434/v1`, is in the list as Ollama, OpenAI-compatible address. Use it only if the Ollama entry does not work, because it cannot set the context size, so long papers may not fit. The page offers the Ollama entry first, and on the command line `--base-url http://localhost:11434` or `http://localhost:11434/v1` without `--provider` uses the Ollama entry too. Give `--provider ollama-v1` to use the OpenAI-compatible address.
 
 When a service reports that the model read far fewer tokens than Copilot sent, the server cut the prompt to fit a small context window, and the answers would rest on part of the paper. Copilot then stops the run and says how many tokens were read and sent. Choose the Ollama entry in place of the OpenAI-compatible address, set a larger context in the server, or choose a model with a larger context.
 

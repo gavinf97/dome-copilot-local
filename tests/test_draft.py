@@ -226,3 +226,22 @@ def test_a_cut_prompt_stops_the_run_and_counts_the_call(fake):
     assert "context window of the model is too small" in errors[0]["message"]
     assert of(events, "usage")[-1]["inputTokens"] == 2 * 2051
     assert not of(events, "done")
+
+
+@pytest.mark.parametrize(
+    "address", ["http://localhost:11434", "http://localhost:11434/v1", "http://127.0.0.1:11434/v1"]
+)
+def test_an_ollama_address_uses_the_native_api(address):
+    chosen = model(address, "gemma3:4b")
+    assert (chosen.provider.id, chosen.provider.adapter) == ("ollama", "ollama")
+    assert chosen.provider.base_url == address.removesuffix("/v1")
+
+
+def test_the_openai_address_of_ollama_is_used_only_when_asked_for():
+    chosen = model("http://localhost:11434/v1", "gemma3:4b", provider="ollama-v1")
+    assert (chosen.provider.adapter, chosen.provider.base_url) == (
+        "openai",
+        "http://localhost:11434/v1",
+    )
+    other = model("http://localhost:8080/v1", "m-1")
+    assert (other.provider.id, other.provider.adapter) == ("custom", "openai")

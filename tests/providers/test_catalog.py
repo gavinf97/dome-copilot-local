@@ -226,3 +226,10 @@ def test_a_provider_is_chosen_by_its_id():
     )
     with pytest.raises(address.Refused, match="pick one from the list"):
         provider_for(provider_id="nobody")
+
+
+def test_the_page_offers_the_native_ollama_entry_first():
+    # The page selects the first entry on this computer when nothing is saved yet.
+    local = [e for e in load().entries if e.local]
+    assert (local[0].id, local[0].adapter) == ("ollama", "ollama")
+    assert [e.id for e in local].index("ollama-v1") > 0

@@ -85,8 +85,12 @@ def model(
     """A model at a typed address, with the profile of its host when the host is a known one.
 
     `provider` is the id of an entry in providers.yml, whose profile is then used, with the typed
-    address where the entry allows one. `cap` is the context limit for Ollama.
+    address where the entry allows one. Without one, a local address at Ollama's port 11434 gets
+    the native Ollama entry, even when typed with /v1. `cap` is the context limit for Ollama.
     """
+    if provider is None and _ollama_port(base_url):
+        # Ollama's /v1 address cannot set the context size, so its own API is used.
+        provider = "ollama"
     try:
         found = provider_for(base_url, provider_id=provider)
     except Refused as refused:
@@ -98,6 +102,15 @@ def model(
     ):
         raise BadRequest(f"The context limit must be a whole number of tokens from {MIN_CAP:,}.")
     return Model(found, name, key, thinking, run_seconds, call_seconds, cap)
+
+
+def _ollama_port(base_url: str) -> bool:
+    """True for an address on this computer or network at the port that Ollama listens on."""
+    try:
+        found = address.check(base_url)
+    except Refused:
+        return False
+    return found.local and found.port == caller.OLLAMA_PORT
 
 
 def _seconds(value: Any, what: str) -> float | None:
