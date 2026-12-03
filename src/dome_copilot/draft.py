@@ -1,6 +1,7 @@
 """Draft DOME answers from a paper. The one entry point for the server, the command line and tests.
 
     found = model("http://localhost:11434/v1", "qwen3:8b")
+    found = model("", "gemma4", provider="ollama")  # a provider in providers.yml, by its id
     await draft(found, emit, pdfs=[paper_bytes])
 
 `emit` receives each event as a dict, in the shape of contracts/copilot-events.md in DOME
@@ -23,10 +24,12 @@ from .core import run as core_run
 from .core.cost import Ledger, now_utc, rate_for
 from .core.details import schema as details_schema
 from .core.errors import RunError
-from .core.pdf import has_magic
+from .core.pdf import MAX_CHARACTERS, has_magic, read_paper
 from .core.pipeline2 import make, prompt_version
 from .core.run import Job
 from .providers import Caller, Provider, Refused, address, caller, new_http_client, provider_for
+from .providers.ollama import OllamaCaller
+from .providers.probe import context_tokens, fits
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 
@@ -40,6 +43,9 @@ DEFAULT_PIPELINE = "2"
 RUN_SECONDS_ENV = "DOME_COPILOT_RUN_SECONDS"
 CALL_SECONDS_ENV = "DOME_COPILOT_CALL_SECONDS"
 MAX_SECONDS = 7 * 24 * 60 * 60
+# The context limit a person may set for Ollama, in tokens.
+MIN_CAP = 4096
+MAX_CAP = 10_000_000
 
 
 class BadRequest(ValueError):
@@ -61,6 +67,8 @@ class Model:
     # The longest a run and one call may take. None takes the default for the address.
     run_seconds: float | None = None
     call_seconds: float | None = None
+    # The most context, in tokens, that Ollama may use, set because of the memory of the computer.
+    cap: int | None = None
 
 
 def model(
@@ -71,15 +79,25 @@ def model(
     thinking: bool = False,
     run_seconds: float | None = None,
     call_seconds: float | None = None,
+    provider: str | None = None,
+    cap: int | None = None,
 ) -> Model:
-    """A model at a typed address, with the profile of its host when the host is a known one."""
+    """A model at a typed address, with the profile of its host when the host is a known one.
+
+    `provider` is the id of an entry in providers.yml, whose profile is then used, with the typed
+    address where the entry allows one. `cap` is the context limit for Ollama.
+    """
     try:
-        provider = provider_for(base_url)
+        found = provider_for(base_url, provider_id=provider)
     except Refused as refused:
         raise BadRequest(refused.message) from None
     _seconds(run_seconds, "The run time limit")
     _seconds(call_seconds, "The call time limit")
-    return Model(provider, name, key, thinking, run_seconds, call_seconds)
+    if cap is not None and (
+        isinstance(cap, bool) or not isinstance(cap, int) or not MIN_CAP <= cap <= MAX_CAP
+    ):
+        raise BadRequest(f"The context limit must be a whole number of tokens from {MIN_CAP:,}.")
+    return Model(found, name, key, thinking, run_seconds, call_seconds, cap)
 
 
 def _seconds(value: Any, what: str) -> float | None:
@@ -134,6 +152,28 @@ def time_limits(
         or (caller.LOCAL_CALL_SECONDS if local else caller.CALL_SECONDS)
     )
     return run, call
+
+
+def _caller(client: httpx.AsyncClient, chosen: Model, call_limit: float) -> Any:
+    """The native Ollama caller for the ollama adapter, which sets the context for each paper."""
+    if chosen.provider.adapter == "ollama":
+        return OllamaCaller(
+            client,
+            chosen.provider,
+            chosen.key,
+            chosen.name,
+            thinking=chosen.thinking,
+            cap=chosen.cap,
+            seconds=call_limit,
+        )
+    return Caller(
+        client,
+        chosen.provider,
+        chosen.key,
+        chosen.name,
+        thinking=chosen.thinking,
+        call_seconds=call_limit,
+    )
 
 
 def version(pipeline: str = DEFAULT_PIPELINE) -> str:
@@ -218,14 +258,7 @@ async def draft(
     client = http or new_http_client(call_limit)
     try:
         try:
-            asker = Caller(
-                client,
-                chosen.provider,
-                chosen.key,
-                chosen.name,
-                thinking=chosen.thinking,
-                call_seconds=call_limit,
-            )
+            asker = _caller(client, chosen, call_limit)
         except Refused as refused:
             raise BadRequest(refused.message) from None
         except RunError as error:
@@ -254,3 +287,76 @@ async def draft(
     finally:
         if own_client:
             await client.aclose()
+
+
+async def context_of(chosen: Model, http: httpx.AsyncClient | None = None) -> int | None:
+    """The most context the model takes, within its cap, where the service says it."""
+    from .providers.catalog import load
+
+    try:
+        kind = load().get(chosen.provider.id).list_models
+    except KeyError:
+        kind = "openai"
+    local = address.check(chosen.provider.base_url).local
+    own_client = http is None
+    client = http or new_http_client(60)
+    try:
+        found = await context_tokens(client, chosen.provider, chosen.key, chosen.name, kind, local)
+    finally:
+        if own_client:
+            await client.aclose()
+    limits = [n for n in (found, chosen.cap) if n]
+    return min(limits) if limits else None
+
+
+async def _characters(pdfs: Sequence[bytes], gate: asyncio.Semaphore) -> int | None:
+    """The length of the text of the files, as a run reads them. None when one cannot be read."""
+    total = 0
+    with tempfile.TemporaryDirectory(prefix="dome-copilot-") as folder:
+        for number, data in enumerate(pdfs):
+            path = Path(folder) / f"{number}.pdf"
+            path.write_bytes(bytes(data))
+            try:
+                async with gate:
+                    found = await read_paper(path)
+            except RunError:
+                return None if number == 0 else total
+            finally:
+                path.unlink(missing_ok=True)
+            total += sum(len(page) for page in found.pages)
+            if total >= MAX_CHARACTERS:
+                return MAX_CHARACTERS
+    return total
+
+
+async def choose_pipeline(
+    chosen: Model,
+    pipeline: str = DEFAULT_PIPELINE,
+    *,
+    pdfs: Sequence[bytes] = (),
+    text: str | None = None,
+    pdf_gate: asyncio.Semaphore | None = None,
+    http: httpx.AsyncClient | None = None,
+) -> tuple[str, str | None]:
+    """The pipeline that suits this paper in this model, and a sentence when it was changed.
+
+    When the service says how much context the model takes, the paper is measured with
+    providers.probe.fits(). A paper that leaves too little room for one long answer is drafted
+    one section at a time with pipeline 1. Raises BadRequest, with how many tokens it needs, when
+    the paper does not fit at all. Without a known context the pipeline stays as asked.
+    """
+    context = await context_of(chosen, http)
+    if context is None:
+        return pipeline, None
+    if text is not None:
+        size: int | None = len(text)
+    else:
+        size = await _characters(pdfs, pdf_gate or asyncio.Semaphore(1))
+    if size is None:
+        return pipeline, None  # The run itself says why the paper cannot be read.
+    found = fits(size, context)
+    if found.choice == "too_small":
+        raise BadRequest(found.message)
+    if found.choice == "pipeline1_sections" and pipeline == "2":
+        return "1", found.message
+    return pipeline, None

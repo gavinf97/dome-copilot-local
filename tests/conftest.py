@@ -5,7 +5,8 @@ from typing import Any
 import pytest
 
 from dome_copilot.draft import Model, draft
-from dome_copilot.providers import KNOWN_PROVIDERS, provider_for
+from dome_copilot.providers import provider_for
+from dome_copilot.providers.catalog import load
 
 from .fake_provider import FakeProvider
 from .make_pdf import paper
@@ -20,6 +21,16 @@ def no_proxy(monkeypatch):
     """The fake provider is on this computer, and a proxy set for the person must not get it."""
     for name in PROXIES:
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def no_keyring(monkeypatch):
+    """Keys are kept in memory in tests, so the keyring of this computer is never read."""
+    from dome_copilot.providers import keys
+    from dome_copilot.server import settings
+
+    monkeypatch.setattr(keys, "default_keys", keys.MemoryKeys)
+    monkeypatch.setattr(settings, "default_keys", keys.MemoryKeys)
 
 
 @pytest.fixture
@@ -39,11 +50,12 @@ class Runner:
     def __init__(self, fake: FakeProvider, pipeline: str = "1") -> None:
         self.fake = fake
         self.pipeline = pipeline
-        self.known = {k: replace(p, base_url=fake.url) for k, p in KNOWN_PROVIDERS.items()}
+        known = load().known_by_host()
+        self.known = {k: replace(p, base_url=fake.url) for k, p in known.items()}
 
     def model(self, provider: str, base: str | None, name: str | None, key: str | None) -> Model:
         if provider == "default":
-            deepseek = replace(KNOWN_PROVIDERS["api.deepseek.com"], base_url=self.fake.url)
+            deepseek = self.known["api.deepseek.com"]
             return Model(deepseek, "deepseek-flash", PRICED_KEY)
         assert base is not None
         assert name is not None

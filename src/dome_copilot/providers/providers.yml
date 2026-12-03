@@ -1,0 +1,424 @@
+# Model services that DOME Copilot can fill in with one press.
+#
+# Each entry was checked against the service's own documents on the date below. The URLs used
+# are in docs/models.md. There are no model lists here, because they go out of date: the app asks
+# the service for its models, and `suggested` is only a starting point with the date it was seen.
+#
+# Fields
+#   id          short name, lower case
+#   label       name shown to people
+#   adapter     openai (chat completions), anthropic (messages) or ollama (native /api/chat)
+#   base_url    address without /chat/completions. {word} is a part the person fills in.
+#   json_mode   json_schema, json_object, or auto (start at json_schema and step down when refused)
+#   tokens_field  max_tokens, max_completion_tokens, or num_predict for ollama
+#   extra_body  fields added to every request
+#   key         required, optional or none
+#   key_url     where a person makes a key
+#   local       true when the model runs on the person's own computer or network
+#   list_models openai (GET {base}/models), ollama (GET /api/tags) or none
+#   notes       one plain sentence for people
+#   suggested   optional: a model name and the date it was checked
+#   docs        the page the facts were checked on
+
+checked: "2026-12-02"
+
+providers:
+  # Models on your own computer
+  - id: ollama
+    label: Ollama
+    adapter: ollama
+    base_url: http://localhost:11434
+    json_mode: auto
+    tokens_field: num_predict
+    extra_body: {keep_alive: 10m, options: {temperature: 0}}
+    key: none
+    key_url: ""
+    local: true
+    list_models: ollama
+    notes: Copilot sets the context size for each paper, which the Ollama /v1 address cannot do.
+    suggested: {model: gemma4, checked: "2026-12-02"}
+    docs: https://docs.ollama.com/api/chat
+
+  - id: ollama-v1
+    label: Ollama, OpenAI-compatible address
+    adapter: openai
+    base_url: http://localhost:11434/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: none
+    key_url: ""
+    local: true
+    list_models: openai
+    notes: Use this only if the Ollama entry does not work, because this address cannot set the context size, so a long paper may not fit.
+    docs: https://docs.ollama.com/api/openai-compatibility
+
+  - id: lmstudio
+    label: LM Studio
+    adapter: openai
+    base_url: http://localhost:1234/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: optional
+    key_url: ""
+    local: true
+    list_models: openai
+    notes: Start the server in the Developer tab and set the context length when you load the model.
+    docs: https://lmstudio.ai/docs/developer/openai-compat
+
+  - id: llamacpp
+    label: llama.cpp server
+    adapter: openai
+    base_url: http://localhost:9931/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: optional
+    key_url: ""
+    local: true
+    list_models: openai
+    notes: Start llama-server with --alias and a context size such as -c 32768, and change the port if you set another one.
+    docs: https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md
+
+  - id: vllm
+    label: vLLM
+    adapter: openai
+    base_url: http://localhost:8000/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: optional
+    key_url: ""
+    local: true
+    list_models: openai
+    notes: The key is the one given to vllm serve with --api-key, if any.
+    docs: https://docs.vllm.ai/en/latest/serving/online_serving/openai_compatible_server/
+
+  - id: jan
+    label: Jan
+    adapter: openai
+    base_url: http://localhost:1337/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: optional
+    key_url: ""
+    local: true
+    list_models: openai
+    notes: Turn on the local API server in Jan's settings first.
+    docs: https://docs.jan.ai/desktop/api-server
+
+  # Cloud services with their own key
+  - id: openai
+    label: OpenAI
+    adapter: openai
+    base_url: https://api.openai.com/v1
+    json_mode: json_schema
+    tokens_field: max_completion_tokens
+    extra_body: {}
+    key: required
+    key_url: https://platform.openai.com/api-keys
+    local: false
+    list_models: openai
+    notes: ""
+    docs: https://developers.openai.com/api/docs/guides/structured-outputs
+
+  - id: anthropic
+    label: Anthropic
+    adapter: anthropic
+    base_url: https://api.anthropic.com/v1
+    json_mode: json_schema
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://platform.claude.com/settings/keys
+    local: false
+    list_models: openai
+    notes: ""
+    suggested: {model: claude-sonnet-5-5, checked: "2026-12-02"}
+    docs: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+
+  - id: gemini
+    label: Google Gemini
+    adapter: openai
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    json_mode: json_schema
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://aistudio.google.com/apikey
+    local: false
+    list_models: openai
+    notes: Google calls its OpenAI-compatible address a beta.
+    docs: https://aistudio.google.com/docs/openai
+
+  - id: mistral
+    label: Mistral
+    adapter: openai
+    base_url: https://api.mistral.ai/v1
+    json_mode: json_object
+    tokens_field: max_tokens
+    extra_body: {temperature: 0}
+    key: required
+    key_url: https://console.mistral.ai/api-keys
+    local: false
+    list_models: openai
+    notes: ""
+    docs: https://docs.mistral.ai/api/endpoint/chat
+
+  - id: deepseek
+    label: DeepSeek
+    adapter: openai
+    base_url: https://api.deepseek.com
+    json_mode: json_object
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://platform.deepseek.com/api_keys
+    local: false
+    list_models: openai
+    notes: ""
+    suggested: {model: deepseek-flash, checked: "2026-11-30"}
+    docs: https://api-docs.deepseek.com/guides/json_mode
+
+  - id: xai
+    label: xAI Grok
+    adapter: openai
+    base_url: https://api.x.ai/v1
+    json_mode: auto
+    tokens_field: max_completion_tokens
+    extra_body: {}
+    key: required
+    key_url: https://console.x.ai
+    local: false
+    list_models: openai
+    notes: xAI still serves chat completions but calls them deprecated.
+    docs: https://docs.grok.com/developers/rest-api-reference/inference/chat-completions
+
+  - id: openrouter
+    label: OpenRouter
+    adapter: openai
+    base_url: https://openrouter.ai/api/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://openrouter.ai/settings/keys
+    local: false
+    list_models: openai
+    notes: Some models on OpenRouter take a schema only as a hint.
+    docs: https://openrouter.ai/docs/guides/features/structured-outputs
+
+  - id: groq
+    label: Groq
+    adapter: openai
+    base_url: https://api.groq.com/openai/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://console.groq.com/keys
+    local: false
+    list_models: openai
+    notes: Only a few Groq models follow a schema strictly, and the others give plain JSON.
+    suggested: {model: openai/gpt-oss-120b, checked: "2026-12-02"}
+    docs: https://console.groq.com/docs/structured-outputs
+
+  - id: together
+    label: Together AI
+    adapter: openai
+    base_url: https://api.together.ai/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://api.together.ai/settings/api-keys
+    local: false
+    list_models: openai
+    notes: ""
+    docs: https://docs.together.ai/docs/json-mode
+
+  - id: huggingface
+    label: Hugging Face
+    adapter: openai
+    base_url: https://router.huggingface.co/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://huggingface.co/settings/tokens
+    local: false
+    list_models: openai
+    notes: Use a fine-grained token that may make calls to Inference Providers.
+    docs: https://huggingface.co/docs/inference-providers/index
+
+  - id: fireworks
+    label: Fireworks AI
+    adapter: openai
+    base_url: https://api.fireworks.ai/inference/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://app.fireworks.ai/settings/users/api-keys
+    local: false
+    list_models: openai
+    notes: ""
+    docs: https://docs.fireworks.ai/structured-responses/structured-response-formatting
+
+  - id: cerebras
+    label: Cerebras
+    adapter: openai
+    base_url: https://api.cerebras.ai/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://cloud.cerebras.ai
+    local: false
+    list_models: openai
+    notes: ""
+    suggested: {model: gpt-oss-120b, checked: "2026-12-02"}
+    docs: https://inference-docs.cerebras.ai/resources/openai
+
+  - id: nvidia
+    label: NVIDIA
+    adapter: openai
+    base_url: https://integrate.api.nvidia.com/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://build.nvidia.com/settings/api-keys
+    local: false
+    list_models: openai
+    notes: ""
+    docs: https://docs.api.nvidia.com/nim/reference/llm-apis
+
+  - id: zai
+    label: Z.ai GLM
+    adapter: openai
+    base_url: https://api.z.ai/api/paas/v4
+    json_mode: json_object
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://z.ai/manage-apikey/apikey-list
+    local: false
+    list_models: none
+    notes: Z.ai gives plain JSON only on some GLM models, and its documents name no model list.
+    docs: https://docs.z.ai/api-reference/llm/chat-completion
+
+  - id: qwen
+    label: Alibaba Qwen
+    adapter: openai
+    base_url: https://dashscope-intl.aliyuncs.com/compatible-mode/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://modelstudio.console.alibabacloud.com
+    local: false
+    list_models: none
+    notes: A key works only in the region where it was made, and Alibaba now prefers the address of your own workspace, which you can type as a custom address.
+    docs: https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope
+
+  - id: kimi
+    label: Moonshot Kimi
+    adapter: openai
+    base_url: https://api.moonshot.ai/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://platform.moonshot.ai/console/api-keys
+    local: false
+    list_models: openai
+    notes: ""
+    docs: https://platform.kimi.ai/docs/api/chat
+
+  - id: minimax
+    label: MiniMax
+    adapter: openai
+    base_url: https://api.minimax.io/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://platform.minimax.io/user-center/basic-information/interface-key
+    local: false
+    list_models: none
+    notes: ""
+    docs: https://platform.minimax.io/docs/api-reference/text-openai-api
+
+  - id: cohere
+    label: Cohere
+    adapter: openai
+    base_url: https://api.cohere.ai/compatibility/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://dashboard.cohere.com/api-keys
+    local: false
+    list_models: none
+    notes: ""
+    docs: https://docs.cohere.com/docs/compatibility-api
+
+  - id: azure
+    label: Azure OpenAI
+    adapter: openai
+    base_url: https://{resource}.openai.azure.com/openai/v1
+    json_mode: json_schema
+    tokens_field: max_completion_tokens
+    extra_body: {}
+    key: required
+    key_url: https://ai.azure.com
+    local: false
+    list_models: none
+    notes: Type the name of your resource, and use your deployment name as the model name.
+    docs: https://learn.microsoft.com/en-us/azure/ai-foundry/openai/api-version-lifecycle
+
+  - id: bedrock
+    label: Amazon Bedrock
+    adapter: openai
+    base_url: https://bedrock-runtime.{region}.amazonaws.com/openai/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://console.aws.amazon.com/bedrock
+    local: false
+    list_models: none
+    notes: This works only with a Bedrock API key on the OpenAI-compatible address, because Copilot cannot sign requests with AWS access keys.
+    docs: https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html
+
+  - id: ai4eosc
+    label: AI4EOSC
+    adapter: openai
+    base_url: https://vllm.cloud.ai4eosc.eu
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://ai4eosc.eu
+    local: false
+    list_models: openai
+    notes: Type the full address you were given, including its path.
+    docs: https://ai4eosc.eu
+
+  # Any other OpenAI-compatible address
+  - id: custom
+    label: Other address
+    adapter: openai
+    base_url: ""
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: optional
+    key_url: ""
+    local: false
+    list_models: openai
+    notes: Any address that answers OpenAI chat completions, on the internet with https or on your own network.
+    docs: ""

@@ -228,6 +228,9 @@
         ? 'Change it only if your provider gave you another address'
         : 'The address of any OpenAI-compatible API, starting with https://';
     $('provider-notes').textContent = p.notes || '';
+    $('cap-field').hidden = p.adapter !== 'ollama';
+    $('cap').value = state.settings.contextCap ? String(state.settings.contextCap) : '';
+    setError($('cap'), 'cap-problem', '');
     $('model').value = keepSaved ? state.settings.model || '' : '';
     $('model-list').replaceChildren();
     $('model-count').textContent = '';
@@ -269,7 +272,15 @@
     const key = $('key').value.trim();
     if (key) body.key = key;
     if (withModel) body.model = $('model').value.trim();
+    const cap = capValue();
+    if (p.adapter === 'ollama' && cap) body.contextCap = cap;
     return body;
+  }
+
+  // The context limit for Ollama: a whole number from 4096, or null when the field is empty.
+  function capValue() {
+    const text = $('cap').value.trim();
+    return /^[0-9]{4,8}$/.test(text) && Number(text) >= 4096 ? Number(text) : null;
   }
 
   async function loadModels(quiet) {
@@ -302,6 +313,11 @@
       setError($('key'), 'key-problem', `Add your ${p.label} key`);
       ok = false;
     } else setError($('key'), 'key-problem', '');
+    if (p.adapter === 'ollama' && $('cap').value.trim() && !capValue()) {
+      setError($('cap'), 'cap-problem', 'Add a whole number of tokens from 4096, or leave it empty');
+      $('cap').closest('details').open = true;
+      ok = false;
+    } else setError($('cap'), 'cap-problem', '');
     if (!$('model').value.trim()) {
       setError($('model'), 'model-problem', 'Add the name of the model');
       ok = false;
@@ -347,6 +363,7 @@
       baseUrl: $('base-url').value.trim(),
       pipeline: document.querySelector('input[name="pipeline"]:checked').value,
     };
+    if (p.adapter === 'ollama') change.contextCap = capValue();
     const key = $('key').value.trim();
     if (key) change.keys = { [p.id]: key };
     try {

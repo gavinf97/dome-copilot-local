@@ -40,6 +40,8 @@ class ModelChoice:
     model: str
     base_url: str
     key: str = field(default="", repr=False)
+    # The context limit for Ollama, in tokens, set because of the memory of the computer.
+    cap: int | None = None
 
 
 @dataclass(frozen=True)
@@ -139,7 +141,7 @@ class Services(Protocol):
     demo: bool
 
     def list_providers(self) -> list[dict[str, Any]]:
-        """The catalogue: id, label, adapter, base_url, key, key_url, local, notes."""
+        """The catalogue: id, label, adapter, base_url, key, key_url, local, notes, key_env."""
         ...
 
     async def list_models(self, provider: str, base_url: str, key: str) -> list[str]:

@@ -1,7 +1,10 @@
 """The `dome-copilot` command.
 
     dome-copilot serve [--port N] [--host HOST] [--no-browser]
-    dome-copilot run PAPER.pdf [SUPPLEMENT.pdf ...] --base-url URL --model NAME
+    dome-copilot run PAPER.pdf [SUPPLEMENT.pdf ...] (--provider ID | --base-url URL) --model NAME
+    dome-copilot providers list [--local]
+    dome-copilot providers models ID [--base-url URL]
+    dome-copilot providers test ID --model NAME [--base-url URL] [--key-env VAR]
     dome-copilot validate entry.json
     dome-copilot save-draft entry.json --evidence evidence.json [--registry URL] [--dry-run]
 
@@ -43,7 +46,6 @@ CANCELLED = 130
 INPUT_CODES = frozenset({"bad_pdf", "no_text", "too_long"})
 
 COMING = {
-    "providers": "List the model providers Copilot knows.",
     "mcp": "Offer Copilot to an AI assistant as an MCP server.",
 }
 
@@ -85,10 +87,14 @@ def _add_run(commands: Any) -> None:
         allow_abbrev=False,
         help="Draft a DOME entry from a paper.",
         description=(
-            "Draft a DOME entry from a paper. The key is read from the environment variable "
-            f"named by --key-env, or from {KEY_ENV}, and never from the command line, so that "
-            "it stays out of your shell history. Exit codes: 0 done, 2 a bad request, 3 not a "
-            "machine learning paper, 4 a fault of the model or provider, 130 cancelled."
+            "Draft a DOME entry from a paper. Choose the model service with --provider, one of "
+            "`dome-copilot providers list`, or type its address with --base-url, or both for an "
+            "entry that runs at another address. The key is read from the environment variable "
+            "named by --key-env. Without it, a --provider key saved by the page comes first, then "
+            f"DOME_COPILOT_KEY_<ID> in the environment or a .env file, then {KEY_ENV}. A key is "
+            "never read from the command line, so that it stays out of your shell history. Exit "
+            "codes: 0 done, 2 a bad request, 3 not a machine learning paper, 4 a fault of the "
+            "model or provider, 130 cancelled."
         ),
         epilog=(
             "A model on your own computer or network may take 3 hours a run and 30 minutes a "
@@ -99,9 +105,16 @@ def _add_run(commands: Any) -> None:
     found.add_argument(
         "pdfs", nargs="+", type=Path, metavar="PDF", help="the paper, then any supplements"
     )
-    found.add_argument("--base-url", required=True, metavar="URL", help="the address of the model")
+    found.add_argument("--provider", metavar="ID", help="the id of a provider in the list")
+    found.add_argument("--base-url", metavar="URL", help="the address of the model")
     found.add_argument("--model", required=True, metavar="NAME", help="the name of the model")
     found.add_argument("--key-env", metavar="VAR", help="the environment variable with the key")
+    found.add_argument(
+        "--context-limit",
+        type=int,
+        metavar="TOKENS",
+        help="for Ollama, the most context it may use, if it runs out of memory",
+    )
     found.add_argument(
         "--pipeline",
         choices=("1", "2"),
@@ -176,12 +189,63 @@ def _add_save_draft(commands: Any) -> None:
     found.set_defaults(handler=_save_draft)
 
 
+def _add_providers(commands: Any) -> None:
+    found = commands.add_parser(
+        "providers",
+        allow_abbrev=False,
+        help="List the model providers Copilot knows, their models, or test one.",
+        description=(
+            "The model providers in providers.yml. A key is read from the keyring where the page "
+            "saved it, then from DOME_COPILOT_KEY_<ID> in the environment or a .env file, and "
+            "never from the command line. Exit codes: 0 done, 2 a bad request, 4 a fault of the "
+            "model or provider."
+        ),
+    )
+    actions = found.add_subparsers(dest="action", metavar="ACTION", required=True)
+    listed = actions.add_parser(
+        "list", allow_abbrev=False, help="list the providers", description="List the providers."
+    )
+    listed.add_argument(
+        "--local", action="store_true", help="only the ones that run on your own computer"
+    )
+    listed.set_defaults(handler=_providers_list)
+    models = actions.add_parser(
+        "models",
+        allow_abbrev=False,
+        help="list the models of a provider",
+        description="Ask a provider which models it has now.",
+    )
+    models.add_argument("provider", metavar="ID", help="the id of the provider")
+    models.add_argument("--base-url", metavar="URL", help="another address for it")
+    models.set_defaults(handler=_providers_models, key_env=None)
+    tested = actions.add_parser(
+        "test",
+        allow_abbrev=False,
+        help="send one short question to a model",
+        description=(
+            "Send one short question to a model and say whether it answers, how it gives JSON "
+            "and how much context it takes. On a paid service this costs a few hundred tokens."
+        ),
+    )
+    tested.add_argument("provider", metavar="ID", help="the id of the provider")
+    tested.add_argument("--model", required=True, metavar="NAME", help="the name of the model")
+    tested.add_argument("--base-url", metavar="URL", help="another address for it")
+    tested.add_argument("--key-env", metavar="VAR", help="the environment variable with the key")
+    tested.set_defaults(handler=_providers_test)
+
+
 def _add_coming(commands: Any, name: str, about: str) -> None:
     found = commands.add_parser(name, help=about, description=about)
     found.set_defaults(handler=_coming)
 
 
-COMMANDS: list[Callable[[Any], None]] = [_add_serve, _add_run, _add_validate, _add_save_draft]
+COMMANDS: list[Callable[[Any], None]] = [
+    _add_serve,
+    _add_run,
+    _add_validate,
+    _add_save_draft,
+    _add_providers,
+]
 
 
 def parser() -> argparse.ArgumentParser:
@@ -305,18 +369,12 @@ def _save_draft(args: argparse.Namespace) -> int:
         return BAD_REQUEST
     try:
         site = registry.registry_address(address)
-        answers = registry.answers_from_entry(document, evidence)
+        payload = registry.working_payload(document, evidence)
     except registry.RegistryError as error:
         say(error.message)
         return BAD_REQUEST
     if args.dry_run:
-        plan = {
-            "registry": site,
-            "publication": registry.clean_publication(document.get("publication")),
-            "answers": [a.payload() for a in answers if a.value.strip()],
-            "blank": [a.path for a in answers if not a.value.strip()],
-        }
-        print(json.dumps(plan, indent=2, ensure_ascii=False))
+        print(json.dumps({"registry": site, **payload}, indent=2, ensure_ascii=False))
         say("Nothing was sent, because this was a dry run.")
         return DONE
     token = os.environ.get(envnames.REGISTRY_TOKEN, "").strip()
@@ -344,9 +402,19 @@ def _save_draft(args: argparse.Namespace) -> int:
     return DONE
 
 
-def _key(args: argparse.Namespace) -> str | None:
-    """The key from the environment. None after a message when it cannot be found."""
+def _key(args: argparse.Namespace, provider: str | None = None) -> str | None:
+    """The key from the environment, or the provider's own. None after a message when it cannot
+    be found."""
     if args.key_env is None:
+        if provider:
+            from .providers.keys import KeyStore, KeyStoreError
+
+            try:
+                found = KeyStore().get(provider)
+            except KeyStoreError:
+                found = None
+            if found is not None:
+                return found.reveal()
         return os.environ.get(KEY_ENV, "")
     # The value is never shown, in case it is the key itself.
     if not ENV_NAME.fullmatch(args.key_env):
@@ -433,11 +501,21 @@ def _run(args: argparse.Namespace) -> int:
         if path is not None and not path.parent.is_dir():
             say(f"The folder for {path} does not exist, so create it or choose another.")
             return BAD_REQUEST
-    key = _key(args)
+    if not args.provider and not args.base_url:
+        say("Choose the model service with --provider or --base-url.")
+        return BAD_REQUEST
+    key = _key(args, args.provider)
     if key is None:
         return BAD_REQUEST
     try:
-        chosen = model(args.base_url, args.model, key, thinking=args.thinking)
+        chosen = model(
+            args.base_url or "",
+            args.model,
+            key,
+            thinking=args.thinking,
+            provider=args.provider,
+            cap=args.context_limit,
+        )
     except BadRequest as bad:
         say(bad.message)
         return BAD_REQUEST
@@ -462,7 +540,7 @@ def _run(args: argparse.Namespace) -> int:
             events_file.close()
     if code is not None:
         return code
-    return _write(args, progress, address.check(args.base_url).host)
+    return _write(args, progress, address.check(chosen.provider.base_url).host)
 
 
 def _draft(
@@ -517,3 +595,99 @@ def _write(args: argparse.Namespace, progress: Progress, host: str) -> int:
     if cost is not None:
         say(f"The run cost about {cost:.4f} US dollars.")
     return DONE
+
+
+def _providers_list(args: argparse.Namespace) -> int:
+    from .providers.catalog import load
+
+    keys = {"required": "key needed", "optional": "key optional", "none": "no key"}
+    for entry in load().entries:
+        if args.local and not entry.local:
+            continue
+        where = entry.base_url or "an address you type"
+        print(f"{entry.id:<12} {entry.label:<36} {keys[entry.key]:<13} {where}")
+    return DONE
+
+
+def _provider_and_key(args: argparse.Namespace) -> tuple[Any, str] | None:
+    """The catalogue entry and the key. None after a message."""
+    from .providers.catalog import load
+
+    try:
+        entry = load().get(args.provider)
+    except KeyError:
+        say(f"No provider has the id {args.provider[:64]!r}, see `dome-copilot providers list`.")
+        return None
+    key = _key(args, entry.id)
+    return (entry, key) if key is not None else None
+
+
+def _providers_models(args: argparse.Namespace) -> int:
+    from .core.errors import RunError
+    from .providers import Refused, address, models, new_http_client
+
+    found = _provider_and_key(args)
+    if found is None:
+        return BAD_REQUEST
+    entry, key = found
+    try:
+        base = entry.address(args.base_url or "")
+    except Refused as refused:
+        say(refused.message)
+        return BAD_REQUEST
+
+    async def ask() -> Any:
+        async with new_http_client(models.LIST_SECONDS) as http:
+            return await models.list_models(
+                http,
+                entry.list_models,
+                base,
+                key,
+                adapter=entry.adapter,
+                local=address.check(base).local,
+            )
+
+    try:
+        listed = asyncio.run(ask())
+    except RunError as error:
+        say(error.message)
+        return MODEL_FAULT
+    for info in listed.models:
+        context = f"  {info.context_tokens:,} tokens" if info.context_tokens else ""
+        print(f"{info.id}{context}")
+    if not listed.models:
+        say("The provider listed no models, so type the model name.")
+    return DONE
+
+
+def _providers_test(args: argparse.Namespace) -> int:
+    from .draft import BadRequest, model
+    from .providers import address, new_http_client, probe
+
+    found = _provider_and_key(args)
+    if found is None:
+        return BAD_REQUEST
+    entry, key = found
+    try:
+        chosen = model(args.base_url or "", args.model, key, provider=entry.id)
+    except BadRequest as bad:
+        say(bad.message)
+        return BAD_REQUEST
+    local = address.check(chosen.provider.base_url).local
+
+    async def ask() -> Any:
+        async with new_http_client() as http:
+            return await probe.probe(
+                http,
+                chosen.provider,
+                chosen.key,
+                chosen.name,
+                list_kind=entry.list_models,
+                local=local,
+            )
+
+    result = asyncio.run(ask())
+    say(result.message)
+    if result.context_tokens:
+        say(f"The model takes about {result.context_tokens:,} tokens at once.")
+    return DONE if result.ok else MODEL_FAULT

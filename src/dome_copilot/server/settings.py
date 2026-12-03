@@ -3,7 +3,8 @@
 Plain settings go to a small JSON file in the user's settings folder. Keys and the Registry token
 are written only: they go to the system keyring when the `keyring` package is installed, or are
 kept in memory until the program stops. They are never written to the settings file, never
-returned to the page and never logged. An environment variable can also supply one, for Docker.
+returned to the page and never logged. An environment variable or a .env file can also supply a
+key, for Docker. `providers/keys.py` is the one place that keeps and finds keys.
 """
 
 import contextlib
@@ -14,13 +15,18 @@ import sys
 import threading
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
 from .. import envnames
+from ..providers.keys import KeyringKeys as KeyringKeys
+from ..providers.keys import KeyStore, KeyStoreError, Store, default_keys
+from ..providers.keys import MemoryKeys as MemoryKeys
 
-SERVICE = "dome-copilot-local"
 REGISTRY_TOKEN = "registry-token"  # noqa: S105 - a keyring entry name
-PLAIN = ("provider", "model", "baseUrl", "registryUrl", "pipeline", "noticeSeen")
+PLAIN = ("provider", "model", "baseUrl", "registryUrl", "pipeline", "noticeSeen", "contextCap")
+# The context limit a person may set for Ollama, in tokens.
+MIN_CAP = 4096
+MAX_CAP = 10_000_000
 MAX_TEXT = 500
 MAX_KEY = 512
 _KEY = re.compile(r"[\x21-\x7e]{1,512}")
@@ -32,64 +38,6 @@ class BadSettings(ValueError):
     def __init__(self, message: str) -> None:
         super().__init__(message)
         self.message = message
-
-
-class KeyStore(Protocol):
-    def get(self, name: str) -> str: ...
-    def set(self, name: str, value: str) -> None: ...
-    def delete(self, name: str) -> None: ...
-
-
-class MemoryKeys:
-    """Keys held until the program stops."""
-
-    remembers = False
-
-    def __init__(self) -> None:
-        self._keys: dict[str, str] = {}
-
-    def get(self, name: str) -> str:
-        return self._keys.get(name, "")
-
-    def set(self, name: str, value: str) -> None:
-        self._keys[name] = value
-
-    def delete(self, name: str) -> None:
-        self._keys.pop(name, None)
-
-
-class KeyringKeys:
-    """Keys in the system keyring, such as the macOS Keychain or Windows Credential Locker."""
-
-    remembers = True
-
-    def __init__(self) -> None:
-        import keyring
-
-        self._keyring = keyring
-
-    def get(self, name: str) -> str:
-        try:
-            return self._keyring.get_password(SERVICE, name) or ""
-        except Exception:
-            return ""
-
-    def set(self, name: str, value: str) -> None:
-        self._keyring.set_password(SERVICE, name, value)
-
-    def delete(self, name: str) -> None:
-        with contextlib.suppress(Exception):
-            self._keyring.delete_password(SERVICE, name)
-
-
-def default_keys() -> KeyStore:
-    try:
-        store = KeyringKeys()
-        # A keyring with no back end raises on first use, so test it once.
-        store.get("probe")
-        return store
-    except Exception:
-        return MemoryKeys()
 
 
 def settings_folder() -> Path:
@@ -104,9 +52,10 @@ def settings_folder() -> Path:
 
 
 class SettingsStore:
-    def __init__(self, path: Path | None = None, keys: KeyStore | None = None) -> None:
+    def __init__(self, path: Path | None = None, keys: Store | None = None) -> None:
         self.path = path if path is not None else settings_folder() / "settings.json"
         self.keys = keys if keys is not None else default_keys()
+        self._found = KeyStore(self.keys)
         self._lock = threading.Lock()
         self._plain: dict[str, Any] = {}
         # Only the names of providers that have a key, so the page can say so. Never the keys.
@@ -140,10 +89,18 @@ class SettingsStore:
         part.replace(self.path)
 
     def key_for(self, provider: str) -> str:
-        """The saved key, or the one in DOME_COPILOT_KEY_<ID> when none is saved."""
-        return self.keys.get(f"key:{provider}") or os.environ.get(
-            envnames.key_env_name(provider), ""
-        )
+        """The saved key, else DOME_COPILOT_KEY_<ID> in the environment, else in .env."""
+        try:
+            found = self._found.get(provider)
+        except KeyStoreError:
+            return ""
+        return found.reveal() if found else ""
+
+    def _outside(self, provider: str) -> bool:
+        try:
+            return self._found.outside(provider) is not None
+        except KeyStoreError:
+            return False
 
     def registry_token(self) -> str:
         return self.keys.get(REGISTRY_TOKEN) or os.environ.get(envnames.REGISTRY_TOKEN, "")
@@ -159,7 +116,7 @@ class SettingsStore:
     def public(self) -> dict[str, Any]:
         """What the page may see. A key or token appears only as whether it is set."""
         named = set(self._with_key)
-        named |= {p for p in self.provider_ids() if os.environ.get(envnames.key_env_name(p))}
+        named |= {p for p in self.provider_ids() if self._outside(p)}
         return {
             "provider": self._plain.get("provider", ""),
             "model": self._plain.get("model", ""),
@@ -167,6 +124,7 @@ class SettingsStore:
             "registryUrl": self.registry_url(),
             "pipeline": self._plain.get("pipeline", "2"),
             "noticeSeen": bool(self._plain.get("noticeSeen", False)),
+            "contextCap": self._plain.get("contextCap"),
             "keysSet": sorted(p for p in named if self.key_for(p)),
             "registryTokenSet": bool(self.registry_token()),
             "keysRemembered": bool(getattr(self.keys, "remembers", False)),
@@ -180,7 +138,16 @@ class SettingsStore:
                 if name not in data:
                     continue
                 value = data[name]
-                if name == "noticeSeen":
+                if name == "contextCap":
+                    if value is not None and (
+                        isinstance(value, bool)
+                        or not isinstance(value, int)
+                        or not MIN_CAP <= value <= MAX_CAP
+                    ):
+                        raise BadSettings(
+                            f"The context limit is a whole number of tokens from {MIN_CAP}."
+                        )
+                elif name == "noticeSeen":
                     if not isinstance(value, bool):
                         raise BadSettings("noticeSeen must be true or false.")
                 elif name == "pipeline":
@@ -212,10 +179,13 @@ class SettingsStore:
             self._plain = plain
             for provider, key in keys.items():
                 if key.strip():
-                    self.keys.set(f"key:{provider}", key.strip())
+                    try:
+                        self._found.set(provider, key)
+                    except KeyStoreError as error:
+                        raise BadSettings(error.message) from None
                     self._with_key.add(provider)
                 else:
-                    self.keys.delete(f"key:{provider}")
+                    self._found.delete(provider)
                     self._with_key.discard(provider)
             if token is not None:
                 if token.strip():

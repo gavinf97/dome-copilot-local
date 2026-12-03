@@ -256,6 +256,24 @@ def clean_publication(publication: Mapping[str, Any] | None) -> dict[str, Any]:
     return kept
 
 
+def working_payload(
+    entry: Mapping[str, Any], evidence: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """What `save_entry` would send for this document, so that a dry run shows exactly that.
+
+    `publication` is what a new draft is made from, `answers` are as `PATCH
+    /entries/:id/working` takes them, and `blank` lists the answers that are never sent. Answers
+    that a person wrote or accepted are known only to the Registry, so a save may send fewer.
+    Raises InvalidInput as `save_entry` does.
+    """
+    answers = answers_from_entry(entry, evidence)
+    return {
+        "publication": clean_publication(entry.get("publication")),
+        "answers": [a.payload() for a in answers if a.value.strip()],
+        "blank": [a.path for a in answers if not a.value.strip()],
+    }
+
+
 def registry_address(text: str) -> str:
     """The address of the Registry website, without a final slash or `/api`.
 
@@ -423,6 +441,9 @@ class RegistryClient:
         return self._call("PATCH", f"/entries/{_entry_id(entry_id)}/working", json=body)
 
     # Note: no submit, unsubmit or discard. See the top of this file.
+
+    # What save_entry would send, for a dry run.
+    working_payload = staticmethod(working_payload)
 
     def save_entry(
         self,

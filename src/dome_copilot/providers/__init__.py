@@ -1,9 +1,8 @@
-"""How the app talks to a model. Phase 2 adds providers.yml and more adapters behind this."""
+"""How the app talks to a model: the catalogue, the callers, the model lists and the probe."""
 
 from .address import Address, Refused
 from .caller import (
     CUSTOM,
-    KNOWN_PROVIDERS,
     MODEL_ID,
     Call,
     Caller,
@@ -17,7 +16,6 @@ from .caller import (
 
 __all__ = [
     "CUSTOM",
-    "KNOWN_PROVIDERS",
     "MODEL_ID",
     "Address",
     "Call",

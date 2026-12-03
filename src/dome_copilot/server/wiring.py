@@ -3,27 +3,22 @@
 `app.default_services()` uses `RealServices`. Every fault becomes a ServiceError with a plain
 sentence, which never holds a key, a token, a provider's reply or paper text.
 
-Two parts are stand-ins until the providers pass, which replaces them:
-
-- `list_providers` reads `providers/catalog_stub.py`, which `providers.yml` replaces.
-- `list_models` and `probe` are written here, and move to `providers/models.py` and
-  `providers/probe.py`.
+The provider list is `providers.yml` through `providers.catalog`, the model list comes from
+`providers.models`, and Test connection is `providers.probe`.
 """
 
 import asyncio
-import json
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
-
-import httpx
 
 from .. import draft as library
 from .. import entry as entries
 from .. import registry
 from ..core.errors import RunError
-from ..providers import Call, Caller, LostCall, Refused, catalog_stub, new_http_client, provider_for
-from ..providers.caller import ANTHROPIC_VERSION, MODEL_ID
+from ..envnames import key_env_name
+from ..providers import Refused, address, catalog, models, new_http_client, probe
 from ..sources import fulltext
 from ..sources import resolve as lookup
 from . import report
@@ -42,34 +37,29 @@ from .services import (
     ServiceError,
 )
 
-MODELS_SECONDS = 30.0
-PROBE_SECONDS = 120.0
-MAX_LIST = 2 * 1024 * 1024
-MAX_MODELS = 500
 # A DOI, a PMID or a PMCID, alone or in a doi.org or PubMed address. Nothing else is looked up.
 IDENTIFIER = re.compile(
     r"(?:https?://(?:dx\.)?doi\.org/)?10\.\d{4,9}/\S+|PMC\d{1,9}|\d{1,9}"
     r"|https?://pubmed\.ncbi\.nlm\.nih\.gov/\d{1,9}/?",
     re.IGNORECASE,
 )
-NOT_ANSWERING = "The provider is not answering, so check the address and that it is running."
-PROBE = Call(
-    system="You check that a connection works. Reply with JSON only.",
-    paper="This is a test of the connection, with no paper.",
-    task='Reply with the JSON object {"ok": true} and nothing else.',
-    schema={
-        "type": "object",
-        "properties": {"ok": {"type": "boolean"}},
-        "required": ["ok"],
-        "additionalProperties": False,
-    },
-    max_tokens=64,
-)
+# What the page calls each adapter of providers.yml.
+ADAPTER_NAMES = {"openai": "openai_compatible", "anthropic": "anthropic", "ollama": "ollama"}
+MAX_TUNED = 50
 
 
-async def _short_wait(seconds: float) -> None:
-    """A probe waits at most a second between tries, so the person is not kept waiting."""
-    await asyncio.sleep(min(seconds, 1.0))
+def _listed(entry: catalog.Entry) -> dict[str, Any]:
+    return {
+        "id": entry.id,
+        "label": entry.label,
+        "adapter": ADAPTER_NAMES[entry.adapter],
+        "base_url": entry.base_url,
+        "key": entry.key,
+        "key_url": entry.key_url,
+        "local": entry.local,
+        "notes": entry.notes,
+        "key_env": key_env_name(entry.id),
+    }
 
 
 def _events(answers: list[Answer], run: RunInfo) -> list[dict[str, Any]]:
@@ -94,94 +84,101 @@ def _events(answers: list[Answer], run: RunInfo) -> list[dict[str, Any]]:
     return events
 
 
+def _model(choice: ModelChoice) -> library.Model:
+    try:
+        return library.model(
+            choice.base_url, choice.model, choice.key, provider=choice.provider, cap=choice.cap
+        )
+    except library.BadRequest as bad:
+        raise ServiceError(bad.message) from None
+
+
 class RealServices:
     demo = False
 
     def __init__(self) -> None:
         # Only one PDF is read at a time, whatever the number of runs.
         self._pdf_gate = asyncio.Semaphore(1)
+        # What Test connection found for each model, so a run asks in the way that worked.
+        self._tuned: dict[tuple[str, str, str], probe.ProbeResult] = {}
 
-    # The provider list, the model list and the probe. The providers pass replaces these.
+    # The provider list, the model list and the probe.
 
     def list_providers(self) -> list[dict[str, Any]]:
-        return catalog_stub.providers()
+        return [_listed(entry) for entry in catalog.load().entries]
 
-    def _entry(self, provider: str) -> dict[str, Any]:
-        found = next((p for p in self.list_providers() if p["id"] == provider), None)
-        if found is None:
-            raise ServiceError("Pick a provider from the list.")
-        return found
+    def _entry(self, provider: str) -> catalog.Entry:
+        try:
+            return catalog.load().get(provider)
+        except KeyError:
+            raise ServiceError("Pick a provider from the list.") from None
 
     async def list_models(self, provider: str, base_url: str, key: str) -> list[str]:
-        """The names from a plain GET {base}/models. Empty when the provider lists none."""
-        chosen = self._entry(provider)
-        if not base_url:
-            raise ServiceError("Add the address of the model.")
+        """The names the service lists now. Empty when it does not list them."""
+        entry = self._entry(provider)
         try:
-            base = provider_for(base_url).base_url
+            base = entry.address(base_url)
         except Refused as refused:
             raise ServiceError(refused.message) from None
-        headers = {"Accept": "application/json"}
-        if chosen["adapter"] == "anthropic":
-            if key:
-                headers |= {"x-api-key": key, "anthropic-version": ANTHROPIC_VERSION}
-        elif key:
-            headers["Authorization"] = f"Bearer {key}"
-        http = new_http_client(MODELS_SECONDS)
+        http = new_http_client(models.LIST_SECONDS)
         try:
-            async with http.stream("GET", f"{base}/models", headers=headers) as response:
-                status = response.status_code
-                body = bytearray()
-                async for chunk in response.aiter_bytes(65_536):
-                    body += chunk
-                    if len(body) > MAX_LIST:
-                        return []
-        except httpx.HTTPError:
-            raise ServiceError(NOT_ANSWERING, 502) from None
+            found = await models.list_models(
+                http,
+                entry.list_models,
+                base,
+                key,
+                adapter=entry.adapter,
+                local=address.check(base).local,
+            )
+        except RunError as error:
+            if error.code == "internal":
+                return []  # The page then asks for the name to be typed.
+            raise ServiceError(
+                error.message, 502 if error.code == "provider_down" else 400
+            ) from None
         finally:
             await http.aclose()
-        if status in (401, 403):
-            raise ServiceError("The provider did not accept your key, so check it.")
-        if status != 200:
-            return []
-        return _names(bytes(body))
+        return [m.id for m in found.models]
 
     async def probe(self, choice: ModelChoice) -> ProbeResult:
-        """One tiny call through Caller, which says whether the model answers and how."""
-        if not choice.base_url:
-            return ProbeResult(False, False, message="Add the address of the model.")
+        """One short request through providers.probe, which says whether the model answers, how
+        it gives JSON, and how much context it takes where the service says it."""
+        entry = self._entry(choice.provider)
         try:
-            chosen = library.model(choice.base_url, choice.model, choice.key)
+            chosen = library.model(
+                choice.base_url, choice.model, choice.key, provider=choice.provider, cap=choice.cap
+            )
         except library.BadRequest as bad:
             return ProbeResult(False, False, message=bad.message)
-        http = new_http_client(PROBE_SECONDS)
+        local = address.check(chosen.provider.base_url).local
+        http = new_http_client(probe.LOCAL_PROBE_SECONDS if local else probe.PROBE_SECONDS)
         try:
-            asker = Caller(
+            found = await probe.probe(
                 http,
                 chosen.provider,
                 chosen.key,
                 chosen.name,
-                call_seconds=PROBE_SECONDS,
-                sleep=_short_wait,
+                list_kind=entry.list_models,
+                local=local,
             )
-            completion = await asker.ask(PROBE)
-        except LostCall as lost:
-            return _probe_fault(lost.error)
-        except RunError as error:
-            return _probe_fault(error)
         finally:
             await http.aclose()
-        try:
-            json_mode: bool | None = isinstance(json.loads(completion.text), dict)
-        except ValueError:
-            json_mode = None if completion.cut_short else False
-        said = "answered and can return JSON." if json_mode else "answered."
+        if found.ok:
+            if len(self._tuned) >= MAX_TUNED:
+                self._tuned.clear()
+            self._tuned[_tuning(choice, chosen)] = found
+        limits = [n for n in (found.context_tokens, choice.cap) if n]
+        mode = found.json_mode
+        message = found.message
+        if found.ok and mode is not None:
+            message = f"{chosen.name} answered {probe.MODE_WORDS[mode]}."
         return ProbeResult(
-            ok=True,
-            reachable=True,
-            key_accepted=True if choice.key else None,
-            json_mode=json_mode,
-            message=f"{chosen.name} {said}",
+            ok=found.ok,
+            reachable=found.reachable,
+            key_accepted=found.key_accepted,
+            json_mode=None if mode is None else mode != "none",
+            context_size=min(limits) if limits else None,
+            message=message,
         )
 
     # The paper.
@@ -208,15 +205,30 @@ class RealServices:
         """Runs the draft with the key of this run: typed on the page, else saved, else set in
         the environment. The server has chosen it already, in `request.choice.key`."""
         choice = request.choice
+        chosen = _model(choice)
+        tested = self._tuned.get(_tuning(choice, chosen))
+        if tested is not None:
+            chosen = replace(chosen, provider=probe.tuned(chosen.provider, tested))
         try:
-            chosen = library.model(choice.base_url, choice.model, choice.key)
+            # When the service says how much context the model takes, the paper is measured
+            # first, and a paper that would not leave room for all answers at once is drafted
+            # one section at a time. One that does not fit at all is refused with its size.
+            pipeline, note = await library.choose_pipeline(
+                chosen,
+                request.pipeline,
+                pdfs=request.pdfs,
+                text=request.text,
+                pdf_gate=self._pdf_gate,
+            )
+            if note:
+                await emit({"type": "error", "code": "too_long", "message": note, "fatal": False})
             await library.draft(
                 chosen,
                 emit,
                 pdfs=request.pdfs,
                 text=request.text,
                 title=request.title,
-                pipeline=request.pipeline,
+                pipeline=pipeline,
                 publication=request.publication is None,
                 pdf_gate=self._pdf_gate,
             )
@@ -310,25 +322,6 @@ def _saved_message(result: registry.SaveResult) -> str:
     return " ".join(said)
 
 
-def _probe_fault(error: RunError) -> ProbeResult:
-    if error.code == "provider_down":
-        return ProbeResult(False, False, message=error.message)
-    if error.code == "key_refused":
-        return ProbeResult(False, True, False, message=error.message)
-    if error.code == "quota":
-        return ProbeResult(False, True, True, message=error.message)
-    return ProbeResult(False, True, message=error.message)
-
-
-def _names(body: bytes) -> list[str]:
-    """The model ids of an OpenAI or Anthropic style list. Anything else is left out."""
-    try:
-        data = json.loads(body)
-    except (ValueError, RecursionError):
-        return []
-    items = data.get("data") if isinstance(data, dict) else data
-    if not isinstance(items, list):
-        return []
-    ids = [item.get("id") for item in items if isinstance(item, dict)]
-    names = [i for i in ids if isinstance(i, str) and MODEL_ID.fullmatch(i)]
-    return sorted(dict.fromkeys(names))[:MAX_MODELS]
+def _tuning(choice: ModelChoice, chosen: library.Model) -> tuple[str, str, str]:
+    """Which model a probe result belongs to: the provider, its address and the model name."""
+    return choice.provider, chosen.provider.base_url, chosen.name

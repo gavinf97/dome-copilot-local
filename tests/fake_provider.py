@@ -1,4 +1,8 @@
-"""A local stand-in for a model provider. It records requests and answers from a script."""
+"""A local stand-in for a model provider. It records requests and answers from a script.
+
+It answers in the OpenAI, Anthropic and native Ollama shapes, and lists models the way OpenAI-style
+services (GET /models) and Ollama (GET /api/tags, POST /api/show) do.
+"""
 
 import json
 import threading
@@ -104,6 +108,32 @@ def anthropic_reply(text: str, stop: str = "end_turn") -> bytes:
     ).encode()
 
 
+def ollama_reply(
+    text: str, done_reason: str = "stop", prompt: int = 3000, cached: int = 0
+) -> bytes:
+    """The shape of a non-streamed /api/chat answer, from https://docs.ollama.com/api/chat."""
+    return json.dumps(
+        {
+            "model": "m-1",
+            "created_at": "2026-12-02T10:00:00Z",
+            "message": {"role": "assistant", "content": text},
+            "done": True,
+            "done_reason": done_reason,
+            "prompt_eval_count": prompt,
+            "prompt_eval_cached_count": cached,
+            "eval_count": 200,
+        }
+    ).encode()
+
+
+def ollama_show(context_length: int | None = 131072, arch: str = "gemma4") -> bytes:
+    """The part of a POST /api/show answer that holds the context length."""
+    info: dict[str, Any] = {"general.architecture": arch, f"{arch}.block_count": 42}
+    if context_length is not None:
+        info[f"{arch}.context_length"] = context_length
+    return json.dumps({"parameters": "num_ctx 2048", "model_info": info}).encode()
+
+
 Reply = tuple[int, dict[str, str], bytes]
 
 
@@ -113,32 +143,20 @@ class FakeProvider:
         self.script: Callable[[dict[str, Any], int], Reply | None] | None = None
         self.delay = 0.0
         self.disconnects = 0
-        # The answer to GET .../models, as an OpenAI-compatible provider lists its models.
-        self.listing: Reply = (
-            200,
-            {"content-type": "application/json"},
-            json.dumps({"object": "list", "data": [{"id": "m-2"}, {"id": "m-1"}]}).encode(),
-        )
+        # GET requests are kept apart, so counts of model calls stay as they were.
+        self.gets: list[dict[str, Any]] = []
+        self.get_script: Callable[[dict[str, Any]], Reply | None] | None = None
+        self.models: list[dict[str, Any]] = [{"id": "m-1", "object": "model"}]
+        self.ollama_models: list[str] = ["m-1"]
+        self.context_length: int | None = 131072
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_: Any) -> None:
                 pass
 
-            def do_POST(self) -> None:
-                body = json.loads(self.rfile.read(int(self.headers["content-length"])))
-                entry = {"path": self.path, "headers": dict(self.headers), "body": body}
-                fake.requests.append(entry)
-                number = len(fake.requests)
-                time.sleep(fake.delay)
-                reply = fake.script(entry, number) if fake.script else None
-                self.answer(*(reply or fake.default(entry)))
-
-            def do_GET(self) -> None:
-                fake.requests.append({"path": self.path, "headers": dict(self.headers)})
-                self.answer(*fake.listing)
-
-            def answer(self, status: int, headers: dict[str, str], data: bytes) -> None:
+            def _send(self, reply: Reply) -> None:
+                status, headers, data = reply
                 try:
                     self.send_response(status)
                     for key, value in headers.items():
@@ -148,6 +166,21 @@ class FakeProvider:
                     self.wfile.write(data)
                 except OSError:
                     fake.disconnects += 1
+
+            def do_GET(self) -> None:
+                entry = {"path": self.path, "headers": dict(self.headers)}
+                fake.gets.append(entry)
+                reply = fake.get_script(entry) if fake.get_script else None
+                self._send(reply or fake.listing(entry))
+
+            def do_POST(self) -> None:
+                body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+                entry = {"path": self.path, "headers": dict(self.headers), "body": body}
+                fake.requests.append(entry)
+                number = len(fake.requests)
+                time.sleep(fake.delay)
+                reply = fake.script(entry, number) if fake.script else None
+                self._send(reply or fake.default(entry))
 
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._server.daemon_threads = True
@@ -166,8 +199,25 @@ class FakeProvider:
         return json.dumps(make(section) if section else GATE)
 
     def default(self, entry: dict[str, Any]) -> Reply:
+        json_type = {"content-type": "application/json"}
+        if entry["path"] == "/api/show":
+            if entry["body"].get("model") not in self.ollama_models:
+                return 404, json_type, b'{"error": "model \'x\' not found"}'
+            return 200, json_type, ollama_show(self.context_length)
+        if entry["path"] == "/api/chat":
+            return 200, json_type, ollama_reply(self.text_for(entry))
         make = anthropic_reply if entry["path"].endswith("/messages") else openai_reply
-        return 200, {"content-type": "application/json"}, make(self.text_for(entry))
+        return 200, json_type, make(self.text_for(entry))
+
+    def listing(self, entry: dict[str, Any]) -> Reply:
+        json_type = {"content-type": "application/json"}
+        path = entry["path"].split("?", 1)[0]
+        if path == "/api/tags":
+            models = [{"name": n, "model": n, "size": 1} for n in self.ollama_models]
+            return 200, json_type, json.dumps({"models": models}).encode()
+        if path.endswith("/models"):
+            return 200, json_type, json.dumps({"object": "list", "data": self.models}).encode()
+        return 404, json_type, b'{"error": "not found"}'
 
     def close(self) -> None:
         self._server.shutdown()

@@ -6,9 +6,9 @@ import socket
 import pytest
 
 from dome_copilot.core.fields import NULL_TEXT, PATHS
+from dome_copilot.draft import version as library_version
 from dome_copilot.entry import validate
 from dome_copilot.envnames import key_env_name
-from dome_copilot.providers import catalog_stub
 from dome_copilot.server.services import Answer, ModelChoice, RunInfo, RunRequest, ServiceError
 from dome_copilot.server.settings import MemoryKeys, SettingsStore
 from dome_copilot.server.wiring import RealServices
@@ -32,10 +32,14 @@ def closed_port() -> int:
 
 
 def test_the_catalogue_has_the_companies_the_local_models_and_a_typed_address():
-    found = {p["id"]: p for p in catalog_stub.providers()}
-    assert len(found) == len(catalog_stub.providers())
-    assert {"openai", "anthropic", "ollama", "lmstudio", "custom"} <= set(found)
-    assert found["ollama"]["base_url"] == "http://localhost:11434/v1"
+    listed = RealServices().list_providers()
+    found = {p["id"]: p for p in listed}
+    assert len(found) == len(listed)
+    assert {"openai", "anthropic", "ollama", "ollama-v1", "lmstudio", "custom"} <= set(found)
+    assert found["ollama"]["base_url"] == "http://localhost:11434"
+    assert found["ollama"]["adapter"] == "ollama"
+    assert found["ollama-v1"]["base_url"] == "http://localhost:11434/v1"
+    assert found["ollama-v1"]["adapter"] == "openai_compatible"
     assert found["lmstudio"]["base_url"] == "http://localhost:1234/v1"
     assert found["ollama"]["key"] == "none"
     assert found["ollama"]["local"] is True
@@ -45,6 +49,9 @@ def test_the_catalogue_has_the_companies_the_local_models_and_a_typed_address():
     assert found["custom"]["base_url"] == ""
     for entry in found.values():
         assert entry["key_env"] == key_env_name(entry["id"])
+        assert set(entry) == {
+            "id", "label", "adapter", "base_url", "key", "key_url", "local", "notes", "key_env"
+        }  # fmt: skip
 
 
 def test_one_rule_names_the_key_variable_for_show_and_for_use(tmp_path, monkeypatch):
@@ -87,24 +94,35 @@ def test_a_key_typed_for_a_run_comes_before_the_saved_one(services, store):
 
 
 def test_models_are_read_from_the_provider(fake):
+    fake.models = [{"id": "m-2"}, {"id": "m-1"}]
     names = asyncio.run(RealServices().list_models("custom", fake.url, KEY))
     assert names == ["m-1", "m-2"]
-    asked = fake.requests[-1]
+    asked = fake.gets[-1]
     assert asked["path"] == "/models"
     assert header(asked, "authorization") == f"Bearer {KEY}"
 
 
+def test_ollama_models_come_from_its_own_list(fake):
+    fake.ollama_models = ["gemma4", "qwen3:8b"]
+    # An address saved with Ollama's /v1 path still reaches its native list.
+    names = asyncio.run(RealServices().list_models("ollama", f"{fake.url}/v1", ""))
+    assert names == ["gemma4", "qwen3:8b"]
+    assert fake.gets[-1]["path"] == "/api/tags"
+
+
 def test_a_refused_key_or_a_silent_provider_is_said_plainly(fake):
-    fake.listing = (401, {"content-type": "application/json"}, b'{"error": "secret words"}')
-    with pytest.raises(ServiceError, match="did not accept your key") as refused:
+    refused_reply = (401, {"content-type": "application/json"}, b'{"error": "secret words"}')
+    fake.get_script = lambda entry: refused_reply
+    with pytest.raises(ServiceError, match="did not accept the key") as refused:
         asyncio.run(RealServices().list_models("custom", fake.url, KEY))
     assert "secret words" not in refused.value.message
-    fake.listing = (404, {}, b"")
+    fake.get_script = lambda entry: (404, {}, b"")
     assert asyncio.run(RealServices().list_models("custom", fake.url, KEY)) == []
-    with pytest.raises(ServiceError, match="not answering"):
+    with pytest.raises(ServiceError, match="Nothing is answering") as silent:
         asyncio.run(
             RealServices().list_models("ollama", f"http://127.0.0.1:{closed_port()}/v1", "")
         )
+    assert silent.value.status == 502
 
 
 def test_a_probe_says_the_model_answers(fake):
@@ -165,3 +183,73 @@ def test_export_makes_a_document_that_fits_the_schema():
     assert done.evidence["fields"][PATHS[0]]["quote"] is None
     assert done.evidence["fields"][PATHS[0]]["edited"] is True
     assert "# DOME Copilot draft: A paper" in done.report
+
+
+def test_a_probe_gives_the_context_within_the_limit_and_the_run_asks_the_way_that_worked(fake):
+    services = RealServices()
+    found = asyncio.run(services.probe(ModelChoice("ollama", "m-1", fake.url)))
+    assert (found.ok, found.json_mode, found.context_size) == (True, True, 131072)
+    capped = asyncio.run(services.probe(ModelChoice("ollama", "m-1", fake.url, cap=16384)))
+    assert capped.context_size == 16384
+    assert {r["path"] for r in fake.requests} == {"/api/chat", "/api/show"}
+    assert found.message == "m-1 answered with a JSON schema."
+
+
+def ollama_run(fake, pipeline="2", cap=None):
+    events = []
+
+    async def emit(event):
+        events.append(event)
+
+    choice = ModelChoice("ollama", "m-1", fake.url, cap=cap)
+    asyncio.run(RealServices().start_run(RunRequest("r1", choice, pipeline, [paper()]), emit))
+    return events
+
+
+def test_a_paper_that_fits_runs_as_asked_through_the_native_ollama_api(fake):
+    events = ollama_run(fake, "1")
+    assert events[-1]["type"] == "done", events[-1]
+    chats = [r for r in fake.requests if r["path"] == "/api/chat"]
+    assert chats
+    assert all(r["body"]["options"]["num_ctx"] >= 4096 for r in chats)
+    assert not [e for e in events if e["type"] == "error"]
+
+
+def test_a_paper_with_little_room_is_drafted_one_section_at_a_time(fake):
+    # The paper of make_pdf needs about 8,600 tokens a section and 16,300 for all answers.
+    fake.context_length = 12_000
+    events = ollama_run(fake)
+    notes = [e for e in events if e["type"] == "error"]
+    assert notes[0]["fatal"] is False
+    assert "one section at a time" in notes[0]["message"]
+    started = next(e for e in events if e["type"] == "started")
+    assert started["promptVersion"] == library_version("1")
+    assert events[-1]["type"] == "done", events[-1]
+
+
+def test_a_paper_that_does_not_fit_is_refused_with_its_size(fake):
+    with pytest.raises(ServiceError, match="choose a model with a longer context"):
+        ollama_run(fake, cap=4096)
+    assert not [r for r in fake.requests if r["path"] == "/api/chat"]
+
+
+def test_the_ollama_context_limit_is_saved_and_given_to_its_runs(services, store):
+    from dome_copilot.server.settings import BadSettings
+
+    for bad in (100, "16384", True, 10**9):
+        with pytest.raises(BadSettings):
+            store.update({"contextCap": bad})
+    assert store.update({"contextCap": 16384})["contextCap"] == 16384
+    with make_client(services, store) as client:
+        for provider, cap in (("ollama", 16384), ("openai", None)):
+            form = {"provider": provider, "model": "m-1", "key": KEY}
+            response = client.post("/api/runs", data=form, files=[("pdf", ("p.pdf", pdf()))])
+            assert response.status_code == 200, response.text
+            assert services.runs[-1].choice.cap == cap
+        form = {"provider": "ollama", "model": "m-1", "contextCap": "8192"}
+        client.post("/api/runs", data=form, files=[("pdf", ("p.pdf", pdf()))])
+        assert services.runs[-1].choice.cap == 8192
+        form["contextCap"] = "12"
+        response = client.post("/api/runs", data=form, files=[("pdf", ("p.pdf", pdf()))])
+        assert response.status_code == 400
+    assert store.update({"contextCap": None})["contextCap"] is None

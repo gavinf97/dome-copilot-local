@@ -49,7 +49,7 @@ from .services import (
     ServiceError,
     Services,
 )
-from .settings import BadSettings, SettingsStore
+from .settings import MAX_CAP, MIN_CAP, BadSettings, SettingsStore
 
 log = logging.getLogger("dome_copilot.server")
 
@@ -205,6 +205,19 @@ def _answers(data: dict[str, Any]) -> list[Answer]:
     return out
 
 
+def _cap(data: dict[str, Any], store: SettingsStore) -> int | None:
+    """The context limit for Ollama: given with the request, else the saved one, else none."""
+    given = data.get("contextCap")
+    if given is None or given == "":
+        saved = store.get("contextCap")
+        return saved if isinstance(saved, int) else None
+    if isinstance(given, str) and given.strip().isdecimal():
+        given = int(given.strip()[:9])
+    if isinstance(given, bool) or not isinstance(given, int) or not MIN_CAP <= given <= MAX_CAP:
+        raise ServiceError(f"The context limit is a whole number of tokens from {MIN_CAP}.")
+    return given
+
+
 def _publication(data: dict[str, Any]) -> dict[str, str]:
     given = data.get("publication") or {}
     if not isinstance(given, dict):
@@ -326,6 +339,7 @@ def create_app(
             model=_text(data, "model", 200, needed=model_needed),
             base_url=base_url,
             key=key,
+            cap=_cap(data, store) if provider.get("adapter") == "ollama" else None,
         )
 
     @app.get("/api/info")

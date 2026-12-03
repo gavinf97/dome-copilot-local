@@ -10,6 +10,7 @@ from .client import (
     clean_publication,
     registry_address,
     says_nothing,
+    working_payload,
 )
 from .errors import (
     BadAddress,
@@ -48,4 +49,5 @@ __all__ = [
     "clean_publication",
     "registry_address",
     "says_nothing",
+    "working_payload",
 ]

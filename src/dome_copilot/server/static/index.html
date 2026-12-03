@@ -106,6 +106,12 @@
               <label for="pipeline-1">Draft one section at a time, which suits small local models</label>
             </div>
           </fieldset>
+          <div class="field" id="cap-field" hidden>
+            <label for="cap">Context limit <span class="optional">optional</span></label>
+            <p class="field-help" id="cap-help">The most tokens Ollama may use for a paper. Set a lower number, such as 16384, if Ollama runs out of memory</p>
+            <input id="cap" class="input" type="number" inputmode="numeric" min="4096" max="10000000" step="1024" autocomplete="off" aria-describedby="cap-help cap-problem">
+            <p class="field-error" id="cap-problem"></p>
+          </div>
         </details>
 
         <div class="button-row">

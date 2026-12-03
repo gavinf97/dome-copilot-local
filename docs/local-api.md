@@ -43,16 +43,16 @@ Answers 200 `{ "status": "ok" }`. It needs no token, for the Docker health check
 ### `GET /api/providers`
 
 ```json
-{ "providers": [ { "id": "ollama", "label": "Ollama", "adapter": "openai_compatible",
-                   "base_url": "http://localhost:11434/v1", "key": "none", "key_url": "",
+{ "providers": [ { "id": "ollama", "label": "Ollama", "adapter": "ollama",
+                   "base_url": "http://localhost:11434", "key": "none", "key_url": "",
                    "local": true, "notes": "...", "key_env": "DOME_COPILOT_KEY_OLLAMA" } ] }
 ```
 
-`key` is `required`, `optional` or `none`. `key_env` is the environment variable that can hold the key. For now the list comes from `providers/catalog_stub.py`, and `providers.yml` takes its place in the next release.
+`adapter` is `openai_compatible`, `anthropic` or `ollama`. `key` is `required`, `optional` or `none`. `key_env` is the environment variable that can hold the key. The list is `src/dome_copilot/providers/providers.yml`, and `docs/models.md` describes each entry. A `base_url` may hold a part to fill in, such as `{resource}`, and the person types the whole address.
 
 ### `POST /api/models`
 
-Body `{ "provider": "openai", "baseUrl"?: "...", "key"?: "..." }`. When `key` is left out, the saved key is used. When `baseUrl` is left out, the provider's own address is used. Answers `{ "models": ["..."] }`, which is empty when the provider does not list its models.
+Body `{ "provider": "openai", "baseUrl"?: "...", "key"?: "...", "contextCap"?: 16384 }`. When `key` is left out, the saved key is used, then `DOME_COPILOT_KEY_<ID>` in the environment, then in a `.env` file. `contextCap` counts only for Ollama, and the saved one is used when it is left out. When `baseUrl` is left out, the provider's own address is used. Answers `{ "models": ["..."] }`, which is empty when the provider does not list its models.
 
 ### `POST /api/probe`
 
@@ -60,24 +60,24 @@ Body as for `/api/models`, plus `"model"`. Sends one tiny request. Answers:
 
 ```json
 { "ok": true, "reachable": true, "keyAccepted": true, "jsonMode": true,
-  "contextSize": 128000, "message": "gpt-5.1 answered and can return JSON." }
+  "contextSize": 128000, "message": "gpt-5.1 answered with a JSON schema." }
 ```
 
-`keyAccepted`, `jsonMode` and `contextSize` are null when they are not known.
+`keyAccepted`, `jsonMode` and `contextSize` are null when they are not known. `contextSize` is the most the model takes, where the service says it, and no more than `contextCap`. A run of the same model then asks for JSON in the way that worked.
 
 ### `GET /api/settings`
 
 ```json
 { "provider": "ollama", "model": "qwen3:8b", "baseUrl": "http://127.0.0.1:11434",
   "registryUrl": "https://registry.dome-ml.org", "pipeline": "2", "noticeSeen": true,
-  "keysSet": ["openai"], "registryTokenSet": true, "keysRemembered": true }
+  "contextCap": null, "keysSet": ["openai"], "registryTokenSet": true, "keysRemembered": true }
 ```
 
 Keys and the Registry token are never returned. `keysSet` names the providers that have a key, and `registryTokenSet` says whether a token is held. `keysRemembered` is true when keys go to the system keyring, and false when they are kept only until the program stops.
 
 ### `PUT /api/settings`
 
-Any of `provider`, `model`, `baseUrl`, `registryUrl`, `pipeline` (`"1"` or `"2"`), `noticeSeen` (boolean), plus the write-only `keys` (`{ "<provider id>": "<key>" }`) and `registryToken` (`drs_...`). An empty key or token removes it. Fields left out keep their value. Nothing changes when any field is refused. Answers as `GET`.
+Any of `provider`, `model`, `baseUrl`, `registryUrl`, `pipeline` (`"1"` or `"2"`), `noticeSeen` (boolean), `contextCap` (a whole number from 4096, or null), plus the write-only `keys` (`{ "<provider id>": "<key>" }`) and `registryToken` (`drs_...`). An empty key or token removes it. Fields left out keep their value. Nothing changes when any field is refused. Answers as `GET`.
 
 Plain settings go to `settings.json` in the settings folder (`$DOME_COPILOT_HOME`, or the platform's own: `%APPDATA%\dome-copilot`, `~/Library/Application Support/dome-copilot`, `$XDG_CONFIG_HOME/dome-copilot`), written with mode 600. Keys go to the system keyring when `keyring` is installed (`pip install 'dome-copilot-local[keyring]'`), and otherwise stay in memory. The environment can supply them too, for Docker: `DOME_COPILOT_KEY_<ID>` for a provider, where `<ID>` is its id in capitals with every character other than a letter or digit made `_` (so `lm-studio` reads `DOME_COPILOT_KEY_LM_STUDIO`), `DOME_COPILOT_REGISTRY_TOKEN` for the token and `DOME_COPILOT_REGISTRY_URL` for the Registry address. A key or address saved on the page comes before the one in the environment.
 
@@ -103,12 +103,15 @@ A form, sent as `multipart/form-data`:
 | `baseUrl` | Optional, the provider's own address when left out |
 | `key` | Optional, a key for this run only. When left out, the saved key is used, then the one in the environment |
 | `pipeline` | `1` or `2`, default `2` |
+| `contextCap` | Optional, for Ollama, the saved one when left out |
 | `resolved` | Optional, the `id` from `/api/resolve`. Its details become the publication, and its open text is used when no PDF is sent |
 | `pdf` | None or more. The first is the paper and the rest are supplements |
 
 Limits: each file up to 20 MB, all files up to 200 MB together, at most 50 files, each starting with `%PDF-`. A body larger than the total is refused from its `Content-Length` before it is read. Statuses: 400 for a missing paper, model or key, 409 while another run is going, 410 for a lookup that is no longer held, 411 with no length, 413 over a limit, 415 for a file that is not a PDF.
 
 The answer is `application/x-ndjson`, one event on each line, with the run's id in the `X-Run-Id` header. The events are those of DOME Registry v3, `contracts/copilot-events.md`: `started`, `warning`, `stage`, `gate`, `answer`, `review`, `publication`, `progress`, `usage`, `error` and `done`. The server adds `runId` to `started`, as `registry-ws` does. A run that ends normally ends with `done`. A fault ends with an `error` whose `fatal` is true. A cancelled run simply ends, with no `done`. When the page goes away, the run stops.
+
+When the service says how much context the model takes, the server measures the paper before the run. A paper that leaves too little room for all answers at once is drafted one section at a time with pipeline 1, and the run starts with an `error` whose `fatal` is false and whose `code` is `too_long`, saying so. A paper that does not fit at all is refused with one fatal `error` that says how many tokens it needs.
 
 ### `POST /api/runs/cancel`
 

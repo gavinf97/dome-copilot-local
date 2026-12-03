@@ -199,3 +199,62 @@ def test_serve_passes_its_options_on(monkeypatch, capsys):
     assert seen == {"open_browser": False, "port": 8799, "host": "127.0.0.1", "demo": False}
     assert main(["serve", "--port", "70000"]) == 2
     assert "--port" in capsys.readouterr().err
+
+
+def test_a_run_can_name_a_provider_from_the_list(fake, files, monkeypatch):
+    base = ["run", str(files / "paper.pdf"), "--model", "m-1", "--out", str(files / "e.json")]
+    assert main([*base, "--provider", "ollama", "--base-url", fake.url, "--pipeline", "1"]) == 0
+    chats = [r for r in fake.requests if r["path"] == "/api/chat"]
+    assert chats
+    assert all("Authorization" not in r["headers"] for r in chats)
+    assert json.loads((files / "e.json").read_text())["isAiGenerated"] is True
+    fake.requests.clear()
+    monkeypatch.setenv("DOME_COPILOT_KEY_LMSTUDIO", KEY)
+    code = main(
+        [*base, "--provider", "lmstudio", "--base-url", f"{fake.url}/v1", "--pipeline", "1"]
+    )
+    assert code == 0
+    assert {r["headers"]["Authorization"] for r in fake.requests} == {f"Bearer {KEY}"}
+
+
+def test_a_run_needs_a_provider_or_an_address(fake, files, capsys):
+    base = ["run", str(files / "paper.pdf"), "--model", "m-1"]
+    assert main(base) == 2
+    assert "--provider or --base-url" in capsys.readouterr().err
+    assert main([*base, "--provider", "nobody"]) == 2
+    assert "pick one from the list" in capsys.readouterr().err
+    assert main([*base, "--provider", "ollama", "--context-limit", "12"]) == 2
+    assert fake.requests == []
+
+
+def test_providers_list(capsys):
+    assert main(["providers", "list"]) == 0
+    out = capsys.readouterr().out
+    assert "openai" in out
+    assert "ollama" in out
+    assert "an address you type" in out
+    assert main(["providers", "list", "--local"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines
+    assert all("openai " not in line for line in lines)
+    assert any(line.startswith("ollama ") and "http://localhost:11434" in line for line in lines)
+
+
+def test_providers_models_and_test(fake, capsys, monkeypatch):
+    fake.ollama_models = ["gemma4", "m-1"]
+    assert main(["providers", "models", "ollama", "--base-url", fake.url]) == 0
+    assert capsys.readouterr().out.split() == ["gemma4", "m-1"]
+    fake.models = [{"id": "m-1", "context_length": 32768}]
+    monkeypatch.setenv("MY_KEY", KEY)
+    command = ["providers", "test", "custom", "--model", "m-1", "--base-url", fake.url]
+    assert main([*command, "--key-env", "MY_KEY"]) == 0
+    err = capsys.readouterr().err
+    assert "Connected" in err
+    assert "32,768 tokens" in err
+    assert KEY not in err
+    assert fake.requests[-1]["headers"]["Authorization"] == f"Bearer {KEY}"
+    fake.script = lambda *_: (401, {}, b'{"error": "bad api key"}')
+    assert main(command) == 4
+    assert main(["providers", "test", "nobody", "--model", "m-1"]) == 2
+    assert main(["providers", "models", "zai"]) == 4
+    assert "type the model name" in capsys.readouterr().err

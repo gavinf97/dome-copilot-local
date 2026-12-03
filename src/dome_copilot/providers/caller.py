@@ -35,7 +35,7 @@ RETRY_STATUS = frozenset({429, 500, 502, 503, 504, 529})
 class Provider:
     id: str
     label: str
-    adapter: str  # "openai" or "anthropic"
+    adapter: str  # "openai", "anthropic" or "ollama"
     base_url: str
     json_mode: str = "json_schema"  # or "json_object"
     tokens_field: str = "max_tokens"
@@ -44,58 +44,35 @@ class Provider:
     generic: bool = False
 
 
-# Keyed by host. Phase 2 moves this list into providers.yml.
-KNOWN_PROVIDERS: dict[str, Provider] = {
-    "api.openai.com": Provider(
-        "openai",
-        "OpenAI",
-        "openai",
-        "https://api.openai.com/v1",
-        tokens_field="max_completion_tokens",
-    ),
-    "api.anthropic.com": Provider(
-        "anthropic", "Anthropic", "anthropic", "https://api.anthropic.com/v1"
-    ),
-    "generativelanguage.googleapis.com": Provider(
-        "gemini",
-        "Google Gemini",
-        "openai",
-        "https://generativelanguage.googleapis.com/v1beta/openai",
-    ),
-    "api.mistral.ai": Provider(
-        "mistral",
-        "Mistral",
-        "openai",
-        "https://api.mistral.ai/v1",
-        json_mode="json_object",
-        body={"temperature": 0},
-    ),
-    "api.deepseek.com": Provider(
-        "deepseek",
-        "DeepSeek",
-        "openai",
-        "https://api.deepseek.com",
-        json_mode="json_object",
-    ),
-    "vllm.cloud.ai4eosc.eu": Provider(
-        "ai4eosc",
-        "AI4EOSC",
-        "openai",
-        "https://vllm.cloud.ai4eosc.eu",
-        generic=True,
-    ),
-}
 CUSTOM = Provider("custom", "your model", "openai", "", generic=True)
 
 
-def provider_for(base_url: str, known: dict[str, Provider] | None = None) -> Provider:
-    """The profile of a typed address. Raises address.Refused for an address that is not allowed.
+def provider_for(
+    base_url: str = "",
+    known: dict[str, Provider] | None = None,
+    *,
+    provider_id: str | None = None,
+) -> Provider:
+    """The profile of a typed address, or of a provider in providers.yml chosen by its id.
 
-    A company with a profile has one address, so a typed path changes nothing there. Its own
-    generic profile, and the profile for any other host, keep the address as it was typed.
+    Raises address.Refused for an address that is not allowed, or an id that is not in the list.
+    With no id, a company with a profile has one address, so a typed path changes nothing there.
+    Its own generic profile, and the profile for any other host, keep the address as it was typed.
+    `known` is the profiles by host, catalog.load().known_by_host() when not given.
     """
+    # Imported here, because the catalogue builds its profiles with this module.
+    from .catalog import load
+
+    if provider_id is not None:
+        try:
+            entry = load().get(provider_id)
+        except KeyError:
+            raise address.Refused(
+                f"No provider has the id {provider_id[:64]!r}, so pick one from the list."
+            ) from None
+        return entry.provider(base_url)
     found = address.check(base_url)
-    known = KNOWN_PROVIDERS if known is None else known
+    known = load().known_by_host() if known is None else known
     provider = known.get(found.host) if found.port is None and found.scheme == "https" else None
     if provider is None:
         return replace(CUSTOM, base_url=found.url)

@@ -7,7 +7,7 @@ from dome_copilot.core import hostile, parse, pipeline2, prompts, prompts2
 from dome_copilot.core.cost import now_utc, rate_for
 from dome_copilot.core.fields import NULL_TEXT, PATHS, SECTIONS
 from dome_copilot.draft import BadRequest
-from dome_copilot.providers import KNOWN_PROVIDERS
+from dome_copilot.providers.catalog import load
 
 from .conftest import of, own
 from .fake_provider import GATE, FakeProvider, good_answers, openai_reply
@@ -296,7 +296,7 @@ def test_a_taken_in_draft_is_blank_before_the_review(service2, fake):
     assert "Perfect." not in FakeProvider.task(fake.requests[-1])
 
 
-@pytest.mark.parametrize("host", sorted(KNOWN_PROVIDERS))
+@pytest.mark.parametrize("host", sorted(load().known_by_host()))
 def test_own_keys_use_it_too(service2, fake, host):
     playing(fake)
     fake.script = None

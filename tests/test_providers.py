@@ -8,7 +8,6 @@ import pytest
 from dome_copilot.core.errors import RunError
 from dome_copilot.providers import (
     CUSTOM,
-    KNOWN_PROVIDERS,
     Call,
     Caller,
     LostCall,
@@ -17,6 +16,7 @@ from dome_copilot.providers import (
     provider_for,
 )
 from dome_copilot.providers.caller import MAX_STEPS
+from dome_copilot.providers.catalog import load
 
 from .fake_provider import anthropic_reply, openai_reply
 
@@ -39,11 +39,21 @@ def ask(provider, url, *, thinking=False, model="m-1", key=KEY):
     return asyncio.run(go())
 
 
-ALL = {p.id: p for p in KNOWN_PROVIDERS.values()}
+KNOWN = load().known_by_host()
+# The hosts that DOME Registry v3 had profiles for, which these lifted tests cover.
+V3_HOSTS = (
+    "api.openai.com",
+    "api.anthropic.com",
+    "generativelanguage.googleapis.com",
+    "api.mistral.ai",
+    "api.deepseek.com",
+    "vllm.cloud.ai4eosc.eu",
+)
+ALL = {KNOWN[host].id: KNOWN[host] for host in V3_HOSTS}
 
 
 def test_addresses_are_https_constants():
-    for host, provider in KNOWN_PROVIDERS.items():
+    for host, provider in KNOWN.items():
         assert provider.base_url.startswith(f"https://{host}")
 
 
@@ -194,7 +204,7 @@ def test_the_client_uses_the_proxy_and_no_redirects(monkeypatch):
 
 def test_the_profile_follows_the_host():
     def base(text):
-        found = provider_for(text, KNOWN_PROVIDERS)
+        found = provider_for(text, KNOWN)
         return (found.id, found.base_url)
 
     assert base("https://api.openai.com") == ("openai", "https://api.openai.com/v1")
