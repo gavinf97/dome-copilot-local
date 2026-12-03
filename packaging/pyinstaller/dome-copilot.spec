@@ -24,11 +24,13 @@ ENTRY = ROOT / "src" / "dome_copilot" / "__main__.py"
 NAME = "dome-copilot"
 
 # The files the app reads at run time. The build stops when one is missing, so a release never
-# ships without its prompts, schema or page.
+# ships without its prompts, schema, page or the font of the PDF report.
 REQUIRED = [
     "dome_copilot/vendor",
     "dome_copilot/schema",
     "dome_copilot/server/static",
+    "dome_copilot/fonts/DejaVuSans.ttf",
+    "dome_copilot/fonts/DejaVuSans-Bold.ttf",
     "dome_copilot/providers/providers.yml",
 ]
 
@@ -47,6 +49,8 @@ if not binaries:
     raise SystemExit("The PDFium library of pypdfium2 was not found.")
 datas += collect_data_files("pypdfium2_raw") + collect_data_files("pypdfium2")
 datas += copy_metadata("dome-copilot-local")
+# fpdf2 writes the PDF report and keeps a colour profile in its package.
+datas += collect_data_files("fpdf")
 # The MCP SDK for `dome-copilot mcp`, and the keyring with the back ends it finds through its
 # package metadata. The build stops when either is not installed.
 datas += collect_data_files("mcp") + copy_metadata("mcp")
@@ -60,6 +64,8 @@ hiddenimports = sorted(
     # mcp.cli is the SDK's own command line, which needs typer, and Copilot does not use it.
     | set(collect_submodules("mcp", filter=lambda name: not name.startswith("mcp.cli")))
     | set(collect_submodules("keyring"))
+    # fontTools imports the module of each font table by name when fpdf2 reads the font.
+    | set(collect_submodules("fontTools.ttLib.tables"))
     | {"dome_copilot.core.pdfworker"}
 )
 
