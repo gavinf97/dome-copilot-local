@@ -10,7 +10,7 @@ from dome_copilot.server.settings import MemoryKeys, SettingsStore
 from .conftest import make_client
 
 KEY = "sk-test-0123456789abcdef"
-TOKEN = "drs_abcdefgh12345678"
+TOKEN = "drs_" + "abcdefgh12345678" * 2 + "abcdefghijk"
 
 
 def test_keys_and_the_token_are_never_returned(client, store):
@@ -195,3 +195,13 @@ def test_settings_store_keeps_only_plain_settings_on_disk(tmp_path):
         c.put("/api/settings", json={"keys": {"anthropic": KEY}, "model": "m"})
     saved = json.loads((tmp_path / "s.json").read_text())
     assert saved == {"model": "m"}
+
+
+@pytest.mark.parametrize(
+    "token", ["drs_abcdefgh12345678", "drs_" + "a" * 44, "drs_" + "a" * 42 + "!"]
+)
+def test_a_token_in_another_form_is_refused_as_the_registry_would(tmp_path, token):
+    store = SettingsStore(tmp_path / "settings.json", MemoryKeys())
+    with pytest.raises(Exception, match="drs_ and 43"):
+        store.update({"registryToken": token})
+    assert store.registry_token() == ""

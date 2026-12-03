@@ -21,6 +21,7 @@ from .. import envnames
 from ..providers.keys import KeyringKeys as KeyringKeys
 from ..providers.keys import KeyStore, KeyStoreError, Store, default_keys
 from ..providers.keys import MemoryKeys as MemoryKeys
+from ..registry.client import TOKEN_FORM
 
 REGISTRY_TOKEN = "registry-token"  # noqa: S105 - a keyring entry name
 PLAIN = ("provider", "model", "baseUrl", "registryUrl", "pipeline", "noticeSeen", "contextCap")
@@ -31,7 +32,6 @@ MAX_TEXT = 500
 MAX_KEY = 512
 _KEY = re.compile(r"[\x21-\x7e]{1,512}")
 _ID = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
-_TOKEN = re.compile(r"drs_[A-Za-z0-9_-]{8,200}")
 
 
 class BadSettings(ValueError):
@@ -172,9 +172,11 @@ class SettingsStore:
                     raise BadSettings("A key is one line of up to 512 characters with no spaces.")
             token = data.get("registryToken")
             if token is not None and (
-                not isinstance(token, str) or (token and not _TOKEN.fullmatch(token.strip()))
+                not isinstance(token, str) or (token and not TOKEN_FORM.fullmatch(token.strip()))
             ):
-                raise BadSettings("A Registry token starts with drs_.")
+                raise BadSettings(
+                    "A Registry token is drs_ and 43 letters, digits, - or _, so copy it again."
+                )
             # Everything is checked, so now change it.
             self._plain = plain
             for provider, key in keys.items():
