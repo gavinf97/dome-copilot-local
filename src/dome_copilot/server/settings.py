@@ -177,8 +177,19 @@ class SettingsStore:
                 raise BadSettings(
                     "A Registry token is drs_ and 43 letters, digits, - or _, so copy it again."
                 )
-            # Everything is checked, so now change it.
-            self._plain = plain
+            # Everything is checked, so now change it. The token goes first, so that a locked
+            # keyring refuses it before anything else has changed.
+            if token is not None:
+                if token.strip():
+                    try:
+                        self.keys.set(REGISTRY_TOKEN, token.strip())
+                    except Exception:
+                        raise BadSettings(
+                            "The keyring did not take the Registry token, so unlock it or set "
+                            f"{envnames.REGISTRY_TOKEN} instead."
+                        ) from None
+                else:
+                    self.keys.delete(REGISTRY_TOKEN)
             for provider, key in keys.items():
                 if key.strip():
                     try:
@@ -189,10 +200,6 @@ class SettingsStore:
                 else:
                     self._found.delete(provider)
                     self._with_key.discard(provider)
-            if token is not None:
-                if token.strip():
-                    self.keys.set(REGISTRY_TOKEN, token.strip())
-                else:
-                    self.keys.delete(REGISTRY_TOKEN)
+            self._plain = plain
             self._save()
             return self.public()

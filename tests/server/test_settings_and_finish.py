@@ -205,3 +205,36 @@ def test_a_token_in_another_form_is_refused_as_the_registry_would(tmp_path, toke
     with pytest.raises(Exception, match="drs_ and 43"):
         store.update({"registryToken": token})
     assert store.registry_token() == ""
+
+
+def test_a_locked_keyring_refuses_the_token_and_changes_nothing(tmp_path):
+    from dome_copilot.server.settings import BadSettings, KeyringKeys
+
+    class Locked:
+        def get_password(self, service, username):
+            return None
+
+        def set_password(self, service, username, password):
+            raise RuntimeError("locked " + password)
+
+        def delete_password(self, service, username):
+            raise RuntimeError("nothing there")
+
+    store = SettingsStore(tmp_path / "settings.json", KeyringKeys(Locked()))
+    with pytest.raises(BadSettings) as caught:
+        store.update({"model": "qwen3:8b", "registryToken": TOKEN})
+    assert "unlock it or set DOME_COPILOT_REGISTRY_TOKEN" in caught.value.message
+    assert TOKEN not in caught.value.message
+    assert store.public()["model"] != "qwen3:8b"
+    assert not store.path.exists()
+
+
+def test_a_locked_keyring_gives_the_page_a_400_not_a_500(store):
+    def refuse(name, value):
+        raise OSError("locked")
+
+    store.keys.set = refuse
+    with make_client(None, store) as client:
+        response = client.put("/api/settings", json={"registryToken": TOKEN})
+    assert response.status_code == 400
+    assert "unlock" in response.json()["detail"]
