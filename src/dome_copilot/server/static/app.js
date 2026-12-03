@@ -262,16 +262,16 @@
     help.replaceChildren(where);
     if (p.key_url && isAddress(p.key_url)) {
       help.append(
-        ' - ',
+        '. ',
         el(
           'a',
           { href: p.key_url, target: '_blank', rel: 'noopener noreferrer' },
-          `get a ${p.label} key`,
+          `Get a ${p.label} key`,
           el('span', { class: 'visually-hidden' }, ' (opens in a new tab)'),
         ),
       );
     }
-    if (p.key_env) help.append(' - or set ', el('code', {}, p.key_env), ' before you start DOME Copilot');
+    if (p.key_env) help.append('. Or set ', el('code', {}, p.key_env), ' before you start DOME Copilot');
     if (p.key !== 'required' || saved) loadModels(true);
   }
 
@@ -1228,7 +1228,7 @@
     }
     $('demo').hidden = !state.info.demo;
     $('pdfs-help').textContent =
-      `The first file is the paper and the rest are supplements - PDFs only, each up to ${state.info.limits.fileMb} MB`;
+      `The first file is the paper and the rest are supplements, as PDFs of up to ${state.info.limits.fileMb} MB each`;
     $('notice').hidden = state.settings.noticeSeen;
     const pipeline = document.querySelector(`input[name="pipeline"][value="${state.settings.pipeline || '2'}"]`);
     if (pipeline) pipeline.checked = true;

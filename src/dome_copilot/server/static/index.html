@@ -142,7 +142,7 @@
 
         <div class="field">
           <label for="pdfs">PDF of the paper and any supplements</label>
-          <p class="field-help" id="pdfs-help">The first file is the paper and the rest are supplements - PDFs only, each up to 20 MB</p>
+          <p class="field-help" id="pdfs-help">The first file is the paper and the rest are supplements, as PDFs of up to 20 MB each</p>
           <input id="pdfs" class="input-file" type="file" accept="application/pdf,.pdf" multiple aria-describedby="pdfs-help pdfs-problem">
           <p class="field-error" id="pdfs-problem"></p>
           <ol id="files" class="files"></ol>
@@ -218,7 +218,7 @@
 
       <section class="card" aria-labelledby="download-title">
         <h2 id="download-title" class="bar">Download</h2>
-        <p>The DOME JSON file holds the entry, and the report lists each answer with its quote.</p>
+        <p>The DOME JSON file holds the entry, and the report lists each answer with its quote, and the evidence file holds each quote with its page and whether it was found.</p>
         <div class="button-row">
           <button type="button" class="button button-primary" id="download-entry">Download DOME JSON</button>
           <button type="button" class="button" id="download-report">Download report</button>
@@ -238,7 +238,7 @@
           </div>
           <div class="field">
             <label for="registry-token">Registry token</label>
-            <p class="field-help" id="registry-token-help">Starts with drs_ and can save drafts only - <a id="token-link" href="#" target="_blank" rel="noopener noreferrer">make one on your account page<span class="visually-hidden"> (opens in a new tab)</span></a></p>
+            <p class="field-help" id="registry-token-help">Starts with drs_ and can save drafts only. <a id="token-link" href="#" target="_blank" rel="noopener noreferrer">Make one on your account page<span class="visually-hidden"> (opens in a new tab)</span></a></p>
             <input id="registry-token" class="input" type="password" autocomplete="off" spellcheck="false" maxlength="220" data-1p-ignore data-lpignore="true" aria-describedby="registry-token-help">
           </div>
           <div class="button-row">
