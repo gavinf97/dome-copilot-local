@@ -582,8 +582,9 @@ def _look_up(identifier: str) -> dict[str, str] | None:
             "what the paper itself shows."
         )
         return None
-    if found.get("title"):
-        say(f"Found the paper: {found['title']}")
+    title = " ".join(found.get("title", "").split())
+    if title.isprintable() and title:
+        say(f"Found the paper: {title[:300]}")
     return found
 
 

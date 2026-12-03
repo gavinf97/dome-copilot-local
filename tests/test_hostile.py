@@ -484,10 +484,11 @@ def test_answers_that_say_nothing_in_many_fields_are_kept(service, fake):
     events = service.run()
     values = {a["path"]: a["value"] for a in of(events, "answer")}
     assert events[-1] == {"type": "done", "answers": 21}
-    assert [p for p, v in values.items() if v == "Not reported."] == [
+    # Sections are drafted side by side, so their answers may come in any order.
+    assert {p for p, v in values.items() if v == "Not reported."} == {
         "dataset/redundancy",
         "dataset/availability",
         *(f"optimization/{f}" for f in SECTIONS["optimization"]),
-    ]
+    }
     assert values["dataset/splits"] == "Split Counts: Train: 3000, Test: 1321"
     assert "draft_unusable" not in [w["code"] for w in of(events, "warning")]
