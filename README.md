@@ -70,6 +70,8 @@ dome-copilot validate entry.json --evidence evidence.json
 
 `dome-copilot validate` with `--evidence` also says how many fields have an answer and how many of those have a quote found in the paper, such as "14 of 21 fields answered, 11 quotes found in the paper". It exits 1 when an entry does not fit DOME schema v1.0.0, and `dome-copilot save-draft` exits 5 when the Registry refused or did not answer.
 
+`run` fills the title, authors, journal, year, DOI, PMID and PMCID of the entry. It looks them up from public services by the DOI, PMID or PMCID that you give with `--id`, or that is printed on the first pages of the paper. You can also give the identifier in place of the PDF, such as `dome-copilot run PMC10716825 --provider deepseek --model deepseek-flash`, and Copilot reads the open full text from Europe PMC. When the lookup fails, the run goes on with what the paper itself shows, and `--no-publication` leaves these fields empty.
+
 A model on your own computer or network may take 3 hours a run and 30 minutes a call, because it can be slow on a laptop. Set `DOME_COPILOT_RUN_SECONDS` and `DOME_COPILOT_CALL_SECONDS` to change that. Such a model is always called directly, even when a proxy is set.
 
 ## Save to DOME Registry

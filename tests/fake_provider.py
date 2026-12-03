@@ -81,9 +81,7 @@ def good_answers(section: str) -> dict[str, Any]:
     return {"answers": answers}
 
 
-def openai_reply(
-    text: str, finish: str = "stop", prompt: int = AS_SENT, cached: int = 0
-) -> bytes:
+def openai_reply(text: str, finish: str = "stop", prompt: int = AS_SENT, cached: int = 0) -> bytes:
     return json.dumps(
         {
             "choices": [

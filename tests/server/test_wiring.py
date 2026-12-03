@@ -253,3 +253,31 @@ def test_the_ollama_context_limit_is_saved_and_given_to_its_runs(services, store
         response = client.post("/api/runs", data=form, files=[("pdf", ("p.pdf", pdf()))])
         assert response.status_code == 400
     assert store.update({"contextCap": None})["contextCap"] is None
+
+
+def test_resolve_uses_the_shared_lookup_and_the_open_text(monkeypatch):
+    from dome_copilot.server import wiring
+
+    found = {
+        "title": "Marbles",
+        "authors": "Ada Example",
+        "journal": "Journal of Tests",
+        "year": "2024",
+        "doi": "10.1000/known",
+        "pmid": "",
+        "pmcid": "PMC7654321",
+        "source": "CrossRef",
+    }
+    monkeypatch.setattr(
+        wiring.lookup, "publication", lambda given: found if "known" in given else None
+    )
+    monkeypatch.setattr(wiring.fulltext, "open_text", lambda pmcid, doi: ("Text.", "Europe PMC"))
+    resolved = asyncio.run(RealServices().resolve(" 10.1000/known "))
+    assert resolved.publication["journal"] == "Journal of Tests"
+    assert "source" not in resolved.publication
+    assert (resolved.text, resolved.source) == ("Text.", "Europe PMC")
+    with pytest.raises(ServiceError) as caught:
+        asyncio.run(RealServices().resolve("10.1000/other"))
+    assert caught.value.status == 404
+    with pytest.raises(ServiceError):
+        asyncio.run(RealServices().resolve("not an identifier"))

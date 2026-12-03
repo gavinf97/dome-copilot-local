@@ -24,6 +24,14 @@ from .http import CONTACT_EMAIL, FAULTS, get
 log = logging.getLogger("dome_copilot.sources")
 
 ARXIV_API = "https://export.arxiv.org/api/query"
+# A DOI, a PMID or a PMCID, alone or in a doi.org or PubMed address. Nothing else is looked up.
+IDENTIFIER = re.compile(
+    r"(?:https?://(?:dx\.)?doi\.org/)?10\.\d{4,9}/\S+|PMC\d{1,9}|\d{1,9}"
+    r"|https?://pubmed\.ncbi\.nlm\.nih\.gov/\d{1,9}/?",
+    re.IGNORECASE,
+)
+# The publication of DOME schema v1.0.0.
+PUBLICATION_FIELDS = ("title", "authors", "journal", "year", "doi", "pmid", "pmcid")
 
 
 # Input parsing
@@ -340,3 +348,19 @@ def resolve(raw_input: str, *, webpage: bool = True) -> dict[str, str]:
     if not metadata["pmcid"] and ids["pmcid"]:
         metadata["pmcid"] = ids["pmcid"]
     return metadata
+
+
+def publication(identifier: str) -> dict[str, str] | None:
+    """The publication fields of DOME schema v1.0.0 and `source` for a DOI, PMID or PMCID.
+
+    None when the identifier is not one, or when no service knows the paper. No web page is
+    fetched. The local server and `dome-copilot run` both look a paper up through this.
+    """
+    given = identifier.strip()
+    if not IDENTIFIER.fullmatch(given):
+        return None
+    found = resolve(given, webpage=False)
+    if "error" in found:
+        return None
+    kept = {k: str(found.get(k) or "").strip() for k in PUBLICATION_FIELDS}
+    return {**kept, "source": str(found.get("source") or "")}
