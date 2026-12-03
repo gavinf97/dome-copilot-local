@@ -26,10 +26,12 @@ PUBLICATION_FIELDS = ("title", "authors", "journal", "year", "doi", "pmid", "pmc
 class ServiceError(Exception):
     """A plain sentence for the person, and the HTTP status the server answers with."""
 
-    def __init__(self, message: str, status: int = 400) -> None:
+    def __init__(self, message: str, status: int = 400, *, entry_id: str | None = None) -> None:
         super().__init__(message)
         self.message = message
         self.status = status
+        # A Registry draft that was made before the fault, for the page to send again.
+        self.entry_id = entry_id
 
 
 @dataclass(frozen=True)
@@ -184,6 +186,9 @@ class Services(Protocol):
         answers: list[Answer],
         publication: Mapping[str, str],
         run: RunInfo,
+        entry_id: str | None = None,
     ) -> Saved:
-        """Saves the answers as a draft that the person then checks and submits on the website."""
+        """Saves the answers as a draft that the person then checks and submits on the website.
+
+        With `entry_id`, the draft made by an earlier save of the same run is filled again."""
         ...

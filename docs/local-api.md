@@ -150,7 +150,7 @@ Body `{ "registryUrl"?: "..." }`, the saved address when left out. Uses the save
 
 ### `POST /api/registry/save`
 
-Body as for `/api/export`, plus an optional `registryUrl`. Saves the answers as a draft with the saved `drs_` token, and answers `{ "id", "url", "message" }`. `url` is `{registry}/submit/{id}`, which opens the draft on the website, where the person checks the answers and submits the entry. A token cannot submit.
+Body as for `/api/export`, plus an optional `registryUrl`. Saves the answers as a draft with the saved `drs_` token, and answers `{ "id", "url", "message" }`. `url` is `{registry}/submit/{id}`, which opens the draft on the website, where the person checks the answers and submits the entry. A token cannot submit. Send the `id` back as `entryId` to save the same run again into the same draft, which a new draft replaces only when the old one is gone. When the Registry made a draft and then refused the answers, the error carries its `id` next to `detail`, so a retry fills that draft instead of making another.
 
 ## Services
 

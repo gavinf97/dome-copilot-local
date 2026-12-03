@@ -303,6 +303,12 @@ def create_app(
 
     @app.exception_handler(ServiceError)
     async def service_error(_: Request, error: ServiceError) -> Response:
+        if error.entry_id:
+            return JSONResponse(
+                {"detail": error.message, "id": error.entry_id},
+                error.status,
+                headers={"cache-control": "no-store"},
+            )
         return _problem(error.message, error.status)
 
     @app.exception_handler(BadSettings)
@@ -594,8 +600,16 @@ def create_app(
     async def registry_save(request: Request) -> dict[str, Any]:
         data = await _json(request)
         address = registry_address(data)
+        entry_id = _text(data, "entryId", 64) or None
+        if entry_id is not None and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", entry_id):
+            raise ServiceError("entryId is the id of a draft, so save again without it.")
         saved = await services.registry_save(
-            address, registry_token(), _answers(data), _publication(data), _run_info(data)
+            address,
+            registry_token(),
+            _answers(data),
+            _publication(data),
+            _run_info(data),
+            entry_id=entry_id,
         )
         return {"id": saved.entry_id, "url": saved.url, "message": saved.message}
 

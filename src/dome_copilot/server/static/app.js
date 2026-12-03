@@ -11,6 +11,8 @@
   };
   const ORDER = ['model', 'paper', 'run', 'check', 'finish'];
   const SAVED = 'dome-copilot-check';
+  // The Registry draft that each run saved to, so that saving again fills the same draft.
+  const DRAFTS = 'dome-copilot-drafts';
   const MB = 1024 * 1024;
 
   const state = {
@@ -24,6 +26,7 @@
     run: null,
     answers: {},
     exported: null,
+    drafts: {},
   };
 
   // Small helpers ---------------------------------------------------------------------------
@@ -150,7 +153,11 @@
       throw new Problem('Open DOME Copilot from the address that the command line gave you.');
     }
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Problem(data.detail || 'Something went wrong, so please try again.');
+    if (!response.ok) {
+      const problem = new Problem(data.detail || 'Something went wrong, so please try again.');
+      problem.data = data;
+      throw problem;
+    }
     return data;
   }
 
@@ -762,6 +769,7 @@
     const saved = {
       answers: state.answers,
       run: {
+        id: run.id,
         model: run.model,
         provider: run.provider,
         promptVersion: run.promptVersion,
@@ -1072,15 +1080,45 @@
     }
   }
 
+  // One draft for each run and paper: a changed identifier or title makes a new draft.
+  function draftKey(body) {
+    const p = body.publication || {};
+    const run = state.run || {};
+    return [run.id || 'no-run', p.doi || p.pmid || p.pmcid || p.title || ''].join('|');
+  }
+
+  function rememberDraft(key, id) {
+    if (!id || typeof id !== 'string') return;
+    state.drafts[key] = id;
+    try {
+      sessionStorage.setItem(DRAFTS, JSON.stringify(state.drafts));
+    } catch {
+      // Storage full: the id stays on the page until it is closed.
+    }
+  }
+
+  function loadDrafts() {
+    try {
+      const found = JSON.parse(sessionStorage.getItem(DRAFTS) || '{}');
+      state.drafts = found && typeof found === 'object' ? found : {};
+    } catch {
+      state.drafts = {};
+    }
+  }
+
   async function registrySave(event) {
     event.preventDefault();
     const box = $('registry-result');
     const button = $('registry-save');
     button.disabled = true;
     button.textContent = 'Saving';
+    const body = finishBody();
+    const key = draftKey(body);
+    if (state.drafts[key]) body.entryId = state.drafts[key];
     try {
       await saveRegistrySettings();
-      const saved = await api('/api/registry/save', { method: 'POST', body: finishBody() });
+      const saved = await api('/api/registry/save', { method: 'POST', body });
+      rememberDraft(key, saved.id);
       const parts = [el('p', {}, mark('positive', 'check', 'Saved'), ' ', saved.message || 'The answers are saved as a draft.')];
       if (isAddress(saved.url)) {
         parts.push(
@@ -1101,6 +1139,8 @@
       const link = box.querySelector('a');
       if (link) link.focus();
     } catch (problem) {
+      // A draft made before the fault is filled by the next try, not made again.
+      if (problem.data) rememberDraft(key, problem.data.id);
       showResult(box, 'danger', problem.message);
     } finally {
       button.disabled = false;
@@ -1126,6 +1166,7 @@
 
   async function start() {
     state.token = readToken();
+    loadDrafts();
     if (!state.token) {
       noToken();
       return;

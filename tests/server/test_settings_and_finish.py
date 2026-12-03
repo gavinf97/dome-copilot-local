@@ -181,6 +181,36 @@ def test_registry_test_and_save(client, services):
     assert len(services.saved[0]["answers"]) == 21
 
 
+def test_saving_again_with_the_id_fills_the_same_draft(client, services):
+    client.put(
+        "/api/settings", json={"registryUrl": "http://localhost:8080/", "registryToken": TOKEN}
+    )
+    first = client.post("/api/registry/save", json=FINISH | {"answers": answers()}).json()
+    again = client.post(
+        "/api/registry/save", json=FINISH | {"answers": answers(), "entryId": first["id"]}
+    )
+    assert again.status_code == 200, again.text
+    assert again.json()["id"] == first["id"]
+    assert len(services.saved) == 1
+    bad = client.post("/api/registry/save", json=FINISH | {"answers": answers(), "entryId": "a/b"})
+    assert bad.status_code == 400
+
+
+def test_an_error_after_the_draft_was_made_carries_its_id(client, services):
+    from dome_copilot.server.services import ServiceError
+
+    async def refuse(*args, **given):
+        raise ServiceError("The Registry could not use the answers.", 400, entry_id="made-1")
+
+    services.registry_save = refuse
+    client.put(
+        "/api/settings", json={"registryUrl": "http://localhost:8080/", "registryToken": TOKEN}
+    )
+    response = client.post("/api/registry/save", json=FINISH | {"answers": answers()})
+    assert response.status_code == 400
+    assert response.json() == {"detail": "The Registry could not use the answers.", "id": "made-1"}
+
+
 def test_a_large_json_body_is_refused(client):
     response = client.post(
         "/api/export",

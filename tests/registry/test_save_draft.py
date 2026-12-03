@@ -167,6 +167,46 @@ def test_the_page_gets_what_the_registry_said_about_each_answer(fake):
     assert raised.value.status == 400
 
 
+def test_saving_again_with_the_id_makes_no_second_draft(fake):
+    answers = [Answer(path, f"Answer for {path}.", "A quote", 2, 0, True) for path in PATHS]
+    run = RunInfo(provider="custom", model="m-1")
+    services = RealServices()
+    first = asyncio.run(services.registry_save(SITE, TOKEN, answers, {"doi": "10.1000/known"}, run))
+    again = asyncio.run(
+        services.registry_save(
+            SITE, TOKEN, answers, {"doi": "10.1000/known"}, run, entry_id=first.entry_id
+        )
+    )
+    assert again.entry_id == first.entry_id
+    assert len(fake.entries) == 1
+
+
+def test_a_draft_that_is_gone_is_made_again(fake):
+    answers = [Answer(path, f"Answer for {path}.", "A quote", 2, 0, True) for path in PATHS]
+    run = RunInfo(provider="custom", model="m-1")
+    saved = asyncio.run(
+        RealServices().registry_save(
+            SITE, TOKEN, answers, {"doi": "10.1000/known"}, run, entry_id="gone"
+        )
+    )
+    assert saved.entry_id != "gone"
+    assert list(fake.entries) == [saved.entry_id]
+
+
+def test_a_draft_made_before_a_refusal_is_given_back_for_the_retry(fake):
+    fake.queued += [
+        httpx.Response(200, json=fake.add("made-1").view()),
+        httpx.Response(422, json={"message": "Something else.", "problems": []}),
+    ]
+    answers = [Answer(path, f"Answer for {path}.", "A quote", 2, 0, True) for path in PATHS]
+    run = RunInfo(provider="custom", model="m-1")
+    with pytest.raises(ServiceError) as raised:
+        asyncio.run(
+            RealServices().registry_save(SITE, TOKEN, answers, {"doi": "10.1000/known"}, run)
+        )
+    assert raised.value.entry_id == "made-1"
+
+
 def test_a_quote_that_was_not_found_is_not_sent():
     from dome_copilot.registry import working_payload
 

@@ -11,6 +11,9 @@ class RegistryError(Exception):
     """Anything that stopped a call to the Registry. `status` is the HTTP status, or None."""
 
     status: int | None = None
+    # The draft that was made before the fault, so that a retry fills it instead of making
+    # another. None when no draft was made.
+    entry_id: str | None = None
 
     def __init__(self, message: str, *, server_message: str = "") -> None:
         super().__init__(message)

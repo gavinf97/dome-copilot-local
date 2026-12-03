@@ -279,20 +279,33 @@ class RealServices:
         answers: list[Answer],
         publication: Mapping[str, str],
         run: RunInfo,
+        entry_id: str | None = None,
     ) -> Saved:
-        """Saves the answers as agent drafts. A blank answer is left out by the client."""
+        """Saves the answers as agent drafts. A blank answer is left out by the client.
+
+        With `entry_id` the draft of an earlier save is filled again, so saving twice makes one
+        draft. When that draft is gone from the Registry, a new one is made."""
         made = await self.export(answers, publication, run)
 
         def save() -> registry.SaveResult:
             with registry.RegistryClient(registry_url, token) as client:
+                if entry_id:
+                    try:
+                        return client.save_entry(made.entry, made.evidence, entry_id=entry_id)
+                    except registry.NotFound:
+                        pass
                 return client.save_entry(made.entry, made.evidence)
 
         try:
             result = await asyncio.to_thread(save)
         except registry.Unprocessable as error:
-            raise ServiceError(error.with_problems(), _status(error)) from None
+            raise ServiceError(
+                error.with_problems(), _status(error), entry_id=error.entry_id or entry_id
+            ) from None
         except registry.RegistryError as error:
-            raise ServiceError(error.message, _status(error)) from None
+            raise ServiceError(
+                error.message, _status(error), entry_id=error.entry_id or entry_id
+            ) from None
         return Saved(result.entry_id, result.url, _saved_message(result))
 
 

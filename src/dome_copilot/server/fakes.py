@@ -359,12 +359,19 @@ class FakeServices:
         answers: list[Answer],
         publication: Mapping[str, str],
         run: RunInfo,
+        entry_id: str | None = None,
     ) -> Saved:
         check = await self.registry_test(registry_url, token)
         if not check.ok:
             raise ServiceError(check.message, 403)
-        entry_id = f"demo-{len(self.saved) + 1}"
-        self.saved.append({"id": entry_id, "answers": answers, "publication": dict(publication)})
+        found = next((s for s in self.saved if s["id"] == entry_id), None)
+        if found is not None:
+            found.update(answers=answers, publication=dict(publication))
+        else:
+            entry_id = f"demo-{len(self.saved) + 1}"
+            self.saved.append(
+                {"id": entry_id, "answers": answers, "publication": dict(publication)}
+            )
         return Saved(
             entry_id,
             f"{registry_url.rstrip('/')}/submit/{entry_id}",

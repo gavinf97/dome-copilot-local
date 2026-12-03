@@ -474,6 +474,22 @@ class RegistryClient:
         created = entry_id is None
         working = self._start(entry) if created else self.get_working(entry_id)
         entry_id = _entry_id(working.get("id"))
+        try:
+            return self._fill(entry_id, working, answers, created, change_note)
+        except RegistryError as error:
+            # The draft exists now, so a retry with this id fills it instead of making another.
+            if created:
+                error.entry_id = entry_id
+            raise
+
+    def _fill(
+        self,
+        entry_id: str,
+        working: dict[str, Any],
+        answers: list[Answer],
+        created: bool,
+        change_note: str | None,
+    ) -> SaveResult:
         result = SaveResult(
             entry_id=entry_id,
             url=self.draft_url(entry_id),
