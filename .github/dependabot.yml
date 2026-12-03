@@ -1,0 +1,9 @@
+version: 2
+updates:
+  # The dependencies of the package, from pyproject.toml.
+  - { package-ecosystem: pip, directory: /, schedule: { interval: weekly } }
+  # build and PyInstaller, used by the release workflow.
+  - { package-ecosystem: pip, directory: /packaging, schedule: { interval: weekly } }
+  # The python:3.13-slim base image.
+  - { package-ecosystem: docker, directory: /packaging, schedule: { interval: weekly } }
+  - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }

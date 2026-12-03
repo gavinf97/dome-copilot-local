@@ -1,0 +1,39 @@
+# Start:  docker compose -f packaging/docker-compose.yml up -d
+# Then open the address that `docker compose -f packaging/docker-compose.yml logs` shows.
+# Keys and the Registry token come from packaging/.env. Copy .env.example to .env to start.
+name: dome-copilot-local
+
+services:
+  dome-copilot:
+    image: ghcr.io/gavinf97/dome-copilot-local:latest
+    build:
+      context: ..
+      dockerfile: packaging/Dockerfile
+    # 127.0.0.1 only, so the page is not open to the network. The port is the same inside and
+    # out, because the app accepts a request only when the browser's port is its own.
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      DOME_COPILOT_HOST: "0.0.0.0"
+      DOME_COPILOT_PORT: "8765"
+    # Lets the app reach a model on this computer, such as Ollama, at
+    # http://host.docker.internal:11434. On Linux, Ollama must listen on more than 127.0.0.1.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file:
+      - path: .env
+        required: false
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      # Settings that last between starts. Keys from .env are not written here.
+      - dome-copilot-home:/home/app
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    restart: unless-stopped
+
+volumes:
+  dome-copilot-home:

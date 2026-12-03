@@ -1,0 +1,9 @@
+# Read by BuildKit for packaging/Dockerfile. Only what the image needs is sent to the build.
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!NOTICE
+!src/
+**/__pycache__
+**/*.pyc

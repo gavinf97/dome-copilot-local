@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=DOME Copilot Local
+GenericName=DOME entry drafting
+Comment=Draft a DOME entry for a machine learning paper with your own model
+Exec=dome-copilot serve
+Terminal=true
+Icon=accessories-text-editor
+Categories=Science;
+Keywords=DOME;machine learning;registry;paper;

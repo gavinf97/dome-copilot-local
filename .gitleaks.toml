@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+# Copied from DOME Registry v3. Reviewed false alarms, such as the made-up keys and drs_ tokens
+# in tests, are listed one by one in .gitleaksignore. Do not add path rules here: in this version
+# a path rule skips the whole file, which would hide a real key.

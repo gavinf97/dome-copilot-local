@@ -1,0 +1,92 @@
+# PyInstaller build of the `dome-copilot` command for Windows, Linux and macOS.
+#
+# Run from the repository root, in an environment where the wheel is installed:
+#   pip install dist/dome_copilot_local-*.whl pyinstaller
+#   pyinstaller packaging/pyinstaller/dome-copilot.spec --noconfirm --clean
+#
+# One folder: dist/dome-copilot/ with the program and an _internal folder. The .deb and the
+# Windows .zip are made from that folder. A single file would unpack itself on every start, and
+# the PDF reader starts the program again for each PDF. The data is read from the installed
+# package, so the build uses the same files as the wheel.
+
+from pathlib import Path
+
+from PyInstaller.utils.hooks import (
+    collect_data_files,
+    collect_dynamic_libs,
+    collect_submodules,
+    copy_metadata,
+)
+
+ROOT = Path(SPECPATH).resolve().parents[1]  # noqa: F821 - set by PyInstaller
+ENTRY = ROOT / "src" / "dome_copilot" / "__main__.py"
+NAME = "dome-copilot"
+
+# The files the app reads at run time. The build stops when one is missing, so a release never
+# ships without its prompts, schema or page.
+REQUIRED = [
+    "dome_copilot/vendor",
+    "dome_copilot/schema",
+    "dome_copilot/server/static",
+]
+# The provider list is required once the repository has it. Until then the app uses
+# providers/catalog_stub.py, which is code.
+if (ROOT / "src" / "dome_copilot" / "providers" / "providers.yml").is_file():
+    REQUIRED.append("dome_copilot/providers/providers.yml")
+
+datas = collect_data_files("dome_copilot", excludes=["**/__pycache__/**", "**/*.pyc"])
+found = {Path(dest).as_posix() for _, dest in datas} | {
+    (Path(dest) / Path(src).name).as_posix() for src, dest in datas
+}
+missing = [p for p in REQUIRED if not any(f == p or f.startswith(p + "/") for f in found)]
+if missing:
+    raise SystemExit(f"The package data is missing: {', '.join(missing)}")
+
+# pypdfium2 reads PDFs with the PDFium library, which lives in pypdfium2_raw. The hooks of
+# pyinstaller-hooks-contrib collect it too, and it is listed here so a change there cannot drop it.
+binaries = collect_dynamic_libs("pypdfium2_raw") + collect_dynamic_libs("pypdfium2")
+if not binaries:
+    raise SystemExit("The PDFium library of pypdfium2 was not found.")
+datas += collect_data_files("pypdfium2_raw") + collect_data_files("pypdfium2")
+datas += copy_metadata("dome-copilot-local")
+
+# Modules that are imported by name at run time: the PDF worker, which the frozen program runs as
+# `dome-copilot --pdf-worker`, the server, and the loops and protocols uvicorn picks when it starts.
+hiddenimports = sorted(
+    set(collect_submodules("dome_copilot"))
+    | set(collect_submodules("uvicorn"))
+    | {"dome_copilot.core.pdfworker"}
+)
+
+a = Analysis(  # noqa: F821
+    [str(ENTRY)],
+    pathex=[],
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=hiddenimports,
+    hookspath=[],
+    runtime_hooks=[],
+    excludes=["tkinter", "test", "unittest", "pydoc_data"],
+    noarchive=False,
+)
+pyz = PYZ(a.pure)  # noqa: F821
+
+exe = EXE(  # noqa: F821
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name=NAME,
+    console=True,
+    upx=False,
+    strip=False,
+    debug=False,
+)
+coll = COLLECT(  # noqa: F821
+    exe,
+    a.binaries,
+    a.datas,
+    name=NAME,
+    upx=False,
+    strip=False,
+)
