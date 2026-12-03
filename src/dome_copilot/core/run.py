@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, TypeVar
 
-from ..providers import Call, Caller, Completion, LostCall
+from ..providers import Call, Caller, Completion, CutPrompt, LostCall
 from . import detail_values, hostile, parse, prompts, publication
 from .cost import Ledger, estimate_tokens
 from .details import schema as details_schema
@@ -275,6 +275,12 @@ class Run:
             job.ledger.lost(held)
             await self._usage()
             raise lost.error from None
+        except CutPrompt as cut:
+            # The call was made, so it counts, but its answer rests on part of the prompt.
+            used = cut.completion
+            job.ledger.settle(held, used.input_miss, used.input_hit, used.output)
+            await self._usage()
+            raise
         except RunError:
             job.ledger.release(held)
             raise

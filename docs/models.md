@@ -54,6 +54,8 @@ A larger context uses more memory. If Ollama says it ran out of memory, choose a
 
 Ollama's own OpenAI-compatible address, `http://localhost:11434/v1`, is in the list as Ollama, OpenAI-compatible address. Use it only if the Ollama entry does not work, because it cannot set the context size, so long papers may not fit.
 
+When a service reports that the model read far fewer tokens than Copilot sent, the server cut the prompt to fit a small context window, and the answers would rest on part of the paper. Copilot then stops the run and says how many tokens were read and sent. Choose the Ollama entry in place of the OpenAI-compatible address, set a larger context in the server, or choose a model with a larger context.
+
 ## LM Studio
 
 1. In LM Studio, download a model and load it. Set the context length in the load settings, for example 32768.

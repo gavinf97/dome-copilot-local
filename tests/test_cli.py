@@ -324,3 +324,16 @@ def test_the_tally_leaves_out_blank_answers():
     }
     assert tally(entry, evidence) == (2, 1)
     assert tally(entry, {"fields": []}) == (2, 0)
+
+
+def test_a_cut_prompt_exits_2_and_says_how_to_fix_it(fake, files, capsys):
+    def script(entry, _):
+        return 200, {}, openai_reply(fake.text_for(entry), prompt=2051)
+
+    fake.script = script
+    base = ["run", str(files / "paper.pdf"), "--model", "m-1", "--out", str(files / "e.json")]
+    assert main([*base, "--provider", "ollama-v1", "--base-url", f"{fake.url}/v1"]) == 2
+    err = capsys.readouterr().err
+    assert "Stopped: The model read only 2,051 of about" in err
+    assert "choose the ollama provider, which sets num_ctx for each paper." in err
+    assert not (files / "e.json").exists()

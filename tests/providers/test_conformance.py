@@ -5,7 +5,7 @@ import json
 import pytest
 
 from dome_copilot.core.errors import RunError
-from dome_copilot.providers.caller import Call, Caller, LostCall, Provider
+from dome_copilot.providers.caller import Call, Caller, CutPrompt, LostCall, Provider
 from dome_copilot.providers.ollama import OllamaCaller
 
 from ..fake_provider import anthropic_reply, ollama_reply, openai_reply
@@ -129,3 +129,80 @@ def test_busy_every_time_gives_up(fake, adapter):
     assert caught.value.code == "quota"
     assert "CANARY" not in caught.value.message
     assert len(chats(fake, adapter)) == 3
+
+
+# A service that cuts the prompt to fit a small context window, as Ollama's /v1 address does.
+
+BIG = Call("system words", "paper words " * 3000, "task words json", {"type": "object"}, 4000)
+
+
+def read_as(adapter: str, text: str, tokens: int) -> bytes:
+    if adapter == "openai":
+        return openai_reply(text, prompt=tokens)
+    if adapter == "anthropic":
+        return anthropic_reply(text, written=tokens - 100)
+    return ollama_reply(text, prompt=tokens)
+
+
+def ask_with(adapter: str, url: str, call: Call):
+    async def make(http):
+        if adapter == "ollama":
+            caller = OllamaCaller(http, ollama_provider(url), "", "m-1", sleep=nap)
+        else:
+            caller = Caller(http, Provider(adapter, adapter, adapter, url), KEY, "m-1", sleep=nap)
+        return await caller.ask(call)
+
+    return run(make)
+
+
+@pytest.mark.parametrize("adapter", ADAPTERS)
+def test_a_cut_prompt_stops_with_the_numbers(fake, adapter):
+    fake.script = lambda e, _: (
+        (200, {}, read_as(adapter, '{"a": 1}', 2051)) if e["path"] != "/api/show" else None
+    )
+    with pytest.raises(CutPrompt) as caught:
+        ask_with(adapter, fake.url, BIG)
+    error = caught.value
+    assert error.code == "too_long"
+    assert "read only 2,051 of about 9,000 tokens sent" in error.message
+    assert "context window of the model is too small" in error.message
+    assert error.completion.input_miss + error.completion.input_hit == 2051
+    assert len(chats(fake, adapter)) == 1
+    if adapter == "ollama":
+        assert error.message.startswith("Ollama read only")
+        assert "OLLAMA_CONTEXT_LENGTH" in error.message
+
+
+@pytest.mark.parametrize("adapter", ADAPTERS)
+def test_a_whole_prompt_is_not_a_cut(fake, adapter):
+    fake.script = lambda e, _: (
+        (200, {}, read_as(adapter, '{"a": 1}', 7000)) if e["path"] != "/api/show" else None
+    )
+    assert ask_with(adapter, fake.url, BIG).text == '{"a": 1}'
+
+
+@pytest.mark.parametrize("adapter", ADAPTERS)
+@pytest.mark.parametrize("tokens", [0, 5])
+def test_a_small_call_or_no_count_is_never_a_cut(fake, adapter, tokens):
+    fake.script = lambda e, _: (
+        (200, {}, read_as(adapter, '{"ok": true}', tokens)) if e["path"] != "/api/show" else None
+    )
+    assert ask_with(adapter, fake.url, CALL).text == '{"ok": true}'
+    if tokens == 0 and adapter != "anthropic":
+        # A service that gives no count is not checked.
+        fake.script = lambda e, _: (
+            (200, {}, read_as(adapter, "{}", 0)) if e["path"] != "/api/show" else None
+        )
+        assert ask_with(adapter, fake.url, BIG).text == "{}"
+
+
+def test_an_ollama_v1_address_is_told_to_use_the_ollama_provider(fake):
+    fake.script = lambda *_: (200, {}, openai_reply("{}", prompt=2051))
+    provider = Provider("ollama-v1", "Ollama", "openai", f"{fake.url}/v1")
+    with pytest.raises(CutPrompt) as caught:
+        run(lambda http: Caller(http, provider, "", "m-1", sleep=nap).ask(BIG))
+    assert "choose the ollama provider, which sets num_ctx" in caught.value.message
+    other = Provider("custom", "custom", "openai", f"{fake.url}/v1")
+    with pytest.raises(CutPrompt) as caught:
+        run(lambda http: Caller(http, other, "", "m-1", sleep=nap).ask(BIG))
+    assert caught.value.message.endswith("choose a model with a larger context.")

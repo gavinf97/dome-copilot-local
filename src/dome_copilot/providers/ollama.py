@@ -34,6 +34,7 @@ from .caller import (
     Provider,
     Style,
     _count,
+    whole_prompt,
 )
 from .caller import _fault as _common_fault
 from .models import CONNECT_ERRORS, TooBig, send
@@ -48,6 +49,10 @@ LEAST_OUTPUT = 1500
 # The chat template adds a few tokens around each message.
 TEMPLATE_TOKENS = 64
 RETRY_STATUS = frozenset({429, 502, 503, 504})
+CUT_ADVICE = (
+    "set OLLAMA_CONTEXT_LENGTH or the context limit higher, or choose a model with a larger "
+    "context."
+)
 MEMORY_WORDS = ("memory", "unable to allocate", "cudamalloc", "insufficient", "oom")
 
 
@@ -303,9 +308,10 @@ class OllamaCaller:
                 raise LostCall(_cut_off()) from None
             if status == 200:
                 try:
-                    return parse(json.loads(data))
+                    result = parse(json.loads(data))
                 except (ValueError, RecursionError):
                     raise LostCall(_cut_off()) from None
+                return whole_prompt(call, result, "Ollama", CUT_ADVICE)
             error = fault(status, data, base)
             words = _words(data)
             if status in RETRY_STATUS and attempt < MAX_TRIES:
