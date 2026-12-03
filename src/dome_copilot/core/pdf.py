@@ -133,6 +133,9 @@ def _start_options() -> dict[str, Any]:
 
 
 def _kill(process: asyncio.subprocess.Process) -> None:
+    # Once the reader has ended and been reaped, its process id may belong to another program.
+    if process.returncode is not None:
+        return
     with contextlib.suppress(ProcessLookupError, PermissionError):
         if os.name == "nt":
             process.kill()

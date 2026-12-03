@@ -109,6 +109,44 @@ def test_a_cancel_kills_the_reader(tmp_path, monkeypatch):
         os.kill(int(pid_file.read_text()), 0)
 
 
+class _Ended:
+    """A reader that has ended and been reaped, so its process id may now be another program's."""
+
+    pid = 424242
+    returncode = 0
+
+    def kill(self):
+        raise AssertionError("an ended reader must not be signalled")
+
+
+class _Running(_Ended):
+    returncode = None
+
+    def __init__(self):
+        self.killed = False
+
+    def kill(self):
+        self.killed = True
+
+
+@pytest.mark.parametrize("code", [0, 1, -9])
+def test_an_ended_reader_is_not_signalled(monkeypatch, code):
+    sent = []
+    monkeypatch.setattr(pdf.os, "killpg", lambda pid, sig: sent.append((pid, sig)))
+    ended = _Ended()
+    ended.returncode = code
+    pdf._kill(ended)
+    assert sent == []
+
+
+@posix_only
+def test_a_running_reader_is_killed_with_its_group(monkeypatch):
+    sent = []
+    monkeypatch.setattr(pdf.os, "killpg", lambda pid, sig: sent.append((pid, sig)))
+    pdf._kill(_Running())
+    assert sent == [(_Running.pid, pdf.signal.SIGKILL)]
+
+
 def test_a_worker_that_talks_too_much_is_stopped(tmp_path, monkeypatch):
     worker = tmp_path / "loud.py"
     worker.write_text("import sys\nwhile True: sys.stdout.write('x' * 100000)")
