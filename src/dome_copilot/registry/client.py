@@ -206,7 +206,10 @@ def check_answers(items: Iterable["Answer | Mapping[str, Any]"]) -> list[Answer]
 def answers_from_entry(
     entry: Mapping[str, Any], evidence: Mapping[str, Any] | None = None
 ) -> list[Answer]:
-    """The 21 answers of a DOME v1.0.0 document, with quote and page from its evidence file."""
+    """The 21 answers of a DOME v1.0.0 document, with quote and page from its evidence file.
+
+    A quote whose `quoteVerified` is false in the evidence is left out with its page.
+    """
     fields = (evidence or {}).get("fields")
     fields = fields if isinstance(fields, Mapping) else {}
     answers = []
@@ -218,12 +221,14 @@ def answers_from_entry(
             value = given.get(name, "")
             proof = fields.get(path)
             proof = proof if isinstance(proof, Mapping) else {}
+            # A quote that the evidence says was not found in the paper is not sent.
+            found = proof.get("quoteVerified") is not False
             answers.append(
                 Answer(
                     path=path,
                     value=value if isinstance(value, str) else "",
-                    quote=proof.get("quote"),
-                    page=proof.get("page"),
+                    quote=proof.get("quote") if found else None,
+                    page=proof.get("page") if found else None,
                 )
             )
     return check_answers(answers)
