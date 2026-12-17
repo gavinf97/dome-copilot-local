@@ -332,8 +332,7 @@
   font-size: 1.2rem;
 }
 
-.points .icon,
-.chip .icon {
+.points .icon {
   color: var(--icon-on-dark, var(--dome-surface));
 }
 
@@ -827,13 +826,13 @@
 }
 
 .side-nav .icon {
-  color: var(--icon-on-light, var(--dome-navy));
+  color: var(--dome-navy);
   width: 1.2em;
   text-align: center;
 }
 
 .side-nav [aria-current] .icon {
-  color: var(--icon-on-dark, var(--dome-surface));
+  color: var(--dome-surface);
 }
 
 .band {
@@ -857,8 +856,10 @@
 }
 
 .band:first-child {
+  box-sizing: border-box;
   margin-bottom: var(--space-5);
   padding-block: var(--space-5);
+  border-bottom: 3px solid var(--dome-orange);
   background: var(--dome-navy);
   --dome-focus: var(--dome-orange);
 }
@@ -874,21 +875,17 @@
   color: var(--dome-surface);
 }
 
+/* The same size as the head of the page that drafts, .page-head in app.css. */
 .band h1 {
-  margin-bottom: var(--space-2);
+  margin-bottom: 0;
   color: var(--dome-surface);
-  font-size: clamp(1.75rem, 4vw, 2.2rem);
-}
-
-.band h1 > .icon {
-  width: 48px;
-  height: 48px;
-  font-size: 1.35rem;
+  font-size: clamp(1.4rem, 3vw, 1.85rem);
 }
 
 .band .lead {
-  max-width: 60rem;
-  font-size: var(--text-lg);
+  max-width: none;
+  margin: var(--space-2) 0 0;
+  color: var(--dome-pale);
   text-wrap: pretty;
 }
 
@@ -960,6 +957,36 @@
   align-items: center;
   gap: var(--space-3);
   margin-bottom: var(--space-2);
+}
+
+/* A card with a mark has a navy head and an orange rule, as the cards of DOME Registry. */
+.info-card:has(> h3 > :is(.chip, .badge, .number)) {
+  padding: 0 0 var(--space-4);
+  background: var(--dome-surface);
+}
+
+.info-card > h3:has(> :is(.chip, .badge, .number)) {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 3px solid var(--dome-orange);
+  border-radius: 7px 7px 0 0;
+  background: var(--dome-navy);
+  color: var(--dome-surface);
+}
+
+.info-card > h3:has(> :is(.chip, .badge, .number)) ~ * {
+  margin-inline: var(--space-4);
+}
+
+.info-card > h3 > .badge,
+.info-card > h3 > .badge > .icon {
+  background: var(--dome-orange);
+  color: var(--dome-surface);
+}
+
+/* The logo of a named service, in its own colours on white. */
+.info-card > h3 > .badge.is-logo {
+  background: var(--dome-surface);
 }
 
 /* A program to download. The cards are as tall as each other, so the buttons line up. */
@@ -1187,7 +1214,7 @@ p + .people {
   padding: var(--space-4);
 }
 
-.people img {
+.people .top img {
   flex: none;
   width: 96px;
   height: 96px;

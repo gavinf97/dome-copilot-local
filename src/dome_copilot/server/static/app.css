@@ -478,16 +478,6 @@ a:hover {
   --icon-on-light: #845a00;
 }
 
-/* Silver: machines and tools */
-.icon-cogs,
-.icon-filter,
-.icon-code,
-.icon-user-circle,
-.icon-university {
-  --icon-on-dark: #d5dfe5;
-  --icon-on-light: #56677a;
-}
-
 /* Green: done, checked and growing */
 .icon-check,
 .icon-check-circle,
@@ -497,23 +487,6 @@ a:hover {
 .icon-plus {
   --icon-on-dark: #86e3ab;
   --icon-on-light: #1a7843;
-}
-
-/* Blue: searching, data and people */
-.icon-search,
-.icon-globe,
-.icon-database,
-.icon-user,
-.icon-users,
-.icon-download,
-.icon-cloud-download-alt,
-.icon-upload,
-.icon-shield-alt,
-.icon-info,
-.icon-question,
-.icon-question-circle {
-  --icon-on-dark: #9ad6fa;
-  --icon-on-light: #16689b;
 }
 
 /* Red: flags, targets, calendars and removal */
@@ -535,26 +508,6 @@ a:hover {
 .icon-archive {
   --icon-on-dark: #f2c79c;
   --icon-on-light: #8a4d1e;
-}
-
-/* Violet: learning and structure */
-.icon-graduation-cap,
-.icon-sitemap,
-.icon-classification,
-.icon-tags {
-  --icon-on-dark: #d3c1ff;
-  --icon-on-light: #6443b3;
-}
-
-/* Teal: charts, tables and time */
-.icon-chart-bar,
-.icon-chart-pie,
-.icon-chart-line,
-.icon-table,
-.icon-history,
-.icon-clock {
-  --icon-on-dark: #85dfd9;
-  --icon-on-light: #126e6b;
 }
 
 .titled {
