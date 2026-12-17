@@ -1258,6 +1258,39 @@ p + .people {
   text-decoration-thickness: 2px;
 }
 
+.people .no-photo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border: 3px solid var(--dome-orange);
+  border-radius: 50%;
+  background: var(--dome-pale-tint);
+  color: var(--dome-navy);
+  font-size: 2rem;
+}
+
+.band .past {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-4) var(--space-5);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.past li {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+/* The short form of a long page, set apart from what follows. */
+.summary .band-inner {
+  border: 2px solid var(--dome-orange);
+}
+
 /* The four parts of DOME, as on the About page of DOME Registry. */
 .band-inner > h2.is-navy {
   border-bottom: 3px solid var(--dome-orange);
