@@ -216,7 +216,7 @@
   position: absolute;
   top: 50%;
   width: 360px;
-  height: 500px;
+  height: 360px;
 }
 
 @media (min-width: 1200px) {
@@ -232,8 +232,9 @@
 }
 
 .hero-right {
-  right: max(-25px, calc(50% - 745px));
-  transform: translateY(-50%) scale(-0.86, 0.86);
+  right: max(0px, calc(50% - 720px));
+  transform: translateY(-50%) scale(0.86);
+  transform-origin: right center;
 }
 
 .hero-inner {
@@ -850,24 +851,6 @@
   padding-block: var(--space-5);
   background: var(--dome-navy);
   --dome-focus: var(--dome-orange);
-}
-
-/* The stars of the Copilot mark stand at the end of the title, where there is room. */
-@media (min-width: 992px) {
-  .band:first-child {
-    background-image: url('img/band-art.svg');
-    background-repeat: no-repeat;
-    background-position: right var(--edge) center;
-    background-size: auto min(100%, 150px);
-  }
-
-  .alone .band:first-child {
-    background-position-x: right max(var(--space-5), calc(50vw - 540px));
-  }
-
-  .band:first-child .lead {
-    max-width: min(60rem, calc(100% - 380px));
-  }
 }
 
 .band:first-child .band-inner {

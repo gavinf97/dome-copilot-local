@@ -532,12 +532,6 @@ a:hover {
   padding: var(--space-5);
 }
 
-@media (min-width: 992px) {
-  .page-head-inner {
-    background: url('img/band-art.svg') right var(--space-5) center / auto 100% no-repeat;
-  }
-}
-
 .page-head h1 {
   margin: 0;
   color: var(--dome-surface);
@@ -1471,7 +1465,7 @@ select.input {
 /* The official button of LS Login, which has its own border and ground. */
 .ls-login {
   display: block;
-  width: 160px;
+  width: 192px;
   margin: var(--space-2) 0;
   border-radius: var(--radius-card);
 }
