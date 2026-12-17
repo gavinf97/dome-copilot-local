@@ -45,6 +45,9 @@
     ? 'Your session has ended, so reload this page to start a new one.'
     : 'Open DOME Copilot from the address that the command line gave you.';
 
+  const RENEWED =
+    'Your session ended, so your key and token were deleted. Everything on this page is still here, so add them again and try once more.';
+
   function el(tag, attrs, ...children) {
     const node = document.createElement(tag);
     for (const [name, value] of Object.entries(attrs || {})) {
@@ -111,7 +114,7 @@
   }
 
   function showResult(box, tone, ...parts) {
-    box.replaceChildren(...parts.map((p) => (p instanceof Node ? p : el('p', {}, p))));
+    box.replaceChildren(...parts.filter(Boolean).map((p) => (p instanceof Node ? p : el('p', {}, p))));
     box.className = `result is-${tone}`;
     box.hidden = false;
   }
@@ -144,6 +147,34 @@
     $('intro').textContent = HOSTED ? 'Your session has ended.' : 'This page needs the address that the command line gave you.';
   }
 
+  // What to tell the person when the server does not know this page. A copy on the web starts a new
+  // session, so the paper and the answers on the page stay in view. Keys and tokens went with the
+  // old session, and only the person can give them again.
+  async function closed() {
+    if (HOSTED) {
+      try {
+        const response = await fetch('/api/info', { credentials: 'same-origin', cache: 'no-store' });
+        if (response.ok) {
+          const settings = await fetch('/api/settings', { credentials: 'same-origin', cache: 'no-store' });
+          if (settings.ok) {
+            state.settings = await settings.json();
+            $('key').placeholder = '';
+            $('key-remove').hidden = true;
+            $('registry-token').placeholder = '';
+            if ($('notice-ok').checked) saveSettings({ noticeSeen: true }).catch(() => {});
+            const problem = new Problem(RENEWED);
+            problem.renewed = true;
+            return problem;
+          }
+        }
+      } catch {
+        // The page that says the session has ended is shown below.
+      }
+    }
+    noToken();
+    return new Problem(CLOSED);
+  }
+
   async function api(path, options) {
     const { method = 'GET', body } = options || {};
     const headers = { 'X-Dome-Token': state.token };
@@ -158,12 +189,11 @@
         cache: 'no-store',
       });
     } catch {
-      throw new Problem(NOT_ANSWERING);
+      const problem = new Problem(NOT_ANSWERING);
+      problem.unknown = true;
+      throw problem;
     }
-    if (response.status === 401) {
-      noToken();
-      throw new Problem(CLOSED);
-    }
+    if (response.status === 401) throw await closed();
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const problem = new Problem(data.detail || 'Something went wrong, so please try again.');
@@ -395,6 +425,17 @@
           'a',
           { href: p.key_url, target: '_blank', rel: 'noopener noreferrer' },
           `Get your ${p.label} key`,
+          el('span', { class: 'visually-hidden' }, ' (opens in a new tab)'),
+        ),
+      );
+    }
+    if (HOSTED) {
+      help.append(
+        '. ',
+        el(
+          'a',
+          { href: '/about/api-keys', target: '_blank', rel: 'noopener' },
+          'How we handle your key, and why to delete it after use',
           el('span', { class: 'visually-hidden' }, ' (opens in a new tab)'),
         ),
       );
@@ -690,10 +731,7 @@
       } catch {
         throw new Problem(NOT_ANSWERING);
       }
-      if (response.status === 401) {
-        noToken();
-        return;
-      }
+      if (response.status === 401) throw await closed();
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Problem(data.detail || 'The PDF could not be downloaded, so add it yourself.');
@@ -980,10 +1018,10 @@
         cache: 'no-store',
       });
       if (response.status === 401) {
-        noToken();
-        return;
-      }
-      if (!response.ok) {
+        const problem = await closed();
+        if (!problem.renewed) return;
+        run.fatal = problem.message;
+      } else if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         run.fatal = data.detail || 'The run could not start, so please try again.';
       } else {
@@ -1354,6 +1392,8 @@
     // Open when no token is saved yet, so the steps to get one are in view.
     $('token-guide').open = !state.settings.registryTokenSet;
     $('download-problem').textContent = '';
+    $('registry-result').hidden = true;
+    showSaveNotice();
   }
 
   function tokenLink() {
@@ -1369,7 +1409,14 @@
   }
 
   async function exported() {
-    if (!state.exported) state.exported = await api('/api/export', { method: 'POST', body: finishBody() });
+    const ask = () => api('/api/export', { method: 'POST', body: finishBody() });
+    if (!state.exported) {
+      // It needs no key, so a new session can answer it at once.
+      state.exported = await ask().catch((problem) => {
+        if (problem.renewed) return ask();
+        throw problem;
+      });
+    }
     return state.exported;
   }
 
@@ -1452,12 +1499,28 @@
     }
   }
 
+  // What a save does, shown beside the button before it is pressed.
+  function showSaveNotice() {
+    const before = state.drafts[draftKey(finishBody())];
+    let host = '';
+    try {
+      host = new URL($('registry-url').value.trim()).host;
+    } catch {
+      // The address is checked when the draft is saved.
+    }
+    $('save-does').textContent = `${before ? 'This updates the draft you saved before' : 'This makes a draft'} on ${
+      host || 'the Registry'
+    }. It does not submit the entry.`;
+    $('save-copy').hidden = !HOSTED;
+  }
+
   async function registrySave(event) {
     event.preventDefault();
     const box = $('registry-result');
     const button = $('registry-save');
     button.disabled = true;
     button.textContent = 'Saving';
+    showResult(box, 'muted', 'Saving the draft. Keep this page open.');
     const body = finishBody();
     const key = draftKey(body);
     if (state.drafts[key]) body.entryId = state.drafts[key];
@@ -1466,7 +1529,7 @@
       const saved = await api('/api/registry/save', { method: 'POST', body });
       rememberDraft(key, saved.id);
       state.kept = true;
-      const parts = [el('p', {}, mark('positive', 'check', 'Saved'), ' ', saved.message || 'The answers are saved as a draft.')];
+      const parts = [el('p', {}, mark('positive', 'check', 'Draft saved'), ' ', saved.message || 'The answers are saved as a draft.')];
       if (isAddress(saved.url)) {
         parts.push(
           el(
@@ -1481,14 +1544,26 @@
           ),
         );
       }
-      parts.push(el('p', {}, 'Check the answers there, then submit the entry for review.'));
+      parts.push(el('p', {}, 'It is not submitted yet. Check the answers there, then send the entry for review.'));
       showResult(box, 'positive', ...parts);
+      showSaveNotice();
       const link = box.querySelector('a');
       if (link) link.focus();
     } catch (problem) {
       // A draft made before the fault is filled by the next try, not made again.
       if (problem.data) rememberDraft(key, problem.data.id);
-      showResult(box, 'danger', problem.message);
+      const lost = problem.unknown
+        ? 'The connection was lost, so look at your drafts on DOME Registry before you save again.'
+        : problem.message;
+      showResult(
+        box,
+        'danger',
+        el('p', {}, mark('danger', 'cross', problem.unknown ? 'Not confirmed' : 'Draft not saved'), ' ', lost),
+        problem.renewed ? '' : el('p', {}, 'Your answers are still on this page, and you can download them above.'),
+      );
+      announce(problem.unknown ? 'The save is not confirmed' : 'The draft was not saved');
+      box.scrollIntoView({ block: 'nearest' });
+      if (problem.renewed) $('registry-token').focus();
     } finally {
       button.disabled = false;
       button.textContent = 'Save as a draft';
@@ -1656,7 +1731,10 @@
     $('download-entry').addEventListener('click', () => downloadPart('entry'));
     $('download-report').addEventListener('click', () => downloadPart('report'));
     $('download-table').addEventListener('click', () => downloadPart('table'));
-    $('registry-url').addEventListener('input', tokenLink);
+    $('registry-url').addEventListener('input', () => {
+      tokenLink();
+      showSaveNotice();
+    });
     $('registry-test').addEventListener('click', registryTest);
     $('registry-form').addEventListener('submit', registrySave);
     $('again').addEventListener('click', again);

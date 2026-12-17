@@ -67,6 +67,7 @@ ABOUT = (
         "copy",
         "What you may reuse, and how to cite DOME Copilot.",
     ),
+    Page("/about/api-keys", "api-keys", "Your API key", "key", "How we handle your API key."),
     Page("/about/privacy", "privacy", "Privacy policy", "lock", "How your data is handled."),
     Page("/about/support", "support", "Support", "support", "Help and common questions."),
 )
@@ -94,6 +95,7 @@ FOOTER = (
         (
             ("copy", "Licensing & citation", "/about/licensing"),
             ("lock", "Privacy policy", "/about/privacy"),
+            ("key", "Your API key", "/about/api-keys"),
             ("envelope", "Contact us", "mailto:contact@dome-ml.org"),
         ),
     ),

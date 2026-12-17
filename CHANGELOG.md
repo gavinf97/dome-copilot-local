@@ -13,6 +13,7 @@ The first version, not yet released.
 - "Edit how Copilot drafts" explains its two choices, large model mode and small model mode.
 - A model on another computer of your network asks for your agreement before the paper is sent, as an online provider does.
 - The website has a home page, an About section, a download page, a menu and a footer, as DOME Observatory has. The app on your own computer does not show them.
+- Saving to DOME Registry says before it starts what it will do, and afterwards whether the draft was saved. When a session on the website ends, the paper and answers stay on the page, and only the key or token has to be given again.
 - On Windows, opening `dome-copilot.exe` from its folder starts the app.
 - Find paper still works when Europe PMC is slow or down, because PubMed Central is asked for the text, the licence and the details.
 - Draft the 21 DOME answers from a paper with a model you choose, on a page in your browser or from the command line, and export a DOME schema v1.0.0 entry with the quote and page behind each answer.

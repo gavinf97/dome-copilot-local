@@ -398,10 +398,11 @@
   margin: var(--space-4) 0 0;
 }
 
+/* A band of its own, with a line above it that parts it from the hero. */
 .ways {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: var(--space-7) var(--space-4);
+  padding: var(--space-7) max(var(--space-4), calc((100% - 1168px) / 2));
+  border-top: 3px solid var(--dome-orange);
+  background: var(--dome-surface);
 }
 
 .ways h2 {
