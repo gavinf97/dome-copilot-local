@@ -37,6 +37,15 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // A copy on the web gives each browser its own session in place of the start-up token.
+  const HOSTED = document.documentElement.hasAttribute('data-hosted');
+  const NOT_ANSWERING = HOSTED
+    ? 'DOME Copilot is not answering, so check your connection and try again.'
+    : 'DOME Copilot is not answering, so check that its window is still open.';
+  const CLOSED = HOSTED
+    ? 'Your session has ended, so reload this page to start a new one.'
+    : 'Open DOME Copilot from the address that the command line gave you.';
+
   function el(tag, attrs, ...children) {
     const node = document.createElement(tag);
     for (const [name, value] of Object.entries(attrs || {})) {
@@ -133,7 +142,7 @@
     document.querySelectorAll('.screen').forEach((s) => (s.hidden = true));
     $('no-token').hidden = false;
     $('title').textContent = 'DOME Copilot';
-    $('intro').textContent = 'This page needs the address that the command line gave you.';
+    $('intro').textContent = HOSTED ? 'Your session has ended.' : 'This page needs the address that the command line gave you.';
   }
 
   async function api(path, options) {
@@ -146,15 +155,15 @@
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
-        credentials: 'omit',
+        credentials: 'same-origin',
         cache: 'no-store',
       });
     } catch {
-      throw new Problem('DOME Copilot is not answering, so check that its window is still open.');
+      throw new Problem(NOT_ANSWERING);
     }
     if (response.status === 401) {
       noToken();
-      throw new Problem('Open DOME Copilot from the address that the command line gave you.');
+      throw new Problem(CLOSED);
     }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -319,7 +328,9 @@
     $('key').placeholder = saved ? 'A key is saved, so leave this empty to keep it' : '';
     $('key-remove').hidden = !saved;
     const help = $('key-help');
-    const where = state.settings.keysRemembered
+    const where = HOSTED
+      ? 'Held in memory for your session only, and never saved to disk'
+      : state.settings.keysRemembered
       ? 'Saved in the keyring of this computer'
       : 'Kept until you close DOME Copilot';
     help.replaceChildren(where);
@@ -573,11 +584,11 @@
           method: 'POST',
           headers: { 'X-Dome-Token': state.token, 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: r.id }),
-          credentials: 'omit',
+          credentials: 'same-origin',
           cache: 'no-store',
         });
       } catch {
-        throw new Problem('DOME Copilot is not answering, so check that its window is still open.');
+        throw new Problem(NOT_ANSWERING);
       }
       if (response.status === 401) {
         noToken();
@@ -846,7 +857,7 @@
         headers: { 'X-Dome-Token': state.token },
         body: form,
         signal: run.controller.signal,
-        credentials: 'omit',
+        credentials: 'same-origin',
         cache: 'no-store',
       });
       if (response.status === 401) {
@@ -1391,21 +1402,50 @@
     go('paper');
   }
 
+  // The words of a copy on the web, where "this computer" would be wrong.
+  function showHosted() {
+    $('notice-sharing').textContent = 'The text of your paper goes to the provider you choose, under your own agreement with them.';
+    $('notice-saved').textContent =
+      'Your key, token and paper are held in memory for your session only, which ends after 2 hours without use.';
+    $('provider-help').textContent = 'Use your own key with any of these providers';
+    $('no-token-title').textContent = 'Your session has ended';
+    $('no-token-text').textContent = 'Your keys have been deleted. Answers that were drafted in this tab come back when you reload the page.';
+    $('no-token-reload').hidden = false;
+    $('registry-url').readOnly = true;
+    $('registry-url-help').textContent = 'Drafts go to this Registry';
+    $('token-step').textContent = 'First, ';
+    $('footer-place').textContent = '';
+    $('forget').hidden = false;
+  }
+
+  async function forget() {
+    try {
+      await api('/api/forget', { method: 'POST', body: {} });
+    } catch (problem) {
+      announce(problem.message);
+      return;
+    }
+    noToken();
+    $('title').focus();
+  }
+
   // Start ------------------------------------------------------------------------------------
 
   async function start() {
-    state.token = readToken();
+    if (HOSTED) {
+      showHosted();
+      $('forget').addEventListener('click', forget);
+      $('no-token-reload').addEventListener('click', () => window.location.reload());
+    } else state.token = readToken();
     loadDrafts();
-    if (!state.token) {
+    if (!HOSTED && !state.token) {
       noToken();
       return;
     }
     try {
-      const [info, providers, settings] = await Promise.all([
-        api('/api/info'),
-        api('/api/providers'),
-        api('/api/settings'),
-      ]);
+      // First on its own, because it starts the session of a copy on the web.
+      const info = await api('/api/info');
+      const [providers, settings] = await Promise.all([api('/api/providers'), api('/api/settings')]);
       state.info = info;
       state.providers = providers.providers;
       state.settings = settings;

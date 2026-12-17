@@ -110,6 +110,10 @@ class SettingsStore:
         saved = self._plain.get("registryUrl", "")
         return saved or os.environ.get(envnames.REGISTRY_URL, "").strip()
 
+    def registry_for(self, asked: str) -> str:
+        """The Registry address for one request: the one on the page, else the saved one."""
+        return asked or self.registry_url()
+
     def get(self, name: str, default: Any = None) -> Any:
         return self._plain.get(name, default)
 
