@@ -42,7 +42,8 @@
 
     <section id="no-token" class="card" hidden aria-labelledby="no-token-title">
       <h2 id="no-token-title">Open DOME Copilot again</h2>
-      <p>Open DOME Copilot from the address the command line gave you, as this page needs it to connect.</p>
+      <p id="no-token-text">Open DOME Copilot from the address the command line gave you, as this page needs it to connect.</p>
+      <p><button type="button" class="button button-primary" id="no-token-reload" hidden>Reload the page</button></p>
     </section>
 
     <!-- 1. Model -->
@@ -50,9 +51,9 @@
       <section id="notice" class="card notice-card" hidden aria-labelledby="notice-title">
         <h2 id="notice-title" class="bar">Before you start</h2>
         <ul>
-          <li>Unless the model runs on this computer, the text of your paper goes to the provider you choose, under your own agreement with them.</li>
+          <li id="notice-sharing">Unless the model runs on this computer, the text of your paper goes to the provider you choose, under your own agreement with them.</li>
           <li>The answers are drafts written by a model, so a person must check each one before it is used.</li>
-          <li>Your settings are saved on this computer.</li>
+          <li id="notice-saved">Your settings are saved on this computer.</li>
         </ul>
         <p><button type="button" class="button button-primary" id="notice-ok">I understand</button></p>
       </section>
@@ -250,7 +251,7 @@
           <details class="fold" id="token-guide">
             <summary>How to get a token</summary>
             <ol class="guide-steps">
-              <li>Add the Registry address above, then <a id="token-link" href="#" target="_blank" rel="noopener noreferrer">open your account page<span class="visually-hidden"> (opens in a new tab)</span></a>. It opens in a new tab, so nothing here is lost.</li>
+              <li><span id="token-step">Add the Registry address above, then </span><a id="token-link" href="#" target="_blank" rel="noopener noreferrer">open your account page<span class="visually-hidden"> (opens in a new tab)</span></a>. It opens in a new tab, so nothing here is lost.</li>
               <li>Sign in with LS Login if the Registry asks you to.</li>
               <li>Under Personal tokens, name the token, choose how many days it lasts and press Create token.</li>
               <li>Copy the token straight away, as it is shown only once, and paste it here.</li>
@@ -274,7 +275,7 @@
   </main>
 
   <footer class="site-footer">
-    <p>DOME Copilot runs on this computer. Answers are drafts written by a model, for a person to check.</p>
+    <p><span id="footer-place">DOME Copilot runs on this computer. </span>Answers are drafts written by a model, for a person to check. <button type="button" class="link-button" id="forget" hidden>Forget my keys and end the session</button></p>
   </footer>
 </body>
 </html>

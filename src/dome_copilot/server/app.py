@@ -304,6 +304,18 @@ def create_app(
 ) -> ASGIApp:
     """The page and the API, behind the guard. `port` is the port the server listens on."""
     store = settings if settings is not None else SettingsStore()
+    app = build_app(services, store, max_file=max_file, max_total=max_total)
+    return Guard(app, port=port, token=token)
+
+
+def build_app(
+    services: Services,
+    store: SettingsStore,
+    *,
+    max_file: int = MAX_FILE,
+    max_total: int = MAX_TOTAL,
+) -> ASGIApp:
+    """The page and the API with no guard, for one person. Never serve it without one."""
     store.provider_ids = lambda: [str(p.get("id", "")) for p in services.list_providers()]
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     lookups: OrderedDict[str, Resolved] = OrderedDict()
@@ -376,6 +388,7 @@ def create_app(
         return {
             "version": _version(),
             "demo": bool(getattr(services, "demo", False)),
+            "hosted": bool(getattr(services, "hosted", False)),
             "limits": {
                 "fileMb": max_file // MB,
                 "totalMb": max_total // MB,
@@ -614,7 +627,7 @@ def create_app(
         }
 
     def registry_address(data: dict[str, Any]) -> str:
-        address = _text(data, "registryUrl") or store.registry_url()
+        address = store.registry_for(_text(data, "registryUrl"))
         if not re.match(r"^https?://", address):
             raise ServiceError("Add the address of the Registry in Settings.")
         return address.rstrip("/")
@@ -665,7 +678,7 @@ def create_app(
         return {"id": saved.entry_id, "url": saved.url, "message": saved.message}
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
-    return Guard(app, port=port, token=token)
+    return app
 
 
 def default_services(demo: bool = False) -> Services:
@@ -720,12 +733,19 @@ def serve(
             raise ValueError("DOME_COPILOT_PORT must be a port number from 0 to 65535.")
         port = int(from_env)
     chosen_default = port is None
+    origins = os.environ.get(envnames.PUBLIC_ORIGINS, "").strip()
     sock = _listen(host, DEFAULT_PORT if port is None else port, fall_back=chosen_default)
     chosen = sock.getsockname()[1]
     token = secrets.token_urlsafe(32)
-    app = create_app(
-        services or default_services(demo), token=token, port=chosen, settings=settings
-    )
+    app: ASGIApp
+    if origins:
+        from .hosted import hosted_app
+
+        app = hosted_app(origins)
+    else:
+        app = create_app(
+            services or default_services(demo), token=token, port=chosen, settings=settings
+        )
     address = f"http://127.0.0.1:{chosen}/#token={token}"
     # No websockets: the guard refuses them, so uvicorn need not load a websocket library.
     config = uvicorn.Config(
@@ -745,6 +765,10 @@ def serve(
                 return
             threading.Event().wait(0.05)
 
+    if origins:
+        print(f"DOME Copilot runs in hosted mode for {origins}", flush=True)
+        server.run(sockets=[sock])
+        return
     if host not in ("127.0.0.1", "localhost", "::1"):
         print(f"DOME Copilot listens on {host}, so keep the port closed to other computers.")
     print(f"DOME Copilot is at {address}")
