@@ -8,7 +8,12 @@ The first version, not yet released.
 
 - A server can offer DOME Copilot to many people: with `DOME_COPILOT_PUBLIC_ORIGINS` set, each browser has its own session, keys stay in memory until the session ends, and only models online can be used. The app on your own computer does not change.
 - The provider list shows the main providers with their logos, and "More providers" opens the rest. Model names can be picked before a key is added, and OpenRouter, Hugging Face and NVIDIA load their full list without one.
-- The page can be used only after "I understand" is clicked.
+- The page has the same four steps as DOME Registry: paper and model, draft, check, and download or save. The paper and the model are on one page.
+- The rest of the page opens once "I understand" is ticked, and the box stays on the page.
+- "Edit how Copilot drafts" explains its two choices, large model mode and small model mode.
+- A model on another computer of your network asks for your agreement before the paper is sent, as an online provider does.
+- The website has a home page, an About section, a download page, a menu and a footer, as DOME Observatory has. The app on your own computer does not show them.
+- On Windows, opening `dome-copilot.exe` from its folder starts the app.
 - Find paper still works when Europe PMC is slow or down, because PubMed Central is asked for the text, the licence and the details.
 - Draft the 21 DOME answers from a paper with a model you choose, on a page in your browser or from the command line, and export a DOME schema v1.0.0 entry with the quote and page behind each answer.
 - Save a draft to DOME Registry v3 with a personal token, then check and submit it on the website.
@@ -35,4 +40,4 @@ The first version, not yet released.
 - `dome-copilot save-draft` makes no second draft for a paper that already has an entry. It lists the entries, `--entry-id` fills your draft, and `--allow-duplicate` makes another.
 - An address at Ollama's port 11434 typed without `--provider` uses Ollama's own API, which sets the context for each paper.
 - [docs/models.md](docs/models.md) has a table of the models tried so far on one paper, and advice on the size of a local model.
-- The Finish screen downloads the report as a PDF in place of Markdown, and a table of the answers as a TSV file. The evidence file is no longer offered there, as it is not part of the DOME entry, and `dome-copilot run --evidence` still saves it.
+- The last step downloads the report as a PDF in place of Markdown, and a table of the answers as a TSV file. The evidence file is no longer offered there, as it is not part of the DOME entry, and `dome-copilot run --evidence` still saves it.

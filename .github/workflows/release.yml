@@ -1,7 +1,9 @@
 name: Release
 # Runs on a version tag only, such as v0.1.0. It makes a draft GitHub Release, and a person
-# checks the files and publishes it.
+# checks the files and publishes it. Started by hand, it builds and tests the same files and stops
+# before the release, for the download page of the website.
 on:
+  workflow_dispatch:
   push:
     tags: ["v*"]
 permissions: { contents: read }
@@ -28,6 +30,7 @@ jobs:
           print(re.search(r'__version__ = "([^"]+)"', text).group(1))
           EOF
           )"
+          if [ "$GITHUB_REF_TYPE" != tag ]; then version="$package"; fi
           if [ "$version" != "$package" ]; then
             echo "::error::The tag $TAG does not match version $package in src/dome_copilot/__init__.py"
             exit 1
@@ -79,6 +82,16 @@ jobs:
             build/dist/dome-copilot/dome-copilot --version
             tar -czf "out/dome-copilot-$VERSION-$TARGET.tar.gz" -C build/dist dome-copilot
           fi
+      - name: The page opens
+        run: |
+          program=build/dist/dome-copilot/dome-copilot
+          "$program" serve --no-browser --port 18765 > serve.log 2>&1 &
+          for _ in $(seq 60); do
+            if curl -fsS http://127.0.0.1:18765/health > /dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18765/ | grep -q 'id="screen-setup"'
+          kill $!
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "app-${{ matrix.name }}", path: out/*, if-no-files-found: error }
 
@@ -124,6 +137,7 @@ jobs:
         with: { name: skill, path: out/*.zip, if-no-files-found: error }
 
   release:
+    if: github.ref_type == 'tag'
     needs: [python, app, deb, skill]
     runs-on: ubuntu-latest
     permissions: { contents: write }

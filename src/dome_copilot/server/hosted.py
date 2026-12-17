@@ -31,12 +31,13 @@ from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers
 from starlette.requests import cookie_parser
-from starlette.responses import JSONResponse, Response
+from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .. import envnames
 from ..providers import Refused, address
 from ..providers.keys import KeyStore
+from . import site
 from .app import MAX_FILE, MB, STATIC, Guard, _problem, build_app
 from .services import ModelChoice, ProbeResult, RunRequest, ServiceError, Services
 from .settings import REGISTRY_TOKEN, BadSettings, MemoryKeys, SettingsStore
@@ -315,6 +316,7 @@ class Hosted(Guard):
         *,
         origins: tuple[str, ...],
         registry: str,
+        downloads: Path | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         super().__init__(self._dispatch, port=0, token="")
@@ -331,9 +333,32 @@ class Hosted(Guard):
         # One report at a time, because each one is work for the processor.
         self._reports = asyncio.Semaphore(1)
         self._front = build_app(services, HostedSettings(registry), max_total=MAX_TOTAL)
-        page = (STATIC / "index.html").read_text(encoding="utf-8")
-        self._page = page.replace("<html ", "<html data-hosted ", 1)
+        # One entry is the "Other address" that a person types.
+        companies = sum(p["id"] != "custom" for p in services.list_providers())
+        offered = site.programs(downloads)
+        self._programs = {f"{site.DOWNLOAD}/{p.path.name}": p.path for p in offered}
+        self._pages = site.pages(companies, offered)
+        self._pages[site.USE] = site.copilot((STATIC / "index.html").read_text(encoding="utf-8"))
+        self._missing = site.missing()
         self._sweeper: asyncio.Task[None] | None = None
+
+    async def _show(self, path: str, scope: Scope, receive: Receive, send: Send) -> None:
+        """One page of the site. None of them holds anything of a visitor."""
+        if path in self._programs:
+            program = self._programs[path]
+            file = FileResponse(
+                program, media_type="application/octet-stream", filename=program.name
+            )
+            await file(scope, receive, send)
+            return
+        found = self._pages.get(path if path == "/" else path.rstrip("/"))
+        page = Response(
+            self._missing if found is None else found,
+            404 if found is None else 200,
+            {"cache-control": "no-cache"},
+            "text/html; charset=utf-8",
+        )
+        await page(scope, receive, send)
 
     def _refused(self, headers: Headers, path: str) -> Response | None:
         if path == "/health":
@@ -352,10 +377,8 @@ class Hosted(Guard):
         if self._sweeper is None or self._sweeper.done():
             self._sweeper = asyncio.create_task(self._sweep())
         if not path.startswith("/api/"):
-            if path == "/" and method in ("GET", "HEAD"):
-                await Response(self._page, media_type="text/html; charset=utf-8")(
-                    scope, receive, send
-                )
+            if path != "/health" and not path.startswith("/static/") and method in ("GET", "HEAD"):
+                await self._show(path, scope, receive, send)
             else:
                 await self._front(scope, receive, send)
             return
@@ -533,4 +556,10 @@ def hosted_app(origins: str, services: Services | None = None) -> Hosted:
     registry = os.environ.get(envnames.REGISTRY_URL, "").strip().rstrip("/")
     if not re.fullmatch(r"https://[a-z0-9.-]+", registry):
         raise ValueError(f"{envnames.REGISTRY_URL} must be the https address of the Registry.")
-    return Hosted(services or HostedServices(), origins=public_origins(origins), registry=registry)
+    folder = os.environ.get(envnames.DOWNLOADS, "").strip()
+    return Hosted(
+        services or HostedServices(),
+        origins=public_origins(origins),
+        registry=registry,
+        downloads=Path(folder) if folder else None,
+    )

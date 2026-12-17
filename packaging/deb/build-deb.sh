@@ -22,7 +22,7 @@ root_dir="$(cd "$here/../.." && pwd)"
   exit 1
 }
 # Debian sorts 0.2.0~rc1 before 0.2.0, as Python sorts 0.2.0rc1 before 0.2.0.
-deb_version="$(printf '%s' "$version" | sed -E 's/\.?(a|b|rc|dev)([0-9]+)/~\1\2/')"
+deb_version="$(printf '%s' "$version" | sed -E 's/\.?(a|b|rc|dev)([0-9]+)/~\1\2/g')"
 # The lowest glibc the program can use is the one of the machine that built it.
 glibc="$(ldd --version | head -n 1 | grep -oE '[0-9]+\.[0-9]+$')"
 

@@ -311,6 +311,11 @@ def parser() -> argparse.ArgumentParser:
     return found
 
 
+def _double_clicked() -> bool:
+    """The Windows program with no command, as when a person opens it from a folder."""
+    return sys.platform == "win32" and bool(getattr(sys, "frozen", False))
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args[:1] == [PDF_WORKER]:
@@ -320,6 +325,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return pdfworker.main(args[1:])
     found = parser()
     chosen = found.parse_args(args)
+    if chosen.command is None and _double_clicked():
+        chosen = found.parse_args(["serve"])
     if chosen.command is None:
         found.print_help()
         return DONE

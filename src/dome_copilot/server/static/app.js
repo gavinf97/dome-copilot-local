@@ -3,13 +3,12 @@
 
 (function () {
   const SCREENS = {
-    model: ['Choose a model', 'Choose the model that will draft the answers, then test the connection.'],
-    paper: ['Add the paper', 'Find the paper by its identifier, or add its PDF and any supplements.'],
-    run: ['Drafting the answers', 'Copilot drafts the 21 answers from your paper, which takes a few minutes.'],
+    setup: ['Paper and model', 'Add your paper and choose the model that drafts the answers.'],
+    draft: ['Drafting the answers', 'Copilot drafts the 21 answers from your paper, which takes a few minutes.'],
     check: ['Check the answers', 'Check each answer against its quote and edit any that are wrong.'],
-    finish: ['Finish', 'Download the entry, or save it as a draft in DOME Registry to submit it there.'],
+    send: ['Download or save', 'Download the entry, or save it as a draft in DOME Registry to submit it there.'],
   };
-  const ORDER = ['model', 'paper', 'run', 'check', 'finish'];
+  const ORDER = ['setup', 'draft', 'check', 'send'];
   const SAVED = 'dome-copilot-check';
   // The Registry draft that each run saved to, so that saving again fills the same draft.
   const DRAFTS = 'dome-copilot-drafts';
@@ -20,7 +19,7 @@
     info: null,
     providers: [],
     settings: null,
-    screen: 'model',
+    screen: 'setup',
     resolved: null,
     files: [],
     // The open PDF downloaded for the paper that was found, while it is in `files`.
@@ -29,7 +28,7 @@
     answers: {},
     exported: null,
     drafts: {},
-    // Publication details the person typed on the Finish screen, which win over the others.
+    // Publication details the person typed on the last step, which win over the others.
     edits: {},
   };
 
@@ -182,7 +181,7 @@
   // Screens ----------------------------------------------------------------------------------
 
   function go(screen) {
-    if ((screen === 'check' || screen === 'finish') && !Object.keys(state.answers).length) screen = 'paper';
+    if ((screen === 'check' || screen === 'send') && !Object.keys(state.answers).length) screen = 'setup';
     state.screen = screen;
     for (const name of ORDER) $(`screen-${name}`).hidden = name !== screen;
     const at = ORDER.indexOf(screen);
@@ -196,9 +195,9 @@
     $('title').textContent = title;
     $('intro').textContent = intro;
     document.title = `${title} - DOME Copilot`;
-    if (screen === 'paper') showConsent();
+    if (screen === 'setup') showConsent();
     if (screen === 'check') renderCheck();
-    if (screen === 'finish') showFinish();
+    if (screen === 'send') showFinish();
     window.scrollTo(0, 0);
     $('title').focus();
   }
@@ -216,7 +215,7 @@
     if (target) go(target.dataset.go);
   });
 
-  // 1. Model ---------------------------------------------------------------------------------
+  // 1. Paper and model: the model ---------------------------------------------------------------------------------
 
   function provider() {
     return state.providers.find((p) => p.id === $('provider').value) || null;
@@ -491,12 +490,14 @@
       setError($('model'), 'model-problem', 'Add the name of the model');
       ok = false;
     } else setError($('model'), 'model-problem', '');
-    if (!ok) document.querySelector('#model-form [aria-invalid="true"]').focus();
     return ok;
   }
 
   async function probe() {
-    if (!checkModel()) return;
+    if (!checkModel()) {
+      focusProblem();
+      return;
+    }
     const box = $('probe-result');
     const button = $('probe');
     button.disabled = true;
@@ -522,9 +523,12 @@
     }
   }
 
-  async function modelNext(event) {
-    event.preventDefault();
-    if (!checkModel()) return;
+  function focusProblem() {
+    const field = document.querySelector('#setup [aria-invalid="true"]');
+    if (field) field.focus();
+  }
+
+  async function saveModel() {
     const p = provider();
     const change = {
       provider: p.id,
@@ -535,27 +539,37 @@
     if (p.adapter === 'ollama') change.contextCap = capValue();
     const key = $('key').value.trim();
     if (key) change.keys = { [p.id]: key };
-    try {
-      await saveSettings(change);
-      $('key').value = '';
-      go('paper');
-    } catch (problem) {
-      showResult($('probe-result'), 'danger', problem.message);
-    }
+    await saveSettings(change);
+    // The key is held by Copilot now, so the page shows that it is saved.
+    if (key) showProvider(true);
   }
 
-  // 2. Paper ---------------------------------------------------------------------------------
+  // 1. Paper and model: the paper ---------------------------------------------------------------------------------
 
-  function chosenProvider() {
-    return state.providers.find((p) => p.id === state.settings.provider) || null;
+  // Who receives the text of the paper, or an empty text when it stays on this computer.
+  function recipient() {
+    const p = provider();
+    let host = '';
+    try {
+      host = new URL($('base-url').value.trim()).hostname;
+    } catch {
+      // Checked when the draft starts.
+    }
+    if (p.local) return !host || /^(localhost|127\.[0-9.]+|\[::1\])$/.test(host) ? '' : host;
+    return p.base_url ? p.label : host || 'the service at the address you give';
   }
 
   function showConsent() {
-    const p = chosenProvider();
-    const field = $('consent-field');
-    field.hidden = !p || p.local;
-    if (p && !p.local) {
-      $('consent-label').textContent = `I am allowed to share this paper, and I agree to send its text to ${p.label}`;
+    const to = recipient();
+    $('consent-field').hidden = !to;
+    $('goes').textContent = to
+      ? `The text of your paper goes to ${to}, under your own agreement with them.`
+      : 'The model runs on this computer, so your paper does not leave it.';
+    const label = `I am allowed to share this paper, and I agree to send its text to ${to}`;
+    if ($('consent-label').textContent !== label) {
+      // Agreement to one provider is not agreement to another.
+      $('consent').checked = false;
+      $('consent-label').textContent = label;
     }
   }
 
@@ -787,30 +801,49 @@
     (first || $('pdfs')).focus();
   }
 
-  function paperNext(event) {
-    event.preventDefault();
+  function checkPaper() {
     const total = state.files.reduce((sum, f) => sum + f.size, 0);
     const limits = state.info.limits;
+    let problem = '';
     if (!state.files.length && !(state.resolved && state.resolved.fullText)) {
-      setError($('pdfs'), 'pdfs-problem', state.resolved
+      problem = state.resolved
         ? 'No open full text was found for this paper, so add its PDF'
-        : 'Add the PDF of the paper, or find an open access paper by its identifier');
+        : 'Add the PDF of the paper, or find an open access paper by its identifier';
+    } else if (total > limits.totalMb * MB) problem = `The files are larger than ${limits.totalMb} MB together`;
+    setError($('pdfs'), 'pdfs-problem', problem);
+    return !problem;
+  }
+
+  function checkConsent() {
+    const ok = !recipient() || $('consent').checked;
+    setError($('consent'), 'consent-problem', ok ? '' : 'Confirm that you may send the paper');
+    return ok;
+  }
+
+  // Everything is checked at once, so that a person sees all that is missing.
+  async function draft() {
+    const ready = [checkPaper(), checkModel(), checkConsent()].every(Boolean);
+    if (!ready) {
+      focusProblem();
       return;
     }
-    if (total > limits.totalMb * MB) {
-      setError($('pdfs'), 'pdfs-problem', `The files are larger than ${limits.totalMb} MB together`);
+    const button = $('draft');
+    const box = $('start-problem');
+    box.hidden = true;
+    button.disabled = true;
+    try {
+      await saveModel();
+    } catch (problem) {
+      box.replaceChildren(el('p', {}, problem.message));
+      box.hidden = false;
       return;
+    } finally {
+      button.disabled = false;
     }
-    setError($('pdfs'), 'pdfs-problem', '');
-    if (!$('consent-field').hidden && !$('consent').checked) {
-      setError($('consent'), 'consent-problem', 'Confirm that you may send the paper to this provider');
-      return;
-    }
-    setError($('consent'), 'consent-problem', '');
     startRun();
   }
 
-  // 3. Run -----------------------------------------------------------------------------------
+  // 2. Draft -----------------------------------------------------------------------------------
 
   function newRun() {
     return {
@@ -924,7 +957,7 @@
     $('cancel').hidden = false;
     $('cancel').disabled = false;
     $('cancel').textContent = 'Stop drafting';
-    go('run');
+    go('draft');
     showRun();
 
     const form = new FormData();
@@ -1013,7 +1046,7 @@
     buttons.append(el('button', { type: 'button', class: 'button button-primary', onclick: startRun, text: 'Try again' }));
     if (count) buttons.append(el('button', { type: 'button', class: 'button', onclick: () => go('check'), text: 'Check what was drafted' }));
     buttons.append(el('button', { type: 'button', class: 'button', onclick: anotherPaper, text: 'Use another paper' }));
-    buttons.append(el('button', { type: 'button', class: 'button', onclick: () => go('model'), text: 'Change the model' }));
+    buttons.append(el('button', { type: 'button', class: 'button', onclick: () => go('setup'), text: 'Change the paper or model' }));
     parts.push(buttons);
     box.replaceChildren(...parts);
     box.className = run.fatal ? 'notice is-danger' : 'notice';
@@ -1036,7 +1069,7 @@
     window.setTimeout(() => run.controller && run.controller.abort(), 2000);
   }
 
-  // 4. Check ---------------------------------------------------------------------------------
+  // 3. Check ---------------------------------------------------------------------------------
 
   function keepCheck() {
     if (!state.run) return;
@@ -1253,7 +1286,7 @@
       (edited ? `, ${edited} edited by you` : '');
   }
 
-  // 5. Finish --------------------------------------------------------------------------------
+  // 4. Download or save --------------------------------------------------------------------------------
 
   // What the run and the lookup found, before the person's corrections.
   function foundPublication() {
@@ -1264,7 +1297,7 @@
 
   function showPaper() {
     const publication = Object.assign(foundPublication(), state.edits);
-    document.querySelectorAll('#screen-finish [data-field]').forEach((input) => {
+    document.querySelectorAll('#screen-send [data-field]').forEach((input) => {
       input.value = publication[input.dataset.field] || '';
     });
     const box = $('paper-warning');
@@ -1469,7 +1502,7 @@
     state.edits = {};
     $('identifier').value = '';
     showFound();
-    go('paper');
+    go('setup');
   }
 
   function again() {
@@ -1485,7 +1518,7 @@
     $('consent').checked = false;
     showFound();
     showFiles();
-    go('paper');
+    go('setup');
   }
 
   // The words of a copy on the web, where "this computer" would be wrong.
@@ -1516,9 +1549,10 @@
   }
 
   // The form stays shut until the person has said that they understand the notice.
-  function showNotice(open) {
-    $('notice').hidden = !open;
-    $('model-form').inert = open;
+  function showNotice(agreed) {
+    $('notice-ok').checked = agreed;
+    $('notice-why').hidden = agreed;
+    $('setup').inert = !agreed;
   }
 
   // Start ------------------------------------------------------------------------------------
@@ -1549,22 +1583,25 @@
     $('demo').hidden = !state.info.demo;
     $('pdfs-help').textContent =
       `Add the paper first, then any supplements, as PDFs of up to ${state.info.limits.fileMb} MB each`;
-    showNotice(!state.settings.noticeSeen);
+    showNotice(!!state.settings.noticeSeen);
     const pipeline = document.querySelector(`input[name="pipeline"][value="${state.settings.pipeline || '2'}"]`);
     if (pipeline) pipeline.checked = true;
     fillProviders();
     showProvider(true);
 
-    $('notice-ok').addEventListener('click', async () => {
+    $('notice-ok').addEventListener('change', async () => {
+      const agreed = $('notice-ok').checked;
+      showNotice(agreed);
       try {
-        await saveSettings({ noticeSeen: true });
+        await saveSettings({ noticeSeen: agreed });
       } catch {
-        // Shown again next time.
+        // Asked again next time.
       }
-      showNotice(false);
-      $('provider-chosen').focus();
     });
-    $('provider').addEventListener('change', () => showProvider(false));
+    $('provider').addEventListener('change', () => {
+      showProvider(false);
+      showConsent();
+    });
     $('provider-chosen').addEventListener('click', () => openPicker($('provider-options').hidden));
     $('provider-picker').addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && !$('provider-options').hidden) {
@@ -1594,7 +1631,6 @@
         setError($('key'), 'key-problem', problem.message);
       }
     });
-    $('model-form').addEventListener('submit', modelNext);
     $('find').addEventListener('click', find);
     $('identifier').addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
@@ -1613,7 +1649,10 @@
       addFiles(Array.from(event.target.files || []));
       event.target.value = '';
     });
-    $('paper-form').addEventListener('submit', paperNext);
+    $('draft').addEventListener('click', draft);
+    $('setup').addEventListener('submit', (event) => event.preventDefault());
+    $('base-url').addEventListener('input', showConsent);
+    $('consent').addEventListener('change', () => setError($('consent'), 'consent-problem', ''));
     $('cancel').addEventListener('click', cancelRun);
     $('download-entry').addEventListener('click', () => downloadPart('entry'));
     $('download-report').addEventListener('click', () => downloadPart('report'));
@@ -1623,13 +1662,13 @@
     $('registry-form').addEventListener('submit', registrySave);
     $('again').addEventListener('click', again);
     $('another-paper').addEventListener('click', anotherPaper);
-    document.querySelectorAll('#screen-finish [data-field]').forEach((input) => input.addEventListener('input', editPaper));
+    document.querySelectorAll('#screen-send [data-field]').forEach((input) => input.addEventListener('input', editPaper));
 
     if (restoreCheck()) {
       showFound();
       go('check');
     } else {
-      go('model');
+      go('setup');
     }
   }
 

@@ -14,15 +14,6 @@
   <header class="site-header">
     <div class="header-inner">
       <img class="logo" src="/static/brand/copilot.svg" alt="DOME Copilot" width="210" height="56">
-      <nav aria-label="Steps">
-        <ol class="steps" id="steps">
-          <li data-step="model"><span class="step-number" aria-hidden="true">1</span> Model</li>
-          <li data-step="paper"><span class="step-number" aria-hidden="true">2</span> Paper</li>
-          <li data-step="run"><span class="step-number" aria-hidden="true">3</span> Run</li>
-          <li data-step="check"><span class="step-number" aria-hidden="true">4</span> Check</li>
-          <li data-step="finish"><span class="step-number" aria-hidden="true">5</span> Finish</li>
-        </ol>
-      </nav>
     </div>
   </header>
 
@@ -34,6 +25,15 @@
   </div>
 
   <main id="main" class="page">
+    <nav aria-label="Steps">
+      <ol class="steps" id="steps">
+        <li data-step="setup"><span class="step-number" aria-hidden="true">1</span><span><span class="step-label">Paper and model</span><span class="step-who"><span class="visually-hidden">, done by </span>You</span></span></li>
+        <li data-step="draft"><span class="step-number" aria-hidden="true">2</span><span><span class="step-label">Draft</span><span class="step-who"><span class="visually-hidden">, done by </span><img src="/static/brand/copilot-mark.svg" alt="" width="18" height="18">DOME Copilot</span></span></li>
+        <li data-step="check"><span class="step-number" aria-hidden="true">3</span><span><span class="step-label">Check</span><span class="step-who"><span class="visually-hidden">, done by </span>You</span></span></li>
+        <li data-step="send"><span class="step-number" aria-hidden="true">4</span><span><span class="step-label">Download or save</span><span class="step-who"><span class="visually-hidden">, done by </span>You</span></span></li>
+      </ol>
+    </nav>
+
     <p id="live" class="visually-hidden" role="status" aria-live="polite"></p>
 
     <div id="demo" class="notice is-caution" hidden>
@@ -46,21 +46,44 @@
       <p><button type="button" class="button button-primary" id="no-token-reload" hidden>Reload the page</button></p>
     </section>
 
-    <!-- 1. Model -->
-    <section id="screen-model" class="screen" hidden aria-labelledby="title">
-      <section id="notice" class="card notice-card" hidden aria-labelledby="notice-title">
+    <!-- 1. Paper and model -->
+    <section id="screen-setup" class="screen" hidden aria-labelledby="title">
+      <section id="notice" class="card notice-card" aria-labelledby="notice-title">
         <h2 id="notice-title" class="bar">Before you start</h2>
         <ul>
           <li id="notice-sharing">Unless the model runs on this computer, the text of your paper goes to the provider you choose, under your own agreement with them.</li>
           <li>The answers are drafts written by a model, so a person must check each one before it is used.</li>
           <li id="notice-saved">Your settings are saved on this computer.</li>
         </ul>
-        <button type="button" class="button button-primary button-agree" id="notice-ok" aria-describedby="notice-why">I understand</button>
-        <p class="field-note" id="notice-why">Click this first, and then you can choose a model.</p>
+        <label class="agree"><input type="checkbox" id="notice-ok" aria-describedby="notice-why"><span>I understand</span></label>
+        <p class="field-note" id="notice-why">Tick this first, and the rest of the page opens.</p>
       </section>
 
-      <form id="model-form" class="card" novalidate>
-        <h2 class="bar">The model</h2>
+      <form id="setup" class="stack" novalidate>
+        <section class="card" aria-labelledby="your-paper-title">
+        <h2 id="your-paper-title" class="bar">Your paper</h2>
+        <div class="field">
+          <label for="identifier">DOI, PMID or PMCID <span class="optional">optional</span></label>
+          <p class="field-help" id="identifier-help">Fills in the paper's details, and an open access paper needs no PDF</p>
+          <div class="input-row">
+            <input id="identifier" class="input" autocomplete="off" spellcheck="false" maxlength="200" aria-describedby="identifier-help identifier-problem">
+            <button type="button" class="button button-search" id="find">Find paper</button>
+          </div>
+          <p class="field-error" id="identifier-problem"></p>
+        </div>
+        <div id="found" class="found" hidden></div>
+
+        <div class="field">
+          <label for="pdfs">PDF of the paper and any supplements</label>
+          <p class="field-help" id="pdfs-help">Add the paper first, then any supplements, as PDFs of up to 20 MB each</p>
+          <input id="pdfs" class="input-file" type="file" accept="application/pdf,.pdf" multiple aria-describedby="pdfs-help pdfs-problem">
+          <p class="field-error" id="pdfs-problem"></p>
+          <ol id="files" class="files"></ol>
+        </div>
+        </section>
+
+      <section class="card" aria-labelledby="model-title">
+        <h2 id="model-title" class="bar">The model</h2>
         <div class="field">
           <span class="label" id="provider-label">Provider</span>
           <p class="field-help" id="provider-help">A model that runs on this computer keeps the paper on it</p>
@@ -104,14 +127,14 @@
         <details class="fold fold-tile">
           <summary>Edit how Copilot drafts</summary>
           <fieldset class="field">
-            <legend>Method</legend>
+            <legend>Which kind of model do you use?</legend>
             <div class="choice">
               <input type="radio" name="pipeline" id="pipeline-2" value="2" checked>
-              <label for="pipeline-2">Draft all answers, then check them together against the paper</label>
+              <label for="pipeline-2"><strong>Large model mode</strong> <span class="choice-tag">usual choice</span><span class="choice-help">Reads the whole paper, drafts all 21 answers together, then checks them in a second pass. Best for online models such as GPT, Claude, Gemini, DeepSeek and GLM.</span></label>
             </div>
             <div class="choice">
               <input type="radio" name="pipeline" id="pipeline-1" value="1">
-              <label for="pipeline-1">Draft one section at a time, which suits small local models</label>
+              <label for="pipeline-1"><strong>Small model mode</strong><span class="choice-help">Drafts one area at a time, so each request is shorter. Best for small models, such as one that runs on a laptop, or when the paper barely fits the model.</span></label>
             </div>
           </fieldset>
           <div class="field" id="cap-field" hidden>
@@ -126,36 +149,11 @@
           <button type="button" class="button" id="probe">Test connection</button>
         </div>
         <div id="probe-result" class="result" role="status" hidden></div>
+        </section>
 
-        <div class="button-row end">
-          <button type="submit" class="button button-primary" id="model-next">Next: the paper</button>
-        </div>
-      </form>
-    </section>
-
-    <!-- 2. Paper -->
-    <section id="screen-paper" class="screen" hidden aria-labelledby="title">
-      <form id="paper-form" class="card" novalidate>
-        <h2 class="bar">Your paper</h2>
-        <div class="field">
-          <label for="identifier">DOI, PMID or PMCID <span class="optional">optional</span></label>
-          <p class="field-help" id="identifier-help">Fills in the paper's details, and an open access paper needs no PDF</p>
-          <div class="input-row">
-            <input id="identifier" class="input" autocomplete="off" spellcheck="false" maxlength="200" aria-describedby="identifier-help identifier-problem">
-            <button type="button" class="button button-search" id="find">Find paper</button>
-          </div>
-          <p class="field-error" id="identifier-problem"></p>
-        </div>
-        <div id="found" class="found" hidden></div>
-
-        <div class="field">
-          <label for="pdfs">PDF of the paper and any supplements</label>
-          <p class="field-help" id="pdfs-help">Add the paper first, then any supplements, as PDFs of up to 20 MB each</p>
-          <input id="pdfs" class="input-file" type="file" accept="application/pdf,.pdf" multiple aria-describedby="pdfs-help pdfs-problem">
-          <p class="field-error" id="pdfs-problem"></p>
-          <ol id="files" class="files"></ol>
-        </div>
-
+        <section class="card" aria-labelledby="goes-title">
+        <h2 id="goes-title" class="bar">Where your paper goes</h2>
+        <p id="goes"></p>
         <div class="field" id="consent-field" hidden>
           <div class="choice">
             <input type="checkbox" id="consent" aria-describedby="consent-problem">
@@ -163,16 +161,15 @@
           </div>
           <p class="field-error" id="consent-problem"></p>
         </div>
+        </section>
 
-        <div class="button-row spread">
-          <button type="button" class="button" data-go="model">Back</button>
-          <button type="submit" class="button button-primary">Draft the answers</button>
-        </div>
+        <div id="start-problem" class="notice is-danger" role="alert" hidden></div>
+        <div class="begin"><button type="button" class="button button-primary button-draft" id="draft"><img src="/static/brand/copilot-mark.svg" alt="" width="28" height="28">Draft with DOME Copilot</button></div>
       </form>
     </section>
 
-    <!-- 3. Run -->
-    <section id="screen-run" class="screen" hidden aria-labelledby="title">
+    <!-- 2. Draft -->
+    <section id="screen-draft" class="screen" hidden aria-labelledby="title">
       <div class="card">
         <div class="run-head">
           <div>
@@ -187,7 +184,7 @@
       </div>
     </section>
 
-    <!-- 4. Check -->
+    <!-- 3. Check -->
     <section id="screen-check" class="screen" hidden aria-labelledby="title">
       <div class="card summary">
         <p id="check-summary"></p>
@@ -196,12 +193,12 @@
       <div id="answers"></div>
       <div class="button-row spread">
         <button type="button" class="button" id="another-paper">Use another paper</button>
-        <button type="button" class="button button-primary" data-go="finish">Next: finish</button>
+        <button type="button" class="button button-primary" data-go="send">Next: download or save</button>
       </div>
     </section>
 
-    <!-- 5. Finish -->
-    <section id="screen-finish" class="screen" hidden aria-labelledby="title">
+    <!-- 4. Download or save -->
+    <section id="screen-send" class="screen" hidden aria-labelledby="title">
       <section class="card" aria-labelledby="paper-title">
         <h2 id="paper-title" class="bar">The paper</h2>
         <p>The download and the draft use these details, so check them against the paper and correct any that are wrong.</p>

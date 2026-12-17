@@ -23,6 +23,8 @@ PORT = "DOME_COPILOT_PORT"
 HOME = "DOME_COPILOT_HOME"
 # The https addresses of a copy on the web, which turns hosted mode on. See server/hosted.py
 PUBLIC_ORIGINS = "DOME_COPILOT_PUBLIC_ORIGINS"
+# The folder with the programs that the download page of such a copy offers.
+DOWNLOADS = "DOME_COPILOT_DOWNLOADS"
 
 _NOT_ALNUM = re.compile(r"[^A-Z0-9]")
 

@@ -29,6 +29,7 @@ REQUIRED = [
     "dome_copilot/vendor",
     "dome_copilot/schema",
     "dome_copilot/server/static",
+    "dome_copilot/server/pages",
     "dome_copilot/fonts/DejaVuSans.ttf",
     "dome_copilot/fonts/DejaVuSans-Bold.ttf",
     "dome_copilot/providers/providers.yml",

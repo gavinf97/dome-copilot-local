@@ -4,7 +4,7 @@ Choose one way below. Each one gives you the `dome-copilot` command, and `dome-c
 
 Every release on GitHub has a `SHA256SUMS` file, so check a download against it before you run it. The one-line installers do this for you.
 
-The repository is private for now, so these downloads work only for people with access to it. They work for everyone once the repository is made public.
+The repository is private for now, so these downloads work only for people with access to it. They work for everyone once the repository is made public. The download page at https://copilot.elixir-ireland.ie/download has the Windows and Linux files for everyone.
 
 ## Files in a release
 
@@ -91,7 +91,7 @@ The hash must match the line for that file in `SHA256SUMS`.
 
 The program is not signed, so the first time you start it Windows may show a blue box that says "Windows protected your PC" and "Microsoft Defender SmartScreen prevented an unrecognized app from starting", with "Unknown publisher". When the hash matches, select **More info**, then **Run anyway**. Windows remembers the choice for that file.
 
-Unpack it, which gives a `dome-copilot` folder, and keep the folder whole, because the program needs the files beside it. Run it from a terminal, such as `.\dome-copilot\dome-copilot.exe serve`, so you can see the address and stop it with Ctrl+C. The one-line installer unpacks it for you and puts it on your PATH as `dome-copilot`.
+Unpack it, which gives a `dome-copilot` folder, and keep the folder whole, because the program needs the files beside it. Open `dome-copilot.exe` in that folder, and the app opens in your browser. Closing its window stops it. In a terminal the command is `.\dome-copilot\dome-copilot.exe serve`. The one-line installer unpacks it for you and puts it on your PATH as `dome-copilot`.
 
 ## Debian and Ubuntu
 
