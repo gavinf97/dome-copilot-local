@@ -25,6 +25,7 @@ import re
 from dataclasses import dataclass
 
 from .http import FAULTS, TooLarge, get
+from .resolve import EPMC_FIRST_SECONDS, EPMC_SECONDS
 
 log = logging.getLogger("dome_copilot.sources")
 
@@ -89,8 +90,27 @@ def _code(given: object) -> str | None:
 
 
 def access(pmcid: str = "", pmid: str = "", doi: str = "") -> Access | None:
-    """What Europe PMC says of the paper. An empty Access when it does not know the paper, and
-    None when it could not be asked, so the page can say that the licence was not checked."""
+    """Whether the paper is open, from Europe PMC, or from PMC when Europe PMC does not answer.
+    An empty Access when Europe PMC does not know the paper, and None when neither could be
+    asked, so the page can say that the licence was not checked."""
+    found = _access_in_europe_pmc(pmcid, pmid, doi)
+    return _access_in_pmc(pmcid) if found is None and pmcid else found
+
+
+def _access_in_pmc(pmcid: str) -> Access | None:
+    try:
+        _, record = _bucket_record(pmcid)
+    except NoPdf:
+        return None
+    return Access(
+        open_access=record.get("is_pmc_openaccess") is True,
+        code=_code(record.get("license_code")),
+        has_pdf=bool(record.get("pdf_url")),
+        pmcid=pmcid.upper(),
+    )
+
+
+def _access_in_europe_pmc(pmcid: str, pmid: str, doi: str) -> Access | None:
     if pmcid:
         query = f"PMCID:{pmcid}"
     elif pmid:
@@ -103,8 +123,9 @@ def access(pmcid: str = "", pmid: str = "", doi: str = "") -> Access | None:
         response = get(
             EPMC_SEARCH,
             params={"query": query, "format": "json", "resultType": "core", "pageSize": 5},
-            # Its search sometimes takes over 20 seconds, as in resolve.
-            timeout=30.0,
+            # Its search sometimes takes over 20 seconds, so it gets that long only when there is
+            # no PMCID to ask PMC with.
+            timeout=EPMC_FIRST_SECONDS if pmcid else EPMC_SECONDS,
             limit=MAX_SMALL * 4,
         )
         if response.status != 200:
@@ -177,7 +198,10 @@ def pdf(pmcid: str) -> bytes:
         raise refused from None
 
 
-def _from_pmc_bucket(pmcid: str) -> bytes:
+def _bucket_record(pmcid: str) -> tuple[str, dict]:
+    """The name of the latest version in PMC Article Datasets and its JSON, or NoPdf."""
+    if not re.fullmatch(r"PMC\d{1,9}", pmcid):
+        raise NoPdf(FAILED)
     try:
         listed = get(
             f"https://{PMC_BUCKET}/",
@@ -200,6 +224,11 @@ def _from_pmc_bucket(pmcid: str) -> bytes:
         raise NoPdf(FAILED) from None
     if not isinstance(record, dict):
         raise NoPdf(FAILED)
+    return name, record
+
+
+def _from_pmc_bucket(pmcid: str) -> bytes:
+    name, record = _bucket_record(pmcid)
     if record.get("is_pmc_openaccess") is not True or _code(record.get("license_code")) not in (
         CREATIVE_COMMONS
     ):

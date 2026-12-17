@@ -95,7 +95,7 @@ Body `{ "identifier": "10.1234/abc" }`, which may be a DOI, a PMID or a PMCID. A
 
 The open text stays on the server, under `id`, for the last 10 lookups. The page sends `id` back when it starts a run.
 
-`licence` is the name of the paper's licence from Europe PMC, or null when it has none. The version comes from the licence in the paper's open text, and `licenceUrl` is the address of the Creative Commons deed when the version is known. `openAccess` is false when Europe PMC does not list the paper as open access, and null when Europe PMC could not be asked. `openPdf` is true when the paper is open access under a Creative Commons licence, has a PMCID and has a PDF.
+`licence` is the name of the paper's licence from Europe PMC, or null when it has none. The version comes from the licence in the paper's open text, and `licenceUrl` is the address of the Creative Commons deed when the version is known. `openAccess` is false when Europe PMC does not list the paper as open access, and null when nobody could be asked. When Europe PMC does not answer within 8 seconds, PubMed Central is asked for the text and the licence instead, and `source` says so. `openPdf` is true when the paper is open access under a Creative Commons licence, has a PMCID and has a PDF.
 
 ### `POST /api/paper-pdf`
 

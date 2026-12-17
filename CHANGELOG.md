@@ -7,6 +7,7 @@ What changed for people in each version of DOME Copilot Local. The newest is fir
 The first version, not yet released.
 
 - A server can offer DOME Copilot to many people: with `DOME_COPILOT_PUBLIC_ORIGINS` set, each browser has its own session, keys stay in memory until the session ends, and only models online can be used. The app on your own computer does not change.
+- Find paper still works when Europe PMC is slow or down, because PubMed Central is asked for the text, the licence and the details.
 - Draft the 21 DOME answers from a paper with a model you choose, on a page in your browser or from the command line, and export a DOME schema v1.0.0 entry with the quote and page behind each answer.
 - Save a draft to DOME Registry v3 with a personal token, then check and submit it on the website.
 - Use the DOME agent skill in Claude Code, claude.ai, Codex, Gemini CLI or Cursor, or the same tools over MCP with `dome-copilot mcp`. The Windows, Linux and macOS builds and the Docker image include it.

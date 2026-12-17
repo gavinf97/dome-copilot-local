@@ -243,3 +243,41 @@ def test_the_open_text_is_tried_again_after_a_fault(monkeypatch):
     monkeypatch.setattr(fulltext, "get", flaky)
     assert "Random forest." in fulltext.epmc_text("PMC7654321")
     assert len(tries) == 2
+
+
+EFETCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+EUROPE_PMC = "https://www.ebi.ac.uk/europepmc/"
+
+
+@pytest.mark.parametrize("fault", [httpx.ReadTimeout("slow"), (503, b"unavailable")])
+def test_the_open_text_comes_from_pmc_when_europe_pmc_is_down(monkeypatch, fault):
+    stub(monkeypatch, {EUROPE_PMC: fault, EFETCH: (200, ARTICLE.encode())})
+    found = fulltext.open_paper("PMC7654321")
+    assert found.source == "PubMed Central"
+    assert "Random forest." in found.text
+
+
+def test_pmc_without_a_body_is_not_the_text_and_europe_pmc_is_asked_again(monkeypatch):
+    front = b"<article><front><title>A paper</title></front></article>"
+    asked = stub(monkeypatch, {EUROPE_PMC: (503, b""), EFETCH: (200, front)})
+    assert fulltext.open_paper("PMC7654321") == fulltext.OpenPaper(None, None)
+    assert len(asked.asked) == 3
+
+
+def test_a_paper_europe_pmc_has_no_text_for_is_not_asked_of_pmc(monkeypatch):
+    asked = stub(monkeypatch, {EFETCH: (200, ARTICLE.encode())})
+    assert fulltext.open_paper("PMC7654321").text is None
+    assert len(asked.asked) == 1
+
+
+def test_a_pmcid_resolves_through_the_doi_of_pmc_when_europe_pmc_is_down(monkeypatch):
+    ids = {"records": [{"pmid": 123456, "pmcid": "PMC7654321", "doi": "10.1000/known"}]}
+    converter = "https://www.ncbi.nlm.nih.gov/pmc/utils/idconv"
+    stub(monkeypatch, {**EPMC, converter: (200, ids), EUROPE_PMC: httpx.ReadTimeout("slow")})
+    found = lookup.publication("PMC7654321")
+    assert (found["title"], found["doi"], found["pmid"], found["source"]) == (
+        "A paper",
+        "10.1000/known",
+        "123456",
+        "CrossRef",
+    )

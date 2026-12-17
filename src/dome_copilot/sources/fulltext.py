@@ -25,8 +25,8 @@ import re
 import zipfile
 from typing import Any, NamedTuple
 
-from .http import FAULTS, get
-from .resolve import arxiv_id
+from .http import CONTACT_EMAIL, FAULTS, get
+from .resolve import EPMC_FIRST_SECONDS, EPMC_SECONDS, arxiv_id
 
 log = logging.getLogger("dome_copilot.sources")
 
@@ -60,6 +60,7 @@ EXCLUDED_SUPP_EXTENSIONS = {
     ".tiff",
 }
 EPMC_REST = "https://www.ebi.ac.uk/europepmc/webservices/rest"
+PMC_EFETCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
 
 
 def strip_xml_tags(xml_text: str) -> str:
@@ -109,21 +110,61 @@ def licence_url(xml_text: str) -> str | None:
     return link.group(0) if link else None
 
 
-def epmc_xml(pmcid: str) -> str | None:
-    """The JATS XML of a paper in Europe PMC, or None when it has none."""
-    # Europe PMC is sometimes slow for a while, so a fault is tried once more.
-    for attempt in (1, 2):
-        try:
-            response = get(f"{EPMC_REST}/{pmcid}/fullTextXML", timeout=30)
-            break
-        except FAULTS as error:
-            log.info("  [main text] Europe PMC fullTextXML error: %s", type(error).__name__)
-            if attempt == 2:
-                return None
+def _epmc_xml(pmcid: str, seconds: float) -> str | None:
+    """As `epmc_xml`, asked once. Raises one of FAULTS when Europe PMC could not be asked."""
+    response = get(f"{EPMC_REST}/{pmcid}/fullTextXML", timeout=seconds)
     if response.status == 200 and response.text.strip():
         return response.text
     log.info("  [main text] Europe PMC fullTextXML not available (status=%s).", response.status)
+    if response.status >= 500:
+        raise ValueError("Europe PMC is not available")
     return None
+
+
+def epmc_xml(pmcid: str) -> str | None:
+    """The JATS XML of a paper in Europe PMC, or None when it has none."""
+    # Europe PMC is sometimes slow for a while, so a fault is tried once more.
+    for _ in range(2):
+        try:
+            return _epmc_xml(pmcid, EPMC_SECONDS)
+        except FAULTS as error:
+            log.info("  [main text] Europe PMC fullTextXML error: %s", type(error).__name__)
+    return None
+
+
+def pmc_xml(pmcid: str) -> str | None:
+    """The JATS XML of a paper in PubMed Central, or None. For a paper that may not be downloaded
+    PMC sends the details without a body, which counts as none."""
+    number = pmcid.upper().removeprefix("PMC")
+    if not re.fullmatch(r"[0-9]{1,9}", number):
+        return None
+    params = {"db": "pmc", "id": number, "tool": "dome_agent_skill", "email": CONTACT_EMAIL}
+    try:
+        response = get(PMC_EFETCH, params=params, timeout=15)
+    except FAULTS as error:
+        log.info("  [main text] PMC error: %s", type(error).__name__)
+        return None
+    if response.status == 200 and re.search(r"<body[\s>]", response.text):
+        return response.text
+    log.info("  [main text] PMC has no open text (status=%s).", response.status)
+    return None
+
+
+def _open_xml(pmcid: str) -> tuple[str | None, str]:
+    """The XML and its source: Europe PMC when it answers soon, else PMC, else Europe PMC again
+    with more time."""
+    try:
+        return _epmc_xml(pmcid, EPMC_FIRST_SECONDS), "Europe PMC"
+    except FAULTS as error:
+        log.info("  [main text] Europe PMC fullTextXML error: %s", type(error).__name__)
+    xml = pmc_xml(pmcid)
+    if xml:
+        return xml, "PubMed Central"
+    try:
+        return _epmc_xml(pmcid, EPMC_SECONDS), "Europe PMC"
+    except FAULTS as error:
+        log.info("  [main text] Europe PMC fullTextXML error: %s", type(error).__name__)
+        return None, "Europe PMC"
 
 
 def epmc_text(pmcid: str) -> str | None:
@@ -157,10 +198,10 @@ def preprint_text(doi: str, server: str) -> str | None:
 def open_paper(pmcid: str = "", doi: str = "") -> OpenPaper:
     """The open text, where it came from and its licence address. A PDF is not read here."""
     if pmcid:
-        xml = epmc_xml(pmcid)
+        xml, source = _open_xml(pmcid)
         text = strip_xml_tags(xml) if xml else None
         if text:
-            return OpenPaper(text, "Europe PMC", licence_url(xml or ""))
+            return OpenPaper(text, source, licence_url(xml or ""))
     if doi.startswith("10.1101/"):
         for server in ("biorxiv", "medrxiv"):
             text = preprint_text(doi, server)

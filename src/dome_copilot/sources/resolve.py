@@ -87,7 +87,7 @@ def get_ids_from_pmc_converter(
     doi: str | None = None, pmid: str | None = None, pmcid: str | None = None
 ) -> dict[str, str]:
     ident = doi or pmcid or pmid
-    ids = {"pmid": pmid or "", "pmcid": pmcid or ""}
+    ids = {"pmid": pmid or "", "pmcid": pmcid or "", "doi": doi or ""}
     if not ident:
         return ids
     params = {"tool": "dome_agent_skill", "email": CONTACT_EMAIL, "ids": ident, "format": "json"}
@@ -98,6 +98,7 @@ def get_ids_from_pmc_converter(
             if records:
                 ids["pmid"] = str(records[0].get("pmid", ids["pmid"]) or "")
                 ids["pmcid"] = str(records[0].get("pmcid", ids["pmcid"]) or "")
+                ids["doi"] = ids["doi"] or str(records[0].get("doi") or "")
     except (*FAULTS, AttributeError) as error:
         log.info("Warning: PMC ID Converter failed: %s", type(error).__name__)
     return ids
@@ -255,8 +256,14 @@ def get_biorxiv_medrxiv_metadata(doi: str, server: str) -> dict[str, str] | None
         return None
 
 
+# Europe PMC's search sometimes takes over 20 seconds, so it gets longer than the others, except
+# where another service can answer in its place.
+EPMC_SECONDS = 30.0
+EPMC_FIRST_SECONDS = 8.0
+
+
 def get_europe_pmc_metadata(
-    pmid: str = "", pmcid: str = "", doi: str = ""
+    pmid: str = "", pmcid: str = "", doi: str = "", seconds: float = EPMC_SECONDS
 ) -> dict[str, str] | None:
     if not pmid and not pmcid:
         return None
@@ -265,8 +272,7 @@ def get_europe_pmc_metadata(
         response = get(
             "https://www.ebi.ac.uk/europepmc/webservices/rest/search",
             params={"query": query, "format": "json", "resultType": "core"},
-            # Its search sometimes takes over 20 seconds, so it gets longer than the others.
-            timeout=30.0,
+            timeout=seconds,
         )
         if response.status != 200:
             return None
@@ -339,7 +345,17 @@ def resolve(raw_input: str, *, webpage: bool = True) -> dict[str, str]:
             metadata = get_biorxiv_medrxiv_metadata(doi, "medrxiv")
     if not metadata and (ids["pmid"] or ids["pmcid"]):
         log.info("Attempting Europe PMC...")
-        metadata = get_europe_pmc_metadata(pmid=ids["pmid"], pmcid=ids["pmcid"], doi=doi or "")
+        # With a DOI from PMC there is CrossRef to fall back on, so Europe PMC gets less time.
+        backup = "" if doi else ids["doi"]
+        metadata = get_europe_pmc_metadata(
+            pmid=ids["pmid"],
+            pmcid=ids["pmcid"],
+            doi=doi or "",
+            seconds=EPMC_FIRST_SECONDS if backup else EPMC_SECONDS,
+        )
+        if not metadata and backup:
+            log.info("Attempting CrossRef with the DOI from PMC...")
+            metadata = get_crossref_metadata(backup)
     if not metadata:
         return {
             "error": f"Could not retrieve metadata for {raw_input!r} from any source "

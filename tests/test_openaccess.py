@@ -101,6 +101,17 @@ def test_a_paper_europe_pmc_does_not_know_is_not_open_and_a_fault_is_not_checked
     assert openaccess.access(doi="10.1000/known") is None
 
 
+def test_pmc_says_whether_a_paper_is_open_when_europe_pmc_is_down(monkeypatch):
+    stub(monkeypatch, {SEARCH: (503, b""), **in_bucket()})
+    assert openaccess.access(pmcid="PMC7654321") == openaccess.Access(
+        True, "cc by", True, "PMC7654321"
+    )
+    stub(monkeypatch, {SEARCH: (503, b""), **in_bucket(open_access=False)})
+    assert openaccess.access(pmcid="PMC7654321").open_pdf is False
+    stub(monkeypatch, {SEARCH: (503, b"")})
+    assert openaccess.access(pmcid="PMC7654321") is None
+
+
 def test_the_page_gets_the_licence_of_a_cc_by_paper(monkeypatch):
     xml = (
         '<article><front><license xlink:href="https://creativecommons.org/licenses/by/4.0/">'
