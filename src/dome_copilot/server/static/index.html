@@ -13,13 +13,13 @@
   <a class="skip-link" href="#main">Skip to the content</a>
   <header class="site-header">
     <div class="header-inner">
-      <img class="logo" src="/static/brand/copilot.svg" alt="DOME Copilot" width="210" height="56">
+      <span class="brand"><img src="/static/brand/copilot-mark.svg" alt="" width="80" height="80"><span class="wordmark"><span class="wordmark-dome">DOME</span><span class="wordmark-name">COPILOT</span></span></span>
     </div>
   </header>
 
   <div class="page-head">
     <div class="page-head-inner">
-      <h1 id="title" tabindex="-1">DOME Copilot</h1>
+      <div class="titled is-orange"><span class="icon icon-edit" aria-hidden="true"></span><h1 id="title" tabindex="-1">DOME Copilot</h1></div>
       <p id="intro">Draft a DOME entry from a paper with the model of your choice.</p>
     </div>
   </div>
@@ -49,7 +49,7 @@
     <!-- 1. Paper and model -->
     <section id="screen-setup" class="screen" hidden aria-labelledby="title">
       <section id="notice" class="card notice-card" aria-labelledby="notice-title">
-        <h2 id="notice-title" class="bar">Before you start</h2>
+        <h2 id="notice-title" class="bar"><span class="badge icon icon-shield-alt" aria-hidden="true"></span>Before you start</h2>
         <ul>
           <li id="notice-sharing">Unless the model runs on this computer, the text of your paper goes to the provider you choose, under your own agreement with them.</li>
           <li>The answers are drafts written by a model, so a person must check each one before it is used.</li>
@@ -60,7 +60,7 @@
 
       <form id="setup" class="stack" novalidate>
         <section class="card" aria-labelledby="your-paper-title">
-        <h2 id="your-paper-title" class="bar">Your paper</h2>
+        <h2 id="your-paper-title" class="bar"><span class="badge icon icon-publication" aria-hidden="true"></span>Your paper</h2>
         <div class="field">
           <label for="identifier">DOI, PMID or PMCID <span class="optional">optional</span></label>
           <p class="field-help" id="identifier-help">Fills in the paper's details, and an open access paper needs no PDF</p>
@@ -82,7 +82,7 @@
         </section>
 
       <section class="card" aria-labelledby="model-title">
-        <h2 id="model-title" class="bar">The model</h2>
+        <h2 id="model-title" class="bar"><span class="badge icon icon-cogs" aria-hidden="true"></span>The model</h2>
         <div class="field">
           <span class="label" id="provider-label">Provider</span>
           <p class="field-help" id="provider-help">A model that runs on this computer keeps the paper on it</p>
@@ -151,7 +151,7 @@
         </section>
 
         <section class="card" aria-labelledby="goes-title">
-        <h2 id="goes-title" class="bar">Where your paper goes</h2>
+        <h2 id="goes-title" class="bar"><span class="badge icon icon-globe" aria-hidden="true"></span>Where your paper goes</h2>
         <p id="goes"></p>
         <div class="field" id="consent-field" hidden>
           <div class="choice">
@@ -163,7 +163,7 @@
         </section>
 
         <div id="start-problem" class="notice is-danger" role="alert" hidden></div>
-        <div class="begin"><button type="button" class="button button-primary button-draft" id="draft"><img src="/static/brand/copilot-small-light.svg" alt="" width="28" height="28">Draft with DOME Copilot</button></div>
+        <div class="begin"><button type="button" class="button button-draft" id="draft"><img src="/static/brand/copilot-small.svg" alt="" width="28" height="28">Draft with DOME Copilot</button></div>
       </form>
     </section>
 
@@ -199,7 +199,7 @@
     <!-- 4. Download or save -->
     <section id="screen-send" class="screen" hidden aria-labelledby="title">
       <section class="card" aria-labelledby="paper-title">
-        <h2 id="paper-title" class="bar">The paper</h2>
+        <h2 id="paper-title" class="bar"><span class="badge icon icon-publication" aria-hidden="true"></span>The paper</h2>
         <p>The download and the draft use these details, so check them against the paper and correct any that are wrong.</p>
         <div id="paper-warning" class="notice is-caution" role="status" hidden></div>
         <div class="field">
@@ -221,7 +221,7 @@
       </section>
 
       <section class="card" aria-labelledby="download-title">
-        <h2 id="download-title" class="bar">Download</h2>
+        <h2 id="download-title" class="bar"><span class="badge icon icon-download" aria-hidden="true"></span>Download</h2>
         <p>The DOME JSON file holds the entry. The report lists each answer with its quote, its page and whether the quote was found in the paper, and the table holds the same in one row for each field.</p>
         <div class="button-row">
           <button type="button" class="button button-primary" id="download-entry">Download DOME JSON</button>
@@ -232,7 +232,7 @@
       </section>
 
       <section class="card" aria-labelledby="registry-title">
-        <h2 id="registry-title" class="bar">Save to DOME Registry</h2>
+        <h2 id="registry-title" class="bar"><span class="badge icon icon-database" aria-hidden="true"></span>Save to DOME Registry</h2>
         <p>Copilot saves a draft for you to check and submit on the website.</p>
         <form id="registry-form" novalidate>
           <div class="field">
@@ -249,7 +249,8 @@
             <summary>How to get a token</summary>
             <ol class="guide-steps">
               <li><span id="token-step">Add the Registry address above, then </span><a id="token-link" href="#" target="_blank" rel="noopener noreferrer">open your account page<span class="visually-hidden"> (opens in a new tab)</span></a>. It opens in a new tab, so nothing here is lost.</li>
-              <li>Sign in with LS Login if the Registry asks you to.</li>
+              <li>If you are not signed in to the Registry, use this button.
+                <a id="sign-in-link" class="ls-login" href="#" target="_blank" rel="noopener noreferrer"><img src="/static/img/ls-login.webp" alt="Sign in with LS Login" width="450" height="100"><span class="visually-hidden"> (opens in a new tab)</span></a></li>
               <li>Under Personal tokens, name the token, choose how many days it lasts and press Create token.</li>
               <li>Copy the token straight away, as it is shown only once, and paste it here.</li>
               <li>Press Test the token, then Save as a draft.</li>

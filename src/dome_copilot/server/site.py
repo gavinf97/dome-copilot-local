@@ -1,7 +1,7 @@
 """The pages around DOME Copilot on the web: the home page, the About section, navbar and footer.
 
 Only hosted mode uses them. On a person's own computer the Copilot page stands alone. The words are
-in pages/, one file each, and the look follows DOME Observatory.
+in pages/, one file each, and the look follows DOME Registry.
 """
 
 import hashlib
@@ -137,9 +137,14 @@ def navbar(path: str) -> str:
         items.append(f'<li><a href="{href}"{here}>{label}</a></li>')
     return (
         '<header class="navbar"><div class="navbar-inner">'
-        '<a href="/"><img class="logo" src="/static/brand/copilot.svg" alt="DOME Copilot home"'
-        ' width="225" height="60"></a>'
-        f'<nav aria-label="Main"><ul class="nav-links">{"".join(items)}</ul></nav>'
+        '<a class="brand" href="/"><img src="/static/brand/copilot-mark.svg" alt="" width="80"'
+        ' height="80"><span class="wordmark"><span class="wordmark-dome">DOME</span>'
+        '<span class="wordmark-name">COPILOT</span></span>'
+        '<span class="visually-hidden">home</span></a>'
+        '<button type="button" class="menu-button" id="menu-button" aria-expanded="false"'
+        f' aria-controls="site-menu">{_icon("bars")}<span>Menu</span></button>'
+        '<nav aria-label="Main" id="site-menu">'
+        f'<ul class="nav-links">{"".join(items)}</ul></nav>'
         "</div></header>"
     )
 
@@ -181,7 +186,7 @@ def stamped(html: str) -> str:
     return re.sub(r'/static/([a-z0-9.-]+\.(?:css|js))"', mark, html)
 
 
-def _document(path: str, title: str, about: str, body: str, script: str = "") -> str:
+def _document(path: str, title: str, about: str, body: str) -> str:
     return stamped(f"""<!DOCTYPE html>
 <html lang="en-GB">
 <head>
@@ -191,7 +196,8 @@ def _document(path: str, title: str, about: str, body: str, script: str = "") ->
   <meta name="description" content="{_words(about)}">
   <link rel="icon" href="/static/brand/copilot-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css">
-  <link rel="stylesheet" href="/static/site.css">{script}
+  <link rel="stylesheet" href="/static/site.css">
+  <script src="/static/site.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
@@ -235,7 +241,7 @@ def _offers(found: list[Program]) -> str:
         )
     cards = "".join(
         f'<div class="info-card"><h3>{p.system}</h3><p>{p.about}</p>'
-        f'<p><a class="pill pill-main" href="{DOWNLOAD}/{p.path.name}" download>'
+        f'<p><a class="button button-primary" href="{DOWNLOAD}/{p.path.name}" download>'
         f'{_icon("download")}Download<span class="visually-hidden"> for {p.system}</span></a></p>'
         f'<p class="file-facts">{p.path.name}, {p.size / 1e6:.0f} MB</p></div>'
         for p in found
@@ -252,13 +258,14 @@ def pages(providers: int, offered: list[Program]) -> dict[str, str]:
 
     def words(page: Page) -> str:
         text = PAGES.joinpath(f"{page.file}.html").read_text(encoding="utf-8")
+        if page is not HOME:
+            text = text.replace("<h1>", f'<h1 class="titled is-orange">{_icon(page.icon)}', 1)
         return text.replace("{{providers}}", str(providers)).replace(
             "{{programs}}", _offers(offered)
         )
 
     home = f'<main id="main">{words(HOME)}</main>'
-    script = '\n  <script src="/static/hero.js" defer></script>'
-    found = {"/": _document("/", "DOME Copilot", HOME.about, home, script)}
+    found = {"/": _document("/", "DOME Copilot", HOME.about, home)}
     get = f'<main id="main" class="alone">{words(GET)}</main>'
     found[DOWNLOAD] = _document(DOWNLOAD, "Download - DOME Copilot", GET.about, get)
     for page in ABOUT:
@@ -284,7 +291,8 @@ def copilot(html: str) -> str:
     html = html.replace(
         '<link rel="stylesheet" href="/static/app.css">',
         '<link rel="stylesheet" href="/static/app.css">\n'
-        '  <link rel="stylesheet" href="/static/site.css">',
+        '  <link rel="stylesheet" href="/static/site.css">\n'
+        '  <script src="/static/site.js"></script>',
         1,
     )
     html = re.sub(

@@ -52,10 +52,11 @@ This repository includes files that are not ours.
 
    Source:   https://github.com/ebiwd/EBI-Icon-fonts, the Common set
    Licence:  the icons under CC BY 4.0, and the font under the SIL Open Font License 1.1
-   Here:     src/dome_copilot/server/static/fonts/EBI-Common.woff2, for the website pages
+   Here:     src/dome_copilot/server/static/fonts/EBI-Common.woff2
 
-The website pages follow the design of DOME Observatory, and the photos of people in
-src/dome_copilot/server/static/img/ come from its team page. They are not under the MIT licence.
+The pages follow the design of DOME Registry v3, and the photos of people in
+src/dome_copilot/server/static/img/ come from the team page of DOME Observatory. The LS Login button there
+belongs to Life Science Login. Neither is under the MIT licence.
 
 The rest of the Copilot code comes from DOME Registry v3, under the same MIT licence as this
 repository. UPSTREAM.md says from which commit and which files.

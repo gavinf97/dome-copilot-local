@@ -37,6 +37,190 @@
     U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+/* The EMBL-EBI icon font, served from here. Icons CC BY 4.0, font SIL OFL 1.1. See NOTICE. */
+@font-face {
+  font-family: 'EBI-Common';
+  src: url('fonts/EBI-Common.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+.icon {
+  font-family: 'EBI-Common';
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.icon-bullseye::before {
+  content: '\f140';
+}
+
+.icon-cogs::before {
+  content: '\f085';
+}
+
+.icon-user::before {
+  content: '\f007';
+}
+
+.icon-users::before {
+  content: '\f0c0';
+}
+
+.icon-classification::before {
+  content: '\f26f';
+}
+
+.icon-sitemap::before {
+  content: '\f0e8';
+}
+
+.icon-copy::before {
+  content: '\f0c5';
+}
+
+.icon-lock::before {
+  content: '\4c';
+}
+
+.icon-support::before {
+  content: '\f2f7';
+}
+
+.icon-envelope::before {
+  content: '\f0e0';
+}
+
+.icon-book::before {
+  content: '\f02d';
+}
+
+.icon-database::before {
+  content: '\f1c0';
+}
+
+.icon-leaf::before {
+  content: '\f06c';
+}
+
+.icon-search::before {
+  content: '\f002';
+}
+
+.icon-download::before {
+  content: '\f019';
+}
+
+.icon-comments::before {
+  content: '\f086';
+}
+
+.icon-file-signature::before {
+  content: '\f573';
+}
+
+.icon-question-circle::before {
+  content: '\f059';
+}
+
+.icon-question::before {
+  content: '\f128';
+}
+
+.icon-external-link-alt::before {
+  content: '\f35d';
+}
+
+.icon-github::before {
+  content: '\f09b';
+}
+
+.icon-university::before {
+  content: '\f19c';
+}
+
+.icon-list::before {
+  content: '\f03a';
+}
+
+.icon-globe::before {
+  content: '\f0ac';
+}
+
+.icon-history::before {
+  content: '\f1da';
+}
+
+.icon-shield-alt::before {
+  content: '\f3ed';
+}
+
+.icon-balance-scale::before {
+  content: '\f24e';
+}
+
+.icon-edit::before {
+  content: '\f044';
+}
+
+.icon-check-circle::before {
+  content: '\f058';
+}
+
+.icon-filter::before {
+  content: '\66';
+}
+
+.icon-tags::before {
+  content: '\f02c';
+}
+
+.icon-chart-bar::before {
+  content: '\f080';
+}
+
+.icon-upload::before {
+  content: '\f093';
+}
+
+.icon-key::before {
+  content: '\f084';
+}
+
+.icon-play-circle::before {
+  content: '\f144';
+}
+
+.icon-comment::before {
+  content: '\f075';
+}
+
+.icon-cloud::before {
+  content: '\f0c2';
+}
+
+.icon-home::before {
+  content: '\f015';
+}
+
+.icon-publication::before {
+  content: '\f2ec';
+}
+
+.icon-bars::before {
+  content: '\f0c9';
+}
+
+.icon-times::before {
+  content: '\f00d';
+}
+
+.icon-arrow-right::before {
+  content: '\f061';
+}
+
 :root {
   --dome-navy: #103344;
   --dome-navy-deep: #0b2735;
@@ -193,7 +377,6 @@ a:hover {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-2);
   list-style: none;
-  max-width: 1000px;
   margin: 0 0 var(--space-5);
   padding: 0;
 }
@@ -270,41 +453,100 @@ a:hover {
 
 .begin {
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
 }
 
-.button-draft {
-  display: inline-flex;
+/* A heading with its icon on the left, as in DOME Registry. */
+.titled {
+  display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
-/* Page head: a navy band with the title and one sentence. */
+.titled > .icon,
+.badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-card);
+  background: var(--dome-navy);
+  color: var(--dome-surface);
+  font-size: 1rem;
+}
+
+.titled.is-orange > .icon {
+  background: var(--dome-orange);
+  color: var(--dome-navy-deep);
+}
+
+/* The logo: the mark beside the words, in the sizes of the Registry. */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--dome-surface);
+  text-decoration: none;
+}
+
+.brand:hover {
+  color: var(--dome-surface);
+}
+
+.brand img {
+  width: 3.6rem;
+  height: 3.6rem;
+}
+
+.wordmark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.wordmark-dome {
+  font-size: 1.65rem;
+  letter-spacing: 0.02em;
+}
+
+.wordmark-name {
+  margin-top: 0.15rem;
+  color: var(--dome-orange);
+  font-size: 0.88rem;
+  letter-spacing: 0.08em;
+}
+
+/* Page head: a navy band with an icon, the title and one sentence. */
 .page-head {
-  background: var(--dome-navy-deep);
+  border-bottom: 3px solid var(--dome-orange);
+  background: var(--dome-navy);
   color: var(--dome-pale);
 }
 
 .page-head-inner {
-  max-width: 1100px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: var(--space-5);
 }
 
 .page-head h1 {
+  margin: 0;
   color: var(--dome-surface);
-  font-size: var(--text-2xl);
-  margin-bottom: var(--space-2);
+  font-size: clamp(1.4rem, 3vw, 1.85rem);
 }
 
 .page-head p {
-  margin: 0;
+  max-width: none;
+  margin: var(--space-2) 0 0;
 }
 
 .page {
   flex: 1;
   width: 100%;
-  max-width: 1100px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: var(--space-5);
 }
@@ -313,12 +555,18 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
+  max-width: 50rem;
+  margin-inline: auto;
+}
+
+#screen-check {
   max-width: 1000px;
 }
 
 /* The demonstration notice is as wide as the cards below it. */
 #demo {
-  max-width: 1000px;
+  max-width: 50rem;
+  margin-inline: auto;
 }
 
 .card {
@@ -332,15 +580,21 @@ a:hover {
   margin-bottom: 0;
 }
 
-/* A section heading has an orange bar. */
+/* The head of a card: pale, with an orange edge and an icon. */
 .bar {
-  font-size: var(--text-xl);
-  padding-left: var(--space-3);
-  border-left: 4px solid var(--dome-orange);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-lg);
 }
 
-.notice-card {
-  border-left: 4px solid var(--dome-orange);
+.card > .bar {
+  margin: calc(-1 * var(--space-5)) calc(-1 * var(--space-5)) var(--space-5);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--dome-border);
+  border-left: 6px solid var(--dome-orange);
+  border-radius: 7px 7px 0 0;
+  background: var(--dome-pale-tint);
 }
 
 .notice-card ul {
@@ -698,7 +952,8 @@ select.input {
 }
 
 .button:hover {
-  background: var(--dome-navy-tint);
+  background: var(--dome-navy);
+  color: var(--dome-surface);
 }
 
 .button-primary {
@@ -707,6 +962,7 @@ select.input {
 }
 
 .button-primary:hover {
+  border-color: var(--dome-navy-deep);
   background: var(--dome-navy-deep);
   color: var(--dome-surface);
 }
@@ -760,6 +1016,20 @@ select.input {
 
 #setup[inert] {
   opacity: 0.45;
+}
+
+/* The one button that starts DOME Copilot. The orange edge marks it. */
+.button-draft {
+  min-height: 56px;
+  padding-inline: var(--space-6);
+  border: 3px solid var(--dome-orange);
+  font-size: var(--text-lg);
+}
+
+.button-draft:hover {
+  border-color: var(--dome-orange);
+  background: var(--dome-orange);
+  color: var(--dome-navy);
 }
 
 .button-search {
@@ -1138,6 +1408,28 @@ select.input {
     padding: var(--space-4);
   }
 
+  .card > .bar {
+    margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-4);
+    padding-inline: var(--space-4);
+  }
+
+  .brand {
+    gap: var(--space-2);
+  }
+
+  .brand img {
+    width: 2.6rem;
+    height: 2.6rem;
+  }
+
+  .wordmark-dome {
+    font-size: 1.25rem;
+  }
+
+  .wordmark-name {
+    font-size: 0.68rem;
+  }
+
   .input-row {
     flex-direction: column;
   }
@@ -1168,6 +1460,28 @@ select.input {
   margin: var(--space-2) 0;
   padding-left: var(--space-5);
   list-style: decimal;
+}
+
+/* The official button of LS Login, which has its own border and ground. */
+.ls-login {
+  display: block;
+  width: 220px;
+  margin: var(--space-2) 0;
+  border-radius: var(--radius-card);
+}
+
+.ls-login:hover {
+  box-shadow: 0 0 0 3px var(--dome-navy);
+}
+
+.ls-login:not([href]) {
+  opacity: 0.5;
+}
+
+.ls-login img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .guide-steps li {

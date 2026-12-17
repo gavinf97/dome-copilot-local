@@ -1398,13 +1398,15 @@
 
   function tokenLink() {
     const url = $('registry-url').value.trim().replace(/\/+$/, '');
-    const link = $('token-link');
-    if (isAddress(url)) {
-      link.href = `${url}/account#tokens`;
-      link.removeAttribute('aria-disabled');
-    } else {
-      link.removeAttribute('href');
-      link.setAttribute('aria-disabled', 'true');
+    for (const [id, path] of [['token-link', '/account#tokens'], ['sign-in-link', '/sign-in?returnTo=%2Faccount']]) {
+      const link = $(id);
+      if (isAddress(url)) {
+        link.href = url + path;
+        link.removeAttribute('aria-disabled');
+      } else {
+        link.removeAttribute('href');
+        link.setAttribute('aria-disabled', 'true');
+      }
     }
   }
 

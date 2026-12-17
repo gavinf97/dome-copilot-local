@@ -1,28 +1,33 @@
 <div class="home">
 <section class="hero">
-<canvas id="hero-network" class="hero-network" aria-hidden="true"></canvas>
-<div class="hero-content">
+<img class="hero-art hero-left" src="/static/img/hero-art.svg" alt="" width="360" height="500">
+<img class="hero-art hero-right" src="/static/img/hero-art.svg" alt="" width="360" height="500">
+<div class="hero-inner">
 <h1>DOME Copilot</h1>
-<p class="lead">Draft a DOME transparency report from a machine learning paper, with the model of your choice.</p>
-<a class="pill pill-main" href="/use">Use DOME Copilot</a>
-<p class="hero-second"><a class="pill" href="/about/how-it-works"><span class="icon icon-cogs" aria-hidden="true"></span>See how it works</a></p>
+<p class="subtitle">Draft a DOME transparency report from a machine learning paper, with the model of your choice</p>
+<a class="button button-draft" href="/use"><img src="/static/brand/copilot-small.svg" alt="" width="28" height="28">Use DOME Copilot</a>
+<p class="also"><a href="/about/how-it-works">See how it works</a></p>
 </div>
 </section>
-<section class="ways">
-<h2>From paper to report</h2>
-<div class="way-cards">
-<a class="way-card" href="/use"><h3><span class="badge"><span class="icon icon-search" aria-hidden="true"></span></span>Find the paper</h3><p>Give a DOI, PMID or PMCID, or add the PDF and its supplements.</p></a>
-<a class="way-card" href="/about/how-it-works"><h3><span class="badge"><span class="icon icon-edit" aria-hidden="true"></span></span>Draft the answers</h3><p>The model you choose drafts each answer, with a quote from the paper.</p></a>
-<a class="way-card" href="/about/how-it-works"><h3><span class="badge"><span class="icon icon-check-circle" aria-hidden="true"></span></span>Check each one</h3><p>Read each answer beside its quote, then edit it or clear it.</p></a>
-<a class="way-card" href="/about/how-it-works#finish"><h3><span class="badge"><span class="icon icon-download" aria-hidden="true"></span></span>Download or save</h3><p>Get the entry as JSON, PDF or TSV, or save it to DOME Registry as a draft.</p></a>
+<section class="home-part" aria-labelledby="flow-title">
+<div class="card">
+<h2 class="bar" id="flow-title"><span class="badge icon icon-list" aria-hidden="true"></span>From paper to report</h2>
+<ol class="flow">
+<li class="step"><h3 class="titled"><span class="icon icon-search" aria-hidden="true"></span>Find the paper</h3><p>Give a DOI, PMID or PMCID, or add the PDF and its supplements.</p></li>
+<li class="arrow icon icon-arrow-right" aria-hidden="true"></li>
+<li class="step"><h3 class="titled"><span class="icon icon-edit" aria-hidden="true"></span>Draft</h3><p>The model you choose drafts each answer, with a quote from the paper.</p></li>
+<li class="arrow icon icon-arrow-right" aria-hidden="true"></li>
+<li class="step"><h3 class="titled"><span class="icon icon-check-circle" aria-hidden="true"></span>Check</h3><p>Read each answer beside its quote, then edit it or clear it.</p></li>
+<li class="arrow icon icon-arrow-right" aria-hidden="true"></li>
+<li class="step"><h3 class="titled"><span class="icon icon-download" aria-hidden="true"></span>Download or save</h3><p>Get it as JSON, PDF or TSV, or save it to DOME Registry as a draft.</p></li>
+</ol>
 </div>
 </section>
-<section class="local">
-<div class="local-inner">
-<span class="badge"><span class="icon icon-shield-alt" aria-hidden="true"></span></span>
-<h2>Or keep it all on your computer</h2>
+<section class="home-part" aria-labelledby="local-title">
+<div class="card">
+<h2 class="bar" id="local-title"><span class="badge icon icon-shield-alt" aria-hidden="true"></span>Or keep it all on your computer</h2>
 <p>The local version works with models that run on your own machine, such as those in Ollama or LM Studio, so your paper never leaves it. It runs on Windows and Linux.</p>
-<p><a class="pill pill-main" href="/download"><span class="icon icon-download" aria-hidden="true"></span>Download local version</a></p>
+<p><a class="button button-primary" href="/download"><span class="icon icon-download" aria-hidden="true"></span>Download local version</a></p>
 </div>
 </section>
 </div>
