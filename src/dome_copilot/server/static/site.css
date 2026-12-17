@@ -330,19 +330,22 @@
   padding-bottom: var(--space-7);
 }
 
+/* The sidebar and the cards stand in the middle as one block, 250px and 1080px wide with a gap. */
 .about {
-  --rail: calc(var(--space-5) + 250px + var(--space-6));
+  --edge: max(var(--space-5), calc((100% - 1330px - var(--space-6)) / 2));
+  --rail: calc(var(--edge) + 250px + var(--space-6));
 }
 
 .alone {
-  --rail: var(--space-5);
+  --edge: var(--space-5);
+  --rail: var(--edge);
 }
 
 .side-nav {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: var(--space-5);
+  left: var(--edge);
   width: 250px;
   padding: var(--space-5) 0;
 }
@@ -388,7 +391,7 @@
 }
 
 .band {
-  padding: 0 var(--space-5) var(--space-4) var(--rail);
+  padding: 0 var(--edge) var(--space-4) var(--rail);
 }
 
 .band-inner {
@@ -466,7 +469,7 @@
 
 .band p,
 .band li {
-  max-width: 80ch;
+  max-width: none;
 }
 
 .band li {
@@ -511,6 +514,48 @@
   align-items: center;
   gap: var(--space-3);
   margin-bottom: var(--space-2);
+}
+
+/* A program to download. The cards are as tall as each other, so the buttons line up. */
+.program {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 6;
+  justify-items: center;
+  row-gap: var(--space-2);
+  padding: var(--space-5) var(--space-4);
+  text-align: center;
+}
+
+.program-logos {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.program-logos img {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+}
+
+.program h3,
+.program p {
+  margin: 0;
+}
+
+.program h3 {
+  justify-content: center;
+  font-size: var(--text-lg);
+}
+
+.program .button {
+  margin-top: var(--space-2);
+}
+
+.program .program-size {
+  color: var(--dome-navy);
+  font-size: var(--text-lg);
+  font-weight: 700;
 }
 
 .number {
@@ -638,7 +683,8 @@
 
 @media (max-width: 991px) {
   .about {
-    --rail: var(--space-5);
+    --edge: var(--space-5);
+    --rail: var(--edge);
   }
 
   .side-nav {
@@ -666,11 +712,8 @@
 @media (max-width: 640px) {
   .about,
   .alone {
-    --rail: var(--space-4);
-  }
-
-  .band {
-    padding-right: var(--space-4);
+    --edge: var(--space-4);
+    --rail: var(--edge);
   }
 
   .home-part {

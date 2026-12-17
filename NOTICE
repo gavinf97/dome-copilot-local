@@ -54,6 +54,15 @@ This repository includes files that are not ours.
    Licence:  the icons under CC BY 4.0, and the font under the SIL Open Font License 1.1
    Here:     src/dome_copilot/server/static/fonts/EBI-Common.woff2
 
+7. The logos of the operating systems, from Wikimedia Commons
+
+   Here:     src/dome_copilot/server/static/img/systems/, to say which system a download is for
+   Windows:  a trademark of Microsoft
+   Ubuntu:   a trademark of Canonical
+   Debian:   the Debian Open Use Logo, (c) 1999 Software in the Public Interest, Inc.,
+             under LGPL 3 or later, or CC BY-SA 3.0
+   Tux:      by Larry Ewing (lewing@isc.tamu.edu) with The GIMP, and Simon Budig and Garrett LeSage
+
 The pages follow the design of DOME Registry v3, and the photos of people in
 src/dome_copilot/server/static/img/ come from the team page of DOME Observatory. The LS Login button there
 belongs to Life Science Login. Neither is under the MIT licence.

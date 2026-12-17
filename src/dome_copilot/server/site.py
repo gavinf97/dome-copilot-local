@@ -51,6 +51,13 @@ PROGRAMS = (
     ),
     (r"dome-copilot-[0-9a-z.]+-linux-x64\.tar\.gz", "Other Linux", "64-bit (.tar.gz)"),
 )
+
+# The logos on each card, by its name.
+LOGOS = {
+    "Windows": ("windows",),
+    "Ubuntu and Debian": ("ubuntu", "debian"),
+    "Other Linux": ("tux",),
+}
 # The sidebar of the About section, in order.
 ABOUT = (
     Page("/about", "overview", "Overview", "bullseye", "What DOME Copilot is and who makes it."),
@@ -239,13 +246,22 @@ def _offers(found: list[Program]) -> str:
             "<p>The programs are not on this site at the moment. Write to "
             '<a href="mailto:contact@dome-ml.org">contact@dome-ml.org</a> for a copy.</p>'
         )
-    cards = "".join(
-        f'<div class="info-card"><h3>{p.system}</h3><p>{p.about}</p>'
-        f'<p><a class="button button-primary" href="{DOWNLOAD}/{p.path.name}" download>'
-        f'{_icon("download")}Download<span class="visually-hidden"> for {p.system}</span></a></p>'
-        f'<p class="file-facts">{p.path.name}, {p.size / 1e6:.0f} MB</p></div>'
-        for p in found
-    )
+
+    def card(p: Program) -> str:
+        logos = "".join(
+            f'<img src="/static/img/systems/{name}.svg" alt="" width="64" height="64">'
+            for name in LOGOS[p.system]
+        )
+        return (
+            f'<div class="info-card program"><div class="program-logos">{logos}</div>'
+            f'<h3>{p.system}</h3><p class="program-about">{p.about}</p>'
+            f'<a class="button button-primary" href="{DOWNLOAD}/{p.path.name}" download>'
+            f'{_icon("download")}Download<span class="visually-hidden"> for {p.system}</span></a>'
+            f'<p class="program-size">{p.size / 1e6:.0f} MB</p>'
+            f'<p class="file-facts">{p.path.name}</p></div>'
+        )
+
+    cards = "".join(card(p) for p in found)
     sums = "\n".join(f"{p.sha256}  {p.path.name}" for p in found)
     return (
         f'<div class="cards">{cards}</div><details class="faq"><summary>SHA-256 checksums'
