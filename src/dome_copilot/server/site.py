@@ -28,7 +28,7 @@ class Page:
 
 
 HOME = Page(
-    "/", "home", "Home", "home", "Draft a DOME entry from a machine learning paper with a model."
+    "/", "home", "Home", "home", "Draft a DOME transparency report from a machine learning paper."
 )
 GET = Page(
     DOWNLOAD,
