@@ -234,6 +234,7 @@
   .navbar-inner {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
+    column-gap: var(--space-3);
   }
 
   .navbar-inner > a {
