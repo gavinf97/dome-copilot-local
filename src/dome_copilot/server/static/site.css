@@ -28,7 +28,7 @@
 .nav-links a {
   position: relative;
   display: inline-block;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) calc(var(--space-3) * 1.15);
   color: var(--dome-surface);
   font-size: 1.1rem;
   font-weight: 700;
@@ -332,15 +332,11 @@
   font-size: 1.2rem;
 }
 
-.points .icon {
-  color: var(--icon-on-dark, var(--dome-surface));
-}
-
 .chip {
   width: 36px;
   height: 36px;
   background: var(--dome-orange);
-  color: var(--dome-surface);
+  color: var(--dome-navy-deep);
   font-size: 1rem;
 }
 
@@ -826,13 +822,8 @@
 }
 
 .side-nav .icon {
-  color: var(--dome-navy);
   width: 1.2em;
   text-align: center;
-}
-
-.side-nav [aria-current] .icon {
-  color: var(--dome-surface);
 }
 
 .band {
@@ -981,7 +972,7 @@
 .info-card > h3 > .badge,
 .info-card > h3 > .badge > .icon {
   background: var(--dome-orange);
-  color: var(--dome-surface);
+  color: var(--dome-navy-deep);
 }
 
 /* The logo of a named service, in its own colours on white. */
@@ -1280,7 +1271,7 @@ p + .people {
 }
 
 .is-navy > .badge > .icon {
-  color: var(--dome-surface);
+  color: var(--dome-navy-deep);
 }
 
 .dome-tiles {
