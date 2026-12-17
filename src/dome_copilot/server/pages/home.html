@@ -9,25 +9,53 @@
 <p class="also"><a href="/about/how-it-works">See how it works</a></p>
 </div>
 </section>
-<section class="home-part" aria-labelledby="flow-title">
-<div class="card">
-<h2 class="bar" id="flow-title"><span class="badge icon icon-list" aria-hidden="true"></span>From paper to report</h2>
+<section class="part" aria-labelledby="flow-title">
+<div class="part-inner">
+<h2 id="flow-title">From paper to report</h2>
+<p class="part-lead">Four steps, and you decide what goes into the report.</p>
 <ol class="flow">
-<li class="step"><h3 class="titled"><span class="icon icon-search" aria-hidden="true"></span>Find the paper</h3><p>Give a DOI, PMID or PMCID, or add the PDF and its supplements.</p></li>
+<li class="step"><div class="art"><span class="flow-number">1</span><img src="/static/img/draw/find.svg" alt="" width="120" height="96"></div><div class="step-words"><h3>Find the paper</h3><p>Give a DOI, PMID or PMCID, or add the PDF and its supplements.</p><p class="who"><span class="icon icon-user" aria-hidden="true"></span>You</p></div></li>
 <li class="arrow icon icon-arrow-right" aria-hidden="true"></li>
-<li class="step"><h3 class="titled"><span class="icon icon-edit" aria-hidden="true"></span>Draft</h3><p>The model you choose drafts each answer, with a quote from the paper.</p></li>
+<li class="step"><div class="art"><span class="flow-number">2</span><img src="/static/img/draw/draft.svg" alt="" width="120" height="96"></div><div class="step-words"><h3>Draft</h3><p>The model you choose drafts each answer, with a quote from the paper.</p><p class="who"><img src="/static/brand/copilot-small.svg" alt="" width="20" height="20">DOME Copilot</p></div></li>
 <li class="arrow icon icon-arrow-right" aria-hidden="true"></li>
-<li class="step"><h3 class="titled"><span class="icon icon-check-circle" aria-hidden="true"></span>Check</h3><p>Read each answer beside its quote, then edit it or clear it.</p></li>
+<li class="step"><div class="art"><span class="flow-number">3</span><img src="/static/img/draw/check.svg" alt="" width="120" height="96"></div><div class="step-words"><h3>Check</h3><p>Read each answer beside its quote, then edit it or clear it.</p><p class="who"><span class="icon icon-user" aria-hidden="true"></span>You</p></div></li>
 <li class="arrow icon icon-arrow-right" aria-hidden="true"></li>
-<li class="step"><h3 class="titled"><span class="icon icon-download" aria-hidden="true"></span>Download or save</h3><p>Get it as JSON, PDF or TSV, or save it to DOME Registry as a draft.</p></li>
+<li class="step"><div class="art"><span class="flow-number">4</span><img src="/static/img/draw/save.svg" alt="" width="120" height="96"></div><div class="step-words"><h3>Download or save</h3><p>Get it as JSON, PDF or TSV, or save it to DOME Registry as a draft.</p><p class="who"><span class="icon icon-user" aria-hidden="true"></span>You</p></div></li>
 </ol>
 </div>
 </section>
-<section class="home-part" aria-labelledby="local-title">
-<div class="card">
-<h2 class="bar" id="local-title"><span class="badge icon icon-shield-alt" aria-hidden="true"></span>Or keep it all on your computer</h2>
-<p>The local version works with models that run on your own machine, such as those in Ollama or LM Studio, so your paper never leaves it. It runs on Windows and Linux.</p>
-<p><a class="button button-primary" href="/download"><span class="icon icon-download" aria-hidden="true"></span>Download local version</a></p>
+<section class="part is-white" aria-labelledby="evidence-title">
+<div class="part-inner split">
+<div>
+<h2 id="evidence-title">Every answer shows its evidence</h2>
+<ul class="points">
+<li><span class="icon icon-list" aria-hidden="true"></span><span>21 questions on data, optimisation, model and evaluation</span></li>
+<li><span class="icon icon-comment" aria-hidden="true"></span><span>A quote from the paper behind each answer</span></li>
+<li><span class="icon icon-check-circle" aria-hidden="true"></span><span>Copilot checks that each quote is in the paper</span></li>
+<li><span class="icon icon-edit" aria-hidden="true"></span><span>You accept, edit or clear each answer</span></li>
+</ul>
+</div>
+<figure class="sample">
+<figcaption>Example</figcaption>
+<p class="sample-field"><span class="sample-code">D1</span>Data source</p>
+<p class="sample-question">Where did the data come from?</p>
+<p>The proteins come from UniProt, with 2,400 in the training set.</p>
+<blockquote>"We trained on 2,400 proteins taken from UniProt."</blockquote>
+<p class="sample-found"><span class="icon icon-check-circle" aria-hidden="true"></span>Quote found in the paper, page 3</p>
+</figure>
+</div>
+</section>
+<section class="part" aria-labelledby="local-title">
+<div class="part-inner">
+<div class="local">
+<div class="local-words">
+<h2 id="local-title">Run it locally on your machine</h2>
+<p>Use a model on your own computer, such as one in Ollama or LM Studio, and your paper never leaves it.</p>
+<ul class="systems"><li><img src="/static/img/systems/windows.svg" alt="" width="40" height="40"><span>Windows</span></li><li><img src="/static/img/systems/ubuntu.svg" alt="" width="40" height="40"><span>Ubuntu</span></li><li><img src="/static/img/systems/debian.svg" alt="" width="40" height="40"><span>Debian</span></li><li><img src="/static/img/systems/tux.svg" alt="" width="40" height="40"><span>Linux</span></li></ul>
+<a class="button button-draft" href="/download"><span class="icon icon-download" aria-hidden="true"></span>Download local version</a>
+</div>
+<div class="local-art"><img src="/static/img/draw/local.svg" alt="" width="300" height="190"></div>
+</div>
 </div>
 </section>
 </div>

@@ -532,6 +532,12 @@ a:hover {
   padding: var(--space-5);
 }
 
+@media (min-width: 992px) {
+  .page-head-inner {
+    background: url('img/band-art.svg') right var(--space-5) center / auto 100% no-repeat;
+  }
+}
+
 .page-head h1 {
   margin: 0;
   color: var(--dome-surface);

@@ -19,6 +19,27 @@ document.addEventListener('DOMContentLoaded', () => {
     button.focus();
   });
 
+  // A button that copies each command, where the browser allows it.
+  for (const code of navigator.clipboard ? document.querySelectorAll('.numbered pre') : []) {
+    const box = document.createElement('div');
+    box.className = 'code';
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'copy';
+    copy.textContent = 'Copy';
+    code.replaceWith(box);
+    box.append(code, copy);
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        copy.textContent = 'Copied';
+      } catch {
+        copy.textContent = 'Not copied';
+      }
+      setTimeout(() => { copy.textContent = 'Copy'; }, 2000);
+    });
+  }
+
   // The strip scrolls sideways on a small screen, so the current page is brought into it.
   const strip = document.querySelector('.side-nav ul');
   const here = strip && strip.querySelector('[aria-current]');

@@ -8,11 +8,14 @@
 <div class="band-inner">
 <h2><span class="badge"><span class="icon icon-list" aria-hidden="true"></span></span>The four steps</h2>
 <p>They follow the steps of a submission in DOME Registry.</p>
-<ol class="cards">
-<li class="info-card"><h3><span class="number">1</span>Paper and model</h3><p>Add the PDF, or look up a DOI, PMID or PMCID to use the open full text. Then choose a provider and a model, and give your own key.</p></li>
-<li class="info-card"><h3><span class="number">2</span>Draft</h3><p>The model drafts the 21 answers. Most runs take from under a minute to a few minutes, depending on the model.</p></li>
-<li class="info-card"><h3><span class="number">3</span>Check</h3><p>Each answer stands beside its quote, with a mark that says whether the quote was found in the paper.</p></li>
-<li class="info-card"><h3><span class="number">4</span>Download or save</h3><p>Download the entry, or save it to DOME Registry as a draft and send it for review there.</p></li>
+<ol class="flow">
+<li class="step"><div class="art"><span class="flow-number">1</span><img src="/static/img/draw/find.svg" alt="" width="120" height="96"></div><div class="step-words"><h3>Paper and model</h3><p>Add the PDF, or look up a DOI, PMID or PMCID to use the open full text. Then choose a provider and a model, and give your own key.</p><p class="who"><span class="icon icon-user" aria-hidden="true"></span>You</p></div></li>
+<li class="arrow icon icon-arrow-right" aria-hidden="true"></li>
+<li class="step"><div class="art"><span class="flow-number">2</span><img src="/static/img/draw/draft.svg" alt="" width="120" height="96"></div><div class="step-words"><h3>Draft</h3><p>The model drafts the 21 answers. Most runs take from under a minute to a few minutes, depending on the model.</p><p class="who"><img src="/static/brand/copilot-small.svg" alt="" width="20" height="20">DOME Copilot</p></div></li>
+<li class="arrow icon icon-arrow-right" aria-hidden="true"></li>
+<li class="step"><div class="art"><span class="flow-number">3</span><img src="/static/img/draw/check.svg" alt="" width="120" height="96"></div><div class="step-words"><h3>Check</h3><p>Each answer stands beside its quote, with a mark that says whether the quote was found in the paper.</p><p class="who"><span class="icon icon-user" aria-hidden="true"></span>You</p></div></li>
+<li class="arrow icon icon-arrow-right" aria-hidden="true"></li>
+<li class="step"><div class="art"><span class="flow-number">4</span><img src="/static/img/draw/save.svg" alt="" width="120" height="96"></div><div class="step-words"><h3>Download or save</h3><p>Download the entry, or save it to DOME Registry as a draft and send it for review there.</p><p class="who"><span class="icon icon-user" aria-hidden="true"></span>You</p></div></li>
 </ol>
 </div>
 </section>
@@ -20,8 +23,8 @@
 <div class="band-inner">
 <h2><span class="badge"><span class="icon icon-cogs" aria-hidden="true"></span></span>Two ways to draft</h2>
 <div class="cards">
-<div class="info-card"><h3>Large model mode</h3><p>The model reads the whole paper and drafts all 21 answers together. It then checks them against the paper in a second pass. This suits most online models, and it is the usual choice.</p></div>
-<div class="info-card"><h3>Small model mode</h3><p>The model drafts one area at a time, so each request is shorter. This suits small models, or a large paper that leaves a model little room.</p></div>
+<div class="info-card"><h3><span class="chip"><span class="icon icon-publication" aria-hidden="true"></span></span>Large model mode</h3><p>The model reads the whole paper and drafts all 21 answers together. It then checks them against the paper in a second pass. This suits most online models, and it is the usual choice.</p></div>
+<div class="info-card"><h3><span class="chip"><span class="icon icon-filter" aria-hidden="true"></span></span>Small model mode</h3><p>The model drafts one area at a time, so each request is shorter. This suits small models, or a large paper that leaves a model little room.</p></div>
 </div>
 </div>
 </section>
@@ -34,12 +37,12 @@
 <section class="band" id="finish">
 <div class="band-inner">
 <h2><span class="badge"><span class="icon icon-download" aria-hidden="true"></span></span>What you get</h2>
-<ul>
-<li><strong>The entry</strong>, a JSON file that follows DOME schema v1.0.0.</li>
-<li><strong>A report</strong>, a PDF with each answer, its quote and its page.</li>
-<li><strong>A table</strong>, the same answers in a TSV file for a spreadsheet.</li>
-<li><strong>A draft in DOME Registry</strong>, saved with a personal token from your account page there. A token can save drafts only. You check and submit the entry on the website.</li>
-</ul>
+<div class="cards">
+<div class="info-card"><h3><span class="chip"><span class="icon icon-database" aria-hidden="true"></span></span>The entry</h3><p>A JSON file that follows DOME schema v1.0.0.</p></div>
+<div class="info-card"><h3><span class="chip"><span class="icon icon-publication" aria-hidden="true"></span></span>A report</h3><p>A PDF with each answer, its quote and its page.</p></div>
+<div class="info-card"><h3><span class="chip"><span class="icon icon-list" aria-hidden="true"></span></span>A table</h3><p>The same answers in a TSV file for a spreadsheet.</p></div>
+<div class="info-card"><h3><span class="chip"><span class="icon icon-upload" aria-hidden="true"></span></span>A draft in DOME Registry</h3><p>Saved with a personal token from your account page there. A token can save drafts only. You check and submit the entry on the website.</p></div>
+</div>
 </div>
 </section>
 <section class="band">

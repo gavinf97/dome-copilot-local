@@ -63,6 +63,11 @@ This repository includes files that are not ours.
              under LGPL 3 or later, or CC BY-SA 3.0
    Tux:      by Larry Ewing (lewing@isc.tamu.edu) with The GIMP, and Simon Budig and Garrett LeSage
 
+8. The logos of services that Copilot works with
+
+   Here:     src/dome_copilot/server/static/img/partners/, each a mark of its owner, to name the service:
+             Europe PMC, PubMed Central, Crossref, arXiv, bioRxiv, medRxiv, Zenodo, Model Context Protocol
+
 The pages follow the design of DOME Registry v3, and the photos of people in
 src/dome_copilot/server/static/img/ come from the team page of DOME Observatory. The LS Login button there
 belongs to Life Science Login. Neither is under the MIT licence.

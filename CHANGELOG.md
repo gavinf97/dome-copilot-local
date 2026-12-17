@@ -14,6 +14,7 @@ The first version, not yet released.
 - A model on another computer of your network asks for your agreement before the paper is sent, as an online provider does.
 - The website has a home page, an About section, a download page, a menu and a footer, in the style of DOME Registry. The app on your own computer does not show them.
 - The pages, on the website and on your own computer, have the header, cards and buttons of DOME Registry, and the steps to get a token have the LS Login button.
+- The website shows the steps as drawings, and the logos of the systems and services it works with. The install steps stand apart for each system, with a button that copies each command.
 - Saving to DOME Registry says before it starts what it will do, and afterwards whether the draft was saved. When a session on the website ends, the paper and answers stay on the page, and only the key or token has to be given again.
 - On Windows, opening `dome-copilot.exe` from its folder starts the app.
 - Find paper still works when Europe PMC is slow or down, because PubMed Central is asked for the text, the licence and the details.

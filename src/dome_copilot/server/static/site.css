@@ -264,21 +264,192 @@
   font-weight: 700;
 }
 
-.home-part {
+/* The parts of the home page. Each reaches both edges, and white and tinted ones take turns. */
+.part {
+  padding: clamp(var(--space-7), 6vw, 72px) var(--space-5);
+}
+
+.part.is-white {
+  border-block: 1px solid var(--dome-border);
+  background: var(--dome-surface);
+}
+
+.part-inner {
   max-width: 1200px;
   margin: 0 auto;
-  padding: var(--space-7) var(--space-5) 0;
 }
 
-.home-part:last-child {
-  padding-bottom: var(--space-7);
+.part h2 {
+  margin-bottom: var(--space-2);
+  font-size: clamp(1.7rem, 4vw, 2.3rem);
+  line-height: 1.2;
 }
 
-.home-part .card > p {
+#flow-title,
+.part-lead {
   max-width: none;
+  text-align: center;
 }
 
-/* The steps from a paper to a report, with arrows between them. */
+.part-lead {
+  margin-bottom: var(--space-6);
+  font-size: var(--text-lg);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
+  gap: var(--space-6) var(--space-7);
+  align-items: center;
+}
+
+.points {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  font-size: var(--text-lg);
+  list-style: none;
+}
+
+.points li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.points .icon,
+.chip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-card);
+  background: var(--dome-navy);
+  color: var(--dome-surface);
+  font-size: 1.2rem;
+}
+
+.chip {
+  width: 36px;
+  height: 36px;
+  background: var(--dome-orange);
+  color: var(--dome-navy-deep);
+  font-size: 1rem;
+}
+
+/* An answer as the page shows it. */
+.sample {
+  position: relative;
+  margin: 0;
+  padding: var(--space-6) var(--space-5) var(--space-5);
+  border: 1px solid var(--dome-border);
+  border-top: 6px solid var(--dome-orange);
+  border-radius: var(--radius-card);
+  background: var(--dome-surface);
+  box-shadow: 0 12px 32px rgb(16 51 68 / 14%);
+}
+
+.sample figcaption {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-4);
+  color: var(--dome-muted);
+  font-size: var(--text-sm);
+}
+
+.sample-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-1);
+  color: var(--dome-navy);
+  font-size: var(--text-xl);
+  font-weight: 700;
+}
+
+.sample-code {
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--dome-navy);
+  color: var(--dome-surface);
+  font-size: var(--text-md);
+}
+
+.sample-question {
+  color: var(--dome-muted);
+}
+
+.sample blockquote {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--dome-pale);
+  background: var(--dome-surface-alt);
+}
+
+.sample-found {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--dome-positive);
+  font-weight: 700;
+}
+
+/* The local version: words on white, beside a drawing on navy. */
+.local {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  overflow: hidden;
+  border: 1px solid var(--dome-border);
+  border-radius: 12px;
+  background: var(--dome-surface);
+}
+
+.local-words {
+  padding: clamp(var(--space-5), 4vw, var(--space-7));
+  font-size: var(--text-lg);
+}
+
+.local-art {
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  background: var(--dome-navy);
+}
+
+.local-art img {
+  width: min(100%, 420px);
+  height: auto;
+}
+
+.systems {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-5);
+  margin: var(--space-5) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.systems li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 56px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.systems img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+/* The steps from a paper to a report: a drawing, then who does it and what happens. */
 .flow {
   display: flex;
   align-items: stretch;
@@ -289,27 +460,86 @@
 }
 
 .flow > .step {
+  display: flex;
   flex: 1 1 0;
+  flex-direction: column;
   min-width: 0;
-  padding: var(--space-4);
+  overflow: hidden;
+  margin: 0;
   border: 1px solid var(--dome-border);
-  border-top: 4px solid var(--dome-orange);
-  border-radius: var(--radius-card);
-  background: var(--dome-pale-tint);
+  border-radius: 12px;
+  background: var(--dome-surface);
+}
+
+.art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5) var(--space-4);
+  border-bottom: 4px solid var(--dome-orange);
+  background: var(--dome-navy);
+}
+
+.art img {
+  width: 130px;
+  height: 104px;
+}
+
+.flow-number {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--dome-orange);
+  color: var(--dome-navy-deep);
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.step-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
 }
 
 .flow h3 {
-  font-size: var(--text-lg);
+  margin: 0;
+  font-size: var(--text-xl);
 }
 
 .flow p {
   margin: 0;
 }
 
+.flow .who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-2);
+  color: var(--dome-orange-dark);
+  font-weight: 700;
+}
+
 .flow > .arrow {
   align-self: center;
+  margin: 0;
   color: var(--dome-orange);
-  font-size: 1.25rem;
+  font-size: 1.6rem;
+}
+
+.about .flow {
+  gap: var(--space-2);
+}
+
+.about .flow h3 {
+  font-size: var(--text-lg);
 }
 
 @media (max-width: 1099px) {
@@ -317,8 +547,213 @@
     flex-direction: column;
   }
 
+  .flow > .step {
+    flex: none;
+  }
+
   .flow > .arrow {
     transform: rotate(90deg);
+  }
+}
+
+@media (min-width: 576px) and (max-width: 1099px) {
+  /* The drawing stands beside the words. */
+  .flow > .step {
+    flex-direction: row;
+  }
+
+  .art {
+    flex: none;
+    width: 210px;
+    border-right: 4px solid var(--dome-orange);
+    border-bottom: 0;
+  }
+}
+
+/* A service with its logo. Logos are drawn for white. */
+.service {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--dome-border);
+  border-radius: var(--radius-card);
+  background: var(--dome-pale-tint);
+}
+
+.service-logo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  min-height: 104px;
+  padding: var(--space-4);
+  border-bottom: 3px solid var(--dome-orange);
+  background: var(--dome-surface);
+}
+
+.service-logo img {
+  width: auto;
+  max-width: 100%;
+  height: 44px;
+  object-fit: contain;
+}
+
+.service-logo img[src*='/brand/'] {
+  height: 64px;
+}
+
+.service-logo img[src*='/logos/'] {
+  height: 36px;
+}
+
+/* Four logos still stand on one line. */
+.service-logo:has(> [src*='/partners/']:nth-child(4)) {
+  gap: var(--space-3);
+}
+
+.service-logo:has(> [src*='/partners/']:nth-child(4)) img {
+  height: 32px;
+}
+
+.service-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: var(--space-4);
+}
+
+.service-words h3 {
+  margin-bottom: var(--space-1);
+  font-size: var(--text-lg);
+}
+
+.service-words p:last-child:not(:nth-child(2)) {
+  margin: auto 0 0;
+}
+
+/* Two services fill the row. */
+.cards:has(> .service) {
+  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+}
+
+/* The steps for one system, beside its logo. */
+.system {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  overflow: hidden;
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--dome-border);
+  border-radius: 12px;
+}
+
+.system-name {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-4);
+  border-right: 4px solid var(--dome-orange);
+  background: var(--dome-pale-tint);
+  text-align: center;
+}
+
+.system-name h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.numbered {
+  display: grid;
+  align-content: center;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-5);
+  list-style: none;
+  counter-reset: step;
+}
+
+.numbered > li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  margin: 0;
+  counter-increment: step;
+}
+
+.numbered > li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--dome-navy);
+  color: var(--dome-surface);
+  font-weight: 700;
+}
+
+.numbered > li > div {
+  padding-top: 4px;
+}
+
+.code {
+  position: relative;
+  margin-top: var(--space-2);
+}
+
+.band .numbered pre {
+  margin: var(--space-2) 0 0;
+  border: 0;
+  background: var(--dome-navy-deep);
+  color: var(--dome-surface);
+  font-size: var(--text-md);
+}
+
+.band .code pre {
+  margin: 0;
+  padding-right: 6rem;
+}
+
+.copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--dome-on-navy-line);
+  border-radius: var(--radius-control);
+  background: var(--dome-navy);
+  color: var(--dome-surface);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  --dome-focus: var(--dome-orange);
+}
+
+.copy:hover {
+  border-color: var(--dome-orange);
+}
+
+@media (max-width: 700px) {
+  .system {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .system-name {
+    border-right: 0;
+    border-bottom: 4px solid var(--dome-orange);
+  }
+
+  .numbered {
+    padding: var(--space-4);
+  }
+
+  .band .code pre {
+    padding: 52px var(--space-3) var(--space-3);
+    font-size: var(--text-sm);
   }
 }
 
@@ -415,6 +850,24 @@
   padding-block: var(--space-5);
   background: var(--dome-navy);
   --dome-focus: var(--dome-orange);
+}
+
+/* The stars of the Copilot mark stand at the end of the title, where there is room. */
+@media (min-width: 992px) {
+  .band:first-child {
+    background-image: url('img/band-art.svg');
+    background-repeat: no-repeat;
+    background-position: right var(--edge) center;
+    background-size: auto min(100%, 150px);
+  }
+
+  .alone .band:first-child {
+    background-position-x: right max(var(--space-5), calc(50vw - 540px));
+  }
+
+  .band:first-child .lead {
+    max-width: min(60rem, calc(100% - 380px));
+  }
 }
 
 .band:first-child .band-inner {
@@ -716,7 +1169,7 @@
     --rail: var(--edge);
   }
 
-  .home-part {
+  .part {
     padding-inline: var(--space-4);
   }
 }

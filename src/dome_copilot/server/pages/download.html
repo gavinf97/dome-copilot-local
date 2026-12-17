@@ -15,38 +15,51 @@
 <div class="band-inner">
 <h2><span class="badge"><span class="icon icon-shield-alt" aria-hidden="true"></span></span>Private and under your control</h2>
 <div class="cards">
-<div class="info-card"><h3>Your paper stays with you</h3><p>With a local model, the paper, the quotes and the drafted answers stay on your computer, so it suits unpublished and confidential papers.</p></div>
-<div class="info-card"><h3>Your choice of local model</h3><p>It works with Ollama, LM Studio, llama.cpp, vLLM and Jan, with no API key and no charge for each run.</p></div>
-<div class="info-card"><h3>It also works offline</h3><p>Add the PDF yourself and nothing is sent. If you look up a DOI, PMID or PMCID, only that identifier goes to public records such as Europe PMC.</p></div>
-<div class="info-card"><h3>Online models too</h3><p>You can use your own key with the same providers as on this website. The text of the paper then goes to the provider you choose.</p></div>
+<div class="info-card"><h3><span class="chip"><span class="icon icon-shield-alt" aria-hidden="true"></span></span>Your paper stays with you</h3><p>With a local model, the paper, the quotes and the drafted answers stay on your computer, so it suits unpublished and confidential papers.</p></div>
+<div class="info-card"><h3><span class="chip"><span class="icon icon-cogs" aria-hidden="true"></span></span>Your choice of local model</h3><p>It works with Ollama, LM Studio, llama.cpp, vLLM and Jan, with no API key and no charge for each run.</p></div>
+<div class="info-card"><h3><span class="chip"><span class="icon icon-lock" aria-hidden="true"></span></span>It also works offline</h3><p>Add the PDF yourself and nothing is sent. If you look up a DOI, PMID or PMCID, only that identifier goes to public records such as Europe PMC.</p></div>
+<div class="info-card"><h3><span class="chip"><span class="icon icon-globe" aria-hidden="true"></span></span>Online models too</h3><p>You can use your own key with the same providers as on this website. The text of the paper then goes to the provider you choose.</p></div>
 </div>
 </div>
 </section>
 <section class="band" id="install">
 <div class="band-inner">
 <h2><span class="badge"><span class="icon icon-cogs" aria-hidden="true"></span></span>Install and start</h2>
-<h3>Windows</h3>
-<ol>
-<li>Unpack the .zip file and keep the whole folder together.</li>
-<li>Open <strong>dome-copilot.exe</strong> in that folder. DOME Copilot opens in your browser.</li>
-<li>The program is not signed yet, so Windows may show a warning. Compare the checksum above, then choose <strong>More info</strong> and <strong>Run anyway</strong>.</li>
+<section class="system">
+<div class="system-name"><div class="program-logos"><img src="/static/img/systems/windows.svg" alt="" width="64" height="64"></div><h3>Windows</h3></div>
+<ol class="numbered">
+<li><div>Unpack the .zip file and keep the whole folder together.</div></li>
+<li><div>Open <strong>dome-copilot.exe</strong> in that folder. DOME Copilot opens in your browser.</div></li>
+<li><div>The program is not signed yet, so Windows may show a warning. Compare the checksum above, then choose <strong>More info</strong> and <strong>Run anyway</strong>.</div></li>
 </ol>
-<h3>Ubuntu and Debian</h3>
-<p>Run this in the folder of the download, then open DOME Copilot Local from your applications:</p>
-<pre>sudo apt install ./dome-copilot-local_*_amd64.deb</pre>
-<h3>Other Linux</h3>
-<pre>tar -xzf dome-copilot-*-linux-x64.tar.gz
-./dome-copilot/dome-copilot serve</pre>
+</section>
+<section class="system">
+<div class="system-name"><div class="program-logos"><img src="/static/img/systems/ubuntu.svg" alt="" width="64" height="64"><img src="/static/img/systems/debian.svg" alt="" width="64" height="64"></div><h3>Ubuntu and Debian</h3></div>
+<ol class="numbered">
+<li><div>Run this in the folder of the download:<pre>sudo apt install ./dome-copilot-local_*_amd64.deb</pre></div></li>
+<li><div>Open DOME Copilot Local from your applications.</div></li>
+</ol>
+</section>
+<section class="system">
+<div class="system-name"><div class="program-logos"><img src="/static/img/systems/tux.svg" alt="" width="64" height="64"></div><h3>Other Linux</h3></div>
+<ol class="numbered">
+<li><div>Unpack the download:<pre>tar -xzf dome-copilot-*-linux-x64.tar.gz</pre></div></li>
+<li><div>Start DOME Copilot:<pre>./dome-copilot/dome-copilot serve</pre></div></li>
+</ol>
+</section>
 </div>
 </section>
 <section class="band" id="local-model">
 <div class="band-inner">
 <h2><span class="badge"><span class="icon icon-play-circle" aria-hidden="true"></span></span>Use a local model</h2>
-<ol>
-<li>Install <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">Ollama<span class="visually-hidden"> (opens in a new tab)</span></a> or <a href="https://lmstudio.ai/" target="_blank" rel="noopener noreferrer">LM Studio<span class="visually-hidden"> (opens in a new tab)</span></a>, and download a model in it.</li>
-<li>In DOME Copilot, choose it under "On this computer" and pick the model.</li>
-<li>For a small model, open "Edit how Copilot drafts" and choose small model mode.</li>
+<section class="system">
+<div class="system-name"><div class="program-logos"><img src="/static/logos/ollama.svg" alt="" width="56" height="56"><img src="/static/logos/lmstudio.svg" alt="" width="56" height="56"></div><h3>Ollama or LM Studio</h3></div>
+<ol class="numbered">
+<li><div>Install <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">Ollama<span class="visually-hidden"> (opens in a new tab)</span></a> or <a href="https://lmstudio.ai/" target="_blank" rel="noopener noreferrer">LM Studio<span class="visually-hidden"> (opens in a new tab)</span></a>, and download a model in it.</div></li>
+<li><div>In DOME Copilot, choose it under "On this computer" and pick the model.</div></li>
+<li><div>For a small model, open "Edit how Copilot drafts" and choose small model mode.</div></li>
 </ol>
+</section>
 <p>A larger model gives better answers but needs more memory. Very small models often leave answers empty.</p>
 </div>
 </section>
