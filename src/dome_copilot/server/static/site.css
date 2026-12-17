@@ -163,7 +163,6 @@
 }
 
 .footer li .icon {
-  color: var(--icon-on-dark, inherit);
   width: 1.2em;
   text-align: center;
 }
