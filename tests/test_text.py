@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from dome_copilot.core.textutil import QuoteFinder, clean, fold, strip_emails
+from dome_copilot.core.textutil import QuoteFinder, _line_starts, clean, fold, strip_emails
 
 
 @pytest.mark.parametrize(
@@ -160,3 +160,10 @@ def test_hostile_pages_are_searched_quickly():
     for _ in range(3):
         finder.find("abcdefghijkl" * 60 + "qqqqqqqqqqqqqq", 0, 1)
     assert time.monotonic() - start < 15
+
+
+def test_a_page_of_many_short_broken_lines_is_read_quickly():
+    page = "ab-\n\n" * 40_000
+    began = time.perf_counter()
+    _line_starts(page)
+    assert time.perf_counter() - began < 5

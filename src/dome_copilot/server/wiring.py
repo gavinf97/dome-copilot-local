@@ -8,6 +8,8 @@ The provider list is `providers.yml` through `providers.catalog`, the model list
 """
 
 import asyncio
+import hashlib
+import secrets
 from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
@@ -39,6 +41,7 @@ from .services import (
 # What the page calls each adapter of providers.yml.
 ADAPTER_NAMES = {"openai": "openai_compatible", "anthropic": "anthropic", "ollama": "ollama"}
 MAX_TUNED = 50
+_SALT = secrets.token_bytes(32)
 
 
 def _listed(entry: catalog.Entry) -> dict[str, Any]:
@@ -93,7 +96,7 @@ class RealServices:
         # Only one PDF is read at a time, whatever the number of runs.
         self._pdf_gate = asyncio.Semaphore(1)
         # What Test connection found for each model, so a run asks in the way that worked.
-        self._tuned: dict[tuple[str, str, str], probe.ProbeResult] = {}
+        self._tuned: dict[tuple[str, ...], probe.ProbeResult] = {}
 
     # The provider list, the model list and the probe.
 
@@ -195,9 +198,12 @@ class RealServices:
             ),
         )
         name, deed = openaccess.licence(facts.code if facts else None, opened.licence_url)
+        text = opened.text
+        if text and len(text.encode("utf-8", "replace")) > library.MAX_TEXT:
+            text = None  # Too long to draft from, so it is not held.
         return Resolved(
             publication,
-            text=opened.text,
+            text=text,
             source=opened.source or found["source"] or None,
             licence=name,
             licence_url=deed,
@@ -354,6 +360,8 @@ def _saved_message(result: registry.SaveResult) -> str:
     return " ".join(said)
 
 
-def _tuning(choice: ModelChoice, chosen: library.Model) -> tuple[str, str, str]:
-    """Which model a probe result belongs to: the provider, its address and the model name."""
-    return choice.provider, chosen.provider.base_url, chosen.name
+def _tuning(choice: ModelChoice, chosen: library.Model) -> tuple[str, ...]:
+    """Which model a probe result belongs to: the provider, its address, the model name and a
+    fingerprint of the key, because two keys can have different rights."""
+    key = hashlib.blake2b(choice.key.encode(), key=_SALT).hexdigest()
+    return choice.provider, chosen.provider.base_url, chosen.name, key

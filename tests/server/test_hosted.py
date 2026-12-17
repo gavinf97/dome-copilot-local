@@ -1,5 +1,6 @@
 """A copy on the web: each browser has its own session, and no session sees another."""
 
+import asyncio
 import logging
 
 import pytest
@@ -257,12 +258,12 @@ def test_a_full_server_drops_an_empty_session_but_never_one_with_a_key(app, monk
 def test_runs_have_a_limit_in_all_and_for_each_address(app, monkeypatch):
     form = {"provider": "openai", "model": "m", "key": KEY_A}
     client = browser(app)
-    app.running = {"203.0.113.1": hosted.MAX_RUNS}
+    app.runs.held = {"203.0.113.1": hosted.MAX_RUNS}
     assert client.post("/api/runs", data=form, files={"pdf": ("p.pdf", pdf())}).status_code == 503
-    app.running = {}
+    app.runs.held = {}
     monkeypatch.setitem(hosted.RATES, "run", (1, 3600))
     assert client.post("/api/runs", data=form, files={"pdf": ("p.pdf", pdf())}).status_code == 200
-    assert app.running == {}
+    assert app.runs.held == {}
     assert client.post("/api/runs", data=form, files={"pdf": ("p.pdf", pdf())}).status_code == 429
 
 
@@ -303,8 +304,6 @@ async def _probe(url):
 
 
 def test_the_services_check_the_address_themselves():
-    import asyncio
-
     with pytest.raises(ServiceError):
         asyncio.run(_probe("https://mongo/v1"))
 
@@ -314,3 +313,70 @@ def test_origins_must_be_https():
     for bad in ("", "http://a.example.org", "https://a.example.org/x", "a.example.org"):
         with pytest.raises(ValueError, match=envnames.PUBLIC_ORIGINS):
             public_origins(bad)
+
+
+def test_made_up_provider_names_are_refused(app):
+    client = browser(app)
+    assert client.put("/api/settings", json={"keys": {"made-up": "x"}}).status_code == 400
+
+
+def test_a_crowded_address_gives_up_a_session_when_the_server_is_full(app, monkeypatch):
+    monkeypatch.setattr(hosted, "MAX_SESSIONS", 4)
+    monkeypatch.setattr(hosted, "FAIR_SESSIONS", 1)
+    keeper = browser(app, "203.0.113.9")
+    greedy = [browser(app) for _ in range(3)]
+    for client in (keeper, *greedy):
+        client.put("/api/settings", json={"keys": {"openai": KEY_A}})
+    browser(app, "203.0.113.10")
+    assert keeper.get("/api/settings").status_code == 200
+    assert greedy[0].get("/api/settings").status_code == 401
+
+
+def test_reports_are_counted_and_limited_in_size(app, monkeypatch):
+    client = browser(app)
+    long = {"answers": [{"value": "a\n" * 5000}]}
+    assert client.post("/api/export", json=long).status_code == 413
+    assert client.post("/api/export", json={"x": "a" * 600_000}).status_code == 413
+    assert client.put("/api/settings", json={"x": "a" * 70_000}).status_code == 413
+    monkeypatch.setitem(hosted.RATES, "export", (2, 3600))
+    assert client.post("/api/export", json={}).status_code == 429
+
+
+def _drive(app, scope_more, receive, sent):
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "http_version": "1.1", "query_string": b"", "client": ("1.2.3.4", 1),
+             "scheme": "https", "root_path": "", "server": ("x", 443), **scope_more}  # fmt: skip
+    return app(scope, receive, send)
+
+
+def test_a_stalled_upload_holds_no_run_place_and_ends(app, monkeypatch):
+    monkeypatch.setattr(hosted, "UPLOAD_SECONDS", 0.2)
+    monkeypatch.setattr(hosted, "BODY_SECONDS", 0.2)
+    client = browser(app)
+    cookie = f"{COOKIE}={next(iter(app.sessions))}"
+    headers = [(b"host", b"copilot.example.org"), (b"origin", ORIGIN.encode()),
+               (b"cookie", cookie.encode()), (b"content-length", b"1000"),
+               (b"content-type", b"multipart/form-data; boundary=x")]  # fmt: skip
+
+    async def stalled():
+        await asyncio.sleep(60)
+
+    async def both():
+        for path, method in (("/api/runs", "POST"), ("/api/settings", "PUT")):
+            sent = []
+            going = asyncio.create_task(
+                _drive(app, {"path": path, "method": method, "headers": headers}, stalled, sent)
+            )
+            await asyncio.sleep(0.05)
+            assert app.runs.held == {}
+            await asyncio.wait_for(going, 2)
+            assert sent[0]["status"] == 408
+        app._sweeper.cancel()
+
+    asyncio.run(both())
+    assert app.uploads.held == {}
+    assert app.calls.held == {}
+    assert next(iter(app.sessions.values())).active == 0
+    assert client.get("/api/settings").status_code == 200

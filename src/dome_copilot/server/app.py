@@ -293,6 +293,21 @@ def _fault_name(error: BaseException) -> str:
     return type(error).__name__
 
 
+class _RunResponse(StreamingResponse):
+    """Stops the run whenever the response ends. The generator alone would not, when the request
+    is cancelled while it waits for a slow reader."""
+
+    def __init__(self, content: Any, task: asyncio.Future[None], **more: Any) -> None:
+        super().__init__(content, **more)
+        self._run = task
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._run.cancel()
+
+
 def create_app(
     services: Services,
     *,
@@ -314,6 +329,7 @@ def build_app(
     *,
     max_file: int = MAX_FILE,
     max_total: int = MAX_TOTAL,
+    kept: int = KEPT_LOOKUPS,
 ) -> ASGIApp:
     """The page and the API with no guard, for one person. Never serve it without one."""
     store.provider_ids = lambda: [str(p.get("id", "")) for p in services.list_providers()]
@@ -427,7 +443,7 @@ def build_app(
         found = await services.resolve(identifier)
         lookup = secrets.token_urlsafe(12)
         lookups[lookup] = found
-        while len(lookups) > KEPT_LOOKUPS:
+        while len(lookups) > kept:
             lookups.popitem(last=False)
         return {
             "id": lookup,
@@ -588,8 +604,9 @@ def build_app(
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await task
 
-        return StreamingResponse(
+        return _RunResponse(
             lines(),
+            task,
             media_type="application/x-ndjson",
             headers={"x-run-id": run_id, "cache-control": "no-store"},
         )

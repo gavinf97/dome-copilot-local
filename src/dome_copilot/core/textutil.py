@@ -58,9 +58,13 @@ def _line_starts(page: str) -> list[int]:
     if at == len(fold(page)):
         return starts
     starts, at, lines = [], 0, page.split("\n")
-    for i, line in enumerate(lines):
+    # The first character after each line, from the end, so that a page of many lines stays quick.
+    after, following = [""] * len(lines), ""
+    for i in range(len(lines) - 1, -1, -1):
+        after[i] = following
+        following = lines[i].strip()[:1] or following
+    for line, rest in zip(lines, after, strict=True):
         starts.append(at)
-        rest = next((x for x in lines[i + 1 :] if x.strip()), "").lstrip()[:1]
         folded = fold(line)
         broken = folded.endswith("-") and folded[-2:-1].isalpha() and rest.isalpha()
         at += len(folded) - broken

@@ -14,17 +14,19 @@ environment never supplies a key here, so nobody can spend a key of the server's
 
 import asyncio
 import contextlib
+import io
 import ipaddress
 import logging
 import os
 import re
 import secrets
+import tempfile
 import time
-from collections import OrderedDict, deque
-from collections.abc import Callable
+from collections import Counter, OrderedDict, deque
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers
@@ -37,7 +39,7 @@ from ..providers import Refused, address
 from ..providers.keys import KeyStore
 from .app import MAX_FILE, MB, STATIC, Guard, _problem, build_app
 from .services import ModelChoice, ProbeResult, RunRequest, ServiceError, Services
-from .settings import REGISTRY_TOKEN, MemoryKeys, SettingsStore
+from .settings import REGISTRY_TOKEN, BadSettings, MemoryKeys, SettingsStore
 from .wiring import RealServices
 
 log = logging.getLogger("dome_copilot.server")
@@ -49,15 +51,48 @@ IDLE_SECONDS = 2 * 3600
 LIFE_SECONDS = 12 * 3600
 SWEEP_SECONDS = 60
 MAX_SESSIONS = 300
+# An address with more sessions than this gives one up when the server is full.
+FAIR_SESSIONS = 20
 MAX_RUNS = 4
 MAX_RUNS_EACH_ADDRESS = 2
 # A run that takes longer is stopped, so that a slow upload cannot hold a place for ever.
 RUN_SECONDS = 45 * 60
 MAX_TOTAL = 50 * MB
 # How many each visitor address may make, and in how many seconds.
-RATES = {"session": (60, 3600), "run": (10, 3600), "lookup": (60, 3600), "call": (240, 60)}
+RATES = {
+    "session": (60, 3600),
+    "run": (10, 3600),
+    "lookup": (60, 3600),
+    "export": (30, 3600),
+    "registry": (60, 3600),
+    "call": (240, 60),
+}
 MAX_ADDRESSES = 20_000
-LOOKUPS = ("/api/resolve", "/api/paper-pdf", "/api/models", "/api/probe")
+# The calls that cost more than a read of memory, and the rate that each one counts under.
+COSTLY = {
+    "/api/resolve": "lookup",
+    "/api/paper-pdf": "lookup",
+    "/api/models": "lookup",
+    "/api/probe": "lookup",
+    "/api/export": "export",
+    "/api/registry/test": "registry",
+    "/api/registry/save": "registry",
+}
+# A body is read whole before anything else happens, so a stalled one holds no place of a run.
+BODY_SECONDS = 30
+UPLOAD_SECONDS = 5 * 60
+CALL_SECONDS = 180
+MAX_BODY = 64 * 1024
+MAX_ANSWERS_BODY = 500 * 1024
+# Each line of an answer is a line of the PDF report.
+MAX_ANSWERS_LINES = 4_000
+MAX_UPLOAD = MAX_TOTAL + MB
+MAX_UPLOADS = 6
+MAX_UPLOADS_EACH_ADDRESS = 2
+MAX_CALLS_EACH_SESSION = 6
+MAX_CALLS_EACH_ADDRESS = 24
+KEPT_LOOKUPS = 3
+BUSY = "Other papers are being drafted now, so please try again in a few minutes."
 ENDED = "Your session has ended, so reload this page to start a new one."
 LOCAL_ONLY = "A model on your own computer works only in the DOME Copilot that you install there."
 
@@ -103,6 +138,9 @@ class HostedSettings(SettingsStore):
         return self._registry
 
     def update(self, data: dict[str, Any]) -> dict[str, Any]:
+        keys = data.get("keys")
+        if isinstance(keys, dict) and not set(keys) <= set(self.provider_ids()):
+            raise BadSettings("Unknown provider name.")
         return super().update({k: v for k, v in data.items() if k != "registryUrl"})
 
     def holds_secret(self) -> bool:
@@ -154,6 +192,7 @@ class HostedServices(RealServices):
 class Session:
     app: ASGIApp
     settings: HostedSettings
+    who: str
     made: float
     used: float
     active: int = 0
@@ -191,7 +230,7 @@ class Rates:
 
 def visitor(scope: Scope, headers: Headers) -> str:
     """The address of the visitor, as the last proxy in front of this server saw it. An IPv6
-    visitor has a whole /64, so the limits count that."""
+    visitor may have a whole /56, so the limits count that."""
     given = headers.get("x-forwarded-for", "").rsplit(",", 1)[-1].strip()
     client = scope.get("client")
     text = given or (client[0] if client else "")
@@ -200,8 +239,71 @@ def visitor(scope: Scope, headers: Headers) -> str:
     except ValueError:
         return "unknown"
     if ip.version == 6 and ip.ipv4_mapped is None:
-        return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+        return str(ipaddress.ip_network(f"{ip}/56", strict=False))
     return str(ip)
+
+
+class Places:
+    """How many things go on at once, in all and for each visitor address."""
+
+    def __init__(self, most: int, each: int) -> None:
+        self.most, self.each = most, each
+        self.held: dict[str, int] = {}
+
+    def free(self, who: str) -> bool:
+        return sum(self.held.values()) < self.most and self.held.get(who, 0) < self.each
+
+    @contextlib.contextmanager
+    def hold(self, who: str) -> Iterator[None]:
+        self.held[who] = self.held.get(who, 0) + 1
+        try:
+            yield
+        finally:
+            self.held[who] -= 1
+            if not self.held[who]:
+                del self.held[who]
+
+
+class BodyRefused(Exception):
+    def __init__(self, message: str, status: int) -> None:
+        super().__init__(message)
+        self.message, self.status = message, status
+
+
+async def read_body(receive: Receive, into: IO[bytes], most: int, seconds: float) -> int:
+    """Reads the whole body into a file. Raises BodyRefused when it is too large or too slow."""
+    size = 0
+    try:
+        async with asyncio.timeout(seconds):
+            while True:
+                message = await receive()
+                if message["type"] == "http.disconnect":
+                    raise BodyRefused("The request stopped.", 400)
+                chunk = message.get("body", b"")
+                size += len(chunk)
+                if size > most:
+                    raise BodyRefused("The request is too large.", 413)
+                into.write(chunk)
+                if not message.get("more_body"):
+                    into.seek(0)
+                    return size
+    except TimeoutError:
+        raise BodyRefused("The upload took too long, so please try again.", 408) from None
+
+
+def replay(body: IO[bytes], receive: Receive) -> Receive:
+    """The body again for the app, and then whatever the connection says next."""
+    ended = False
+
+    async def again() -> Message:
+        nonlocal ended
+        if ended:
+            return await receive()
+        chunk = body.read(256 * 1024)
+        ended = len(chunk) < 256 * 1024
+        return {"type": "http.request", "body": chunk, "more_body": not ended}
+
+    return again
 
 
 class Hosted(Guard):
@@ -223,7 +325,11 @@ class Hosted(Guard):
         self.clock = clock
         self.sessions: OrderedDict[str, Session] = OrderedDict()
         self.rates = Rates(clock)
-        self.running: dict[str, int] = {}
+        self.runs = Places(MAX_RUNS, MAX_RUNS_EACH_ADDRESS)
+        self.uploads = Places(MAX_UPLOADS, MAX_UPLOADS_EACH_ADDRESS)
+        self.calls = Places(MAX_SESSIONS, MAX_CALLS_EACH_ADDRESS)
+        # One report at a time, because each one is work for the processor.
+        self._reports = asyncio.Semaphore(1)
         self._front = build_app(services, HostedSettings(registry), max_total=MAX_TOTAL)
         page = (STATIC / "index.html").read_text(encoding="utf-8")
         self._page = page.replace("<html ", "<html data-hosted ", 1)
@@ -288,60 +394,89 @@ class Hosted(Guard):
                     scope, receive, send
                 )
                 return
-            name, session = self._start()
+            name, session = self._start(who)
             send = _with_cookie(send, _cookie(name, LIFE_SECONDS))
 
         session.used = self.clock()
         self.sessions.move_to_end(name)
-        if path in LOOKUPS and not self.rates.allow("lookup", who):
+        if path in COSTLY and not self.rates.allow(COSTLY[path], who):
+            await self._slow_down(scope, receive, send)
+            return
+        is_run = path == "/api/runs" and method == "POST"
+        if session.active >= MAX_CALLS_EACH_SESSION or not (is_run or self.calls.free(who)):
             await self._slow_down(scope, receive, send)
             return
         session.active += 1
         task = asyncio.current_task()
         session.tasks.add(task)
         try:
-            if path == "/api/runs" and method == "POST":
+            if is_run:
                 await self._run(session, who, scope, receive, send)
             else:
-                await session.app(scope, receive, send)
+                with self.calls.hold(who):
+                    await self._call(session, scope, receive, send)
+        except BodyRefused as refused:
+            await _problem(refused.message, refused.status)(scope, receive, send)
         finally:
             session.tasks.discard(task)
             session.active -= 1
             session.used = self.clock()
 
+    async def _call(self, session: Session, scope: Scope, receive: Receive, send: Send) -> None:
+        """Every call except a run: a small body, and an end after CALL_SECONDS."""
+        path = scope["path"]
+        answers = path in ("/api/export", "/api/registry/save")
+        body = io.BytesIO()
+        await read_body(receive, body, MAX_ANSWERS_BODY if answers else MAX_BODY, BODY_SECONDS)
+        if answers and body.getvalue().count(b"\\n") > MAX_ANSWERS_LINES:
+            raise BodyRefused("The answers have too many lines, so shorten them.", 413)
+        turn = self._reports if path == "/api/export" else contextlib.nullcontext()
+        started = False
+
+        async def noting(message: Message) -> None:
+            nonlocal started
+            started = True
+            await send(message)
+
+        try:
+            async with asyncio.timeout(CALL_SECONDS):
+                async with turn:
+                    await session.app(scope, replay(body, receive), noting)
+        except TimeoutError:
+            if not started:
+                raise BodyRefused("This took too long, so please try again.", 503) from None
+
     async def _run(
         self, session: Session, who: str, scope: Scope, receive: Receive, send: Send
     ) -> None:
-        if sum(self.running.values()) >= MAX_RUNS or (
-            self.running.get(who, 0) >= MAX_RUNS_EACH_ADDRESS
-        ):
-            await _problem(
-                "Other papers are being drafted now, so please try again in a few minutes.", 503
-            )(scope, receive, send)
-            return
+        """A run takes its place only once its files are here."""
+        if not self.runs.free(who) or not self.uploads.free(who):
+            raise BodyRefused(BUSY, 503)
         if not self.rates.allow("run", who):
             await self._slow_down(scope, receive, send)
             return
-        self.running[who] = self.running.get(who, 0) + 1
-        try:
-            with contextlib.suppress(TimeoutError):
+        # /tmp is held in memory on the server, so a paper is never written to a disk.
+        with tempfile.TemporaryFile() as body:
+            with self.uploads.hold(who):
+                await read_body(receive, body, MAX_UPLOAD, UPLOAD_SECONDS)
+            if not self.runs.free(who):
+                raise BodyRefused(BUSY, 503)
+            with self.runs.hold(who), contextlib.suppress(TimeoutError):
                 async with asyncio.timeout(RUN_SECONDS):
-                    await session.app(scope, receive, send)
-        finally:
-            self.running[who] -= 1
-            if not self.running[who]:
-                del self.running[who]
+                    await session.app(scope, replay(body, receive), send)
 
     async def _slow_down(self, scope: Scope, receive: Receive, send: Send) -> None:
         await _problem("Too many requests came from your network, so please wait a while.", 429)(
             scope, receive, send
         )
 
-    def _start(self) -> tuple[str, Session]:
+    def _start(self, who: str) -> tuple[str, Session]:
         store = HostedSettings(self.registry)
         now = self.clock()
-        app = build_app(self.services, store, max_file=MAX_FILE, max_total=MAX_TOTAL)
-        session = Session(app, store, now, now)
+        app = build_app(
+            self.services, store, max_file=MAX_FILE, max_total=MAX_TOTAL, kept=KEPT_LOOKUPS
+        )
+        session = Session(app, store, who, now, now)
         name = secrets.token_urlsafe(32)
         self.sessions[name] = session
         return name, session
@@ -353,9 +488,17 @@ class Hosted(Guard):
             task.cancel()
 
     def _make_room(self) -> bool:
-        """Ends the session that was idle longest and holds no key. False when there is none."""
-        for name, session in self.sessions.items():
-            if session.active == 0 and not session.settings.holds_secret():
+        """Ends one idle session: first one that holds no key, and then one of the address that
+        holds the most, when it holds more than its share. False when there is none."""
+        idle = [(n, s) for n, s in self.sessions.items() if s.active == 0]
+        for name, session in idle:
+            if not session.settings.holds_secret():
+                self._end(name)
+                return True
+        counts = Counter(s.who for s in self.sessions.values())
+        who, most = counts.most_common(1)[0]
+        for name, session in idle:
+            if session.who == who and most > FAIR_SESSIONS:
                 self._end(name)
                 return True
         return False
