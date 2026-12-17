@@ -39,5 +39,14 @@ This repository includes files that are not ours.
    Here:     src/dome_copilot/fonts/, DejaVuSans.ttf and DejaVuSans-Bold.ttf without change, for
              the PDF report, which needs Greek letters and signs such as ≥ and ± that Lato lacks
 
+5. The logos of the model providers, from Lobe Icons by LobeHub
+
+   Source:   https://github.com/lobehub/lobe-icons, npm package @lobehub/icons-static-svg 1.107.0
+   Licence:  MIT, in LICENSE.txt beside the files
+   Here:     src/dome_copilot/server/static/logos/, without change except for the file names
+
+   Each logo is a trademark of its owner. It only shows which provider a person is choosing, and
+   does not mean that the provider supports DOME Copilot.
+
 The rest of the Copilot code comes from DOME Registry v3, under the same MIT licence as this
 repository. UPSTREAM.md says from which commit and which files.

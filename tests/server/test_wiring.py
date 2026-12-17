@@ -50,7 +50,8 @@ def test_the_catalogue_has_the_companies_the_local_models_and_a_typed_address():
     for entry in found.values():
         assert entry["key_env"] == key_env_name(entry["id"])
         assert set(entry) == {
-            "id", "label", "adapter", "base_url", "key", "key_url", "local", "notes", "key_env"
+            "id", "label", "adapter", "base_url", "key", "key_url", "local", "notes", "key_env",
+            "main", "open_list", "lists", "models", "logo",
         }  # fmt: skip
 
 
@@ -296,3 +297,20 @@ def test_resolve_uses_the_shared_lookup_and_the_open_text(monkeypatch):
     assert caught.value.status == 404
     with pytest.raises(ServiceError):
         asyncio.run(RealServices().resolve("not an identifier"))
+
+
+def test_a_service_with_an_open_list_gives_its_models_without_a_key(monkeypatch):
+    asked = []
+
+    async def listed(self, provider, base_url, key):
+        asked.append((provider, key))
+        return ["a/model"]
+
+    monkeypatch.setattr(RealServices, "list_models", listed)
+    with make_client(RealServices()) as client:
+        found = client.post("/api/models", json={"provider": "openrouter"})
+        refused = client.post("/api/models", json={"provider": "deepseek"})
+        probe = client.post("/api/probe", json={"provider": "openrouter", "model": "a/model"})
+    assert found.json() == {"models": ["a/model"]}
+    assert (refused.status_code, probe.status_code) == (400, 400)
+    assert asked == [("openrouter", "")]

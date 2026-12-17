@@ -43,7 +43,8 @@ FIELDS = (
     "list_models",
     "notes",
 )
-OPTIONAL = ("suggested", "docs")
+OPTIONAL = ("suggested", "docs", "main", "open_list", "known")
+MAX_KNOWN = 10
 CUSTOM_ID = "custom"
 
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
@@ -58,6 +59,12 @@ class CatalogueError(ValueError):
 @dataclass(frozen=True)
 class Suggested:
     model: str
+    checked: date
+
+
+@dataclass(frozen=True)
+class Known:
+    models: tuple[str, ...]
     checked: date
 
 
@@ -77,6 +84,9 @@ class Entry:
     notes: str
     suggested: Suggested | None = None
     docs: str = ""
+    main: bool = False
+    open_list: bool = False
+    known: Known | None = None
     places: tuple[str, ...] = field(default=())
 
     @property
@@ -232,14 +242,38 @@ def _suggested(raw: dict[str, Any], where: str) -> Suggested | None:
         return None
     if not isinstance(value, dict) or set(value) != {"model", "checked"}:
         raise _fail(where, "suggested must have model and checked, and nothing else")
-    model, checked = value["model"], value["checked"]
+    model = value["model"]
     if not isinstance(model, str) or not MODEL_ID.fullmatch(model):
         raise _fail(where, "suggested model is not a valid model name")
+    return Suggested(model, _day(value["checked"], "suggested", where))
+
+
+def _day(checked: Any, name: str, where: str) -> date:
     try:
-        day = checked if isinstance(checked, date) else date.fromisoformat(str(checked))
+        return checked if isinstance(checked, date) else date.fromisoformat(str(checked))
     except ValueError:
-        raise _fail(where, "suggested checked must be a date such as 2026-12-02") from None
-    return Suggested(model, day)
+        raise _fail(where, f"{name} checked must be a date such as 2026-12-02") from None
+
+
+def _known(raw: dict[str, Any], where: str) -> Known | None:
+    value = raw.get("known")
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) != {"models", "checked"}:
+        raise _fail(where, "known must have models and checked, and nothing else")
+    names = value["models"]
+    if not isinstance(names, list) or not 0 < len(names) <= MAX_KNOWN:
+        raise _fail(where, f"known models must be a list of 1 to {MAX_KNOWN} names")
+    if not all(isinstance(n, str) and MODEL_ID.fullmatch(n) for n in names):
+        raise _fail(where, "known models has a name that is not a valid model name")
+    return Known(tuple(names), _day(value["checked"], "known", where))
+
+
+def _flag(raw: dict[str, Any], name: str, where: str) -> bool:
+    value = raw.get(name, False)
+    if not isinstance(value, bool):
+        raise _fail(where, f"{name} must be true or false")
+    return value
 
 
 def _entry(raw: Any, number: int) -> Entry:
@@ -295,6 +329,9 @@ def _entry(raw: Any, number: int) -> Entry:
         notes=_text(raw, "notes", where),
         suggested=_suggested(raw, where),
         docs=docs,
+        main=_flag(raw, "main", where),
+        open_list=_flag(raw, "open_list", where),
+        known=_known(raw, where),
         places=places,
     )
 

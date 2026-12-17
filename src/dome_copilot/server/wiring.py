@@ -12,6 +12,7 @@ import hashlib
 import secrets
 from collections.abc import Mapping
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 from .. import draft as library
@@ -44,6 +45,10 @@ MAX_TUNED = 50
 _SALT = secrets.token_bytes(32)
 
 
+# The logo of a provider is static/logos/<id>.svg. The page shows its first letter without one.
+LOGOS = Path(__file__).parent / "static" / "logos"
+
+
 def _listed(entry: catalog.Entry) -> dict[str, Any]:
     return {
         "id": entry.id,
@@ -55,6 +60,11 @@ def _listed(entry: catalog.Entry) -> dict[str, Any]:
         "local": entry.local,
         "notes": entry.notes,
         "key_env": key_env_name(entry.id),
+        "main": entry.main,
+        "open_list": entry.open_list,
+        "lists": entry.list_models != "none",
+        "models": list(entry.known.models) if entry.known else [],
+        "logo": (LOGOS / f"{entry.id}.svg").is_file(),
     }
 
 

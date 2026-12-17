@@ -55,7 +55,8 @@
           <li>The answers are drafts written by a model, so a person must check each one before it is used.</li>
           <li id="notice-saved">Your settings are saved on this computer.</li>
         </ul>
-        <p><button type="button" class="button button-primary" id="notice-ok">I understand</button></p>
+        <button type="button" class="button button-primary button-agree" id="notice-ok" aria-describedby="notice-why">I understand</button>
+        <p class="field-note" id="notice-why">Click this first, and then you can choose a model.</p>
       </section>
 
       <form id="model-form" class="card" novalidate>
@@ -100,8 +101,8 @@
           <p class="field-error" id="model-problem"></p>
         </div>
 
-        <details class="fold">
-          <summary>How Copilot drafts</summary>
+        <details class="fold fold-tile">
+          <summary>Edit how Copilot drafts</summary>
           <fieldset class="field">
             <legend>Method</legend>
             <div class="choice">

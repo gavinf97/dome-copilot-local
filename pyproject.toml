@@ -13,6 +13,7 @@ license-files = [
   "NOTICE",
   "src/dome_copilot/vendor/dome-copilot/LICENSE",
   "src/dome_copilot/server/static/fonts/OFL.txt",
+  "src/dome_copilot/server/static/logos/LICENSE.txt",
   "src/dome_copilot/fonts/LICENSE-DejaVu.txt",
 ]
 requires-python = ">=3.11"

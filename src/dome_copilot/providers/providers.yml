@@ -18,6 +18,10 @@
 #   list_models openai (GET {base}/models), ollama (GET /api/tags) or none
 #   notes       one plain sentence for people
 #   suggested   optional: a model name and the date it was checked
+#   main        optional: true for the few that the page shows before "More providers" is opened
+#   open_list   optional: true when the service lists its models to anyone, so no key is needed
+#   known       optional: model names from the service's documents and the date they were checked.
+#               The page offers them until a key is added and the service can be asked.
 #   docs        the page the facts were checked on
 
 checked: "2026-12-02"
@@ -26,6 +30,7 @@ providers:
   # Models on your own computer
   - id: ollama
     label: Ollama
+    main: true
     adapter: ollama
     base_url: http://localhost:11434
     json_mode: auto
@@ -55,6 +60,7 @@ providers:
 
   - id: lmstudio
     label: LM Studio
+    main: true
     adapter: openai
     base_url: http://localhost:1234/v1
     json_mode: auto
@@ -112,6 +118,7 @@ providers:
   # Cloud services with their own key
   - id: openai
     label: OpenAI
+    main: true
     adapter: openai
     base_url: https://api.openai.com/v1
     json_mode: json_schema
@@ -122,10 +129,12 @@ providers:
     local: false
     list_models: openai
     notes: ""
+    known: {models: [gpt-6.2-sol, gpt-6-luna, gpt-6.1-terra, gpt-6.3-astra], checked: "2026-12-17"}
     docs: https://developers.openai.com/api/docs/guides/structured-outputs
 
   - id: anthropic
     label: Anthropic
+    main: true
     adapter: anthropic
     base_url: https://api.anthropic.com/v1
     json_mode: json_schema
@@ -136,11 +145,13 @@ providers:
     local: false
     list_models: openai
     notes: ""
+    known: {models: [claude-sonnet-5-5, claude-haiku-5-5, claude-opus-5-5, claude-fable-5-2], checked: "2026-12-17"}
     suggested: {model: claude-sonnet-5-5, checked: "2026-12-02"}
     docs: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
 
   - id: gemini
     label: Google Gemini
+    main: true
     adapter: openai
     base_url: https://generativelanguage.googleapis.com/v1beta/openai
     json_mode: json_schema
@@ -151,7 +162,24 @@ providers:
     local: false
     list_models: openai
     notes: Google calls its OpenAI-compatible address a beta.
+    known: {models: [gemini-4-neon, gemini-3.5-flash-lite, gemini-4-hydrogen, gemini-4-carbon], checked: "2026-12-17"}
     docs: https://aistudio.google.com/docs/openai
+
+  - id: openrouter
+    label: OpenRouter
+    main: true
+    adapter: openai
+    base_url: https://openrouter.ai/api/v1
+    json_mode: auto
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://openrouter.ai/settings/keys
+    local: false
+    list_models: openai
+    open_list: true
+    notes: Some models on OpenRouter take a schema only as a hint.
+    docs: https://openrouter.ai/docs/guides/features/structured-outputs
 
   - id: mistral
     label: Mistral
@@ -165,10 +193,12 @@ providers:
     local: false
     list_models: openai
     notes: ""
+    known: {models: [mistral-large-4-0, mistral-small-latest], checked: "2026-12-17"}
     docs: https://docs.mistral.ai/api/endpoint/chat
 
   - id: deepseek
     label: DeepSeek
+    main: true
     adapter: openai
     base_url: https://api.deepseek.com
     json_mode: json_object
@@ -179,8 +209,25 @@ providers:
     local: false
     list_models: openai
     notes: ""
+    known: {models: [deepseek-flash, deepseek-v4-pro], checked: "2026-12-17"}
     suggested: {model: deepseek-flash, checked: "2026-11-30"}
     docs: https://api-docs.deepseek.com/guides/json_mode
+
+  - id: zai
+    label: Z.ai GLM
+    main: true
+    adapter: openai
+    base_url: https://api.z.ai/api/paas/v4
+    json_mode: json_object
+    tokens_field: max_tokens
+    extra_body: {}
+    key: required
+    key_url: https://z.ai/manage-apikey/apikey-list
+    local: false
+    list_models: none
+    notes: Z.ai gives plain JSON only on some GLM models, and its documents name no model list.
+    known: {models: [glm-5.4, glm-5.3, glm-5.3-flash, glm-5.3-flashx], checked: "2026-12-17"}
+    docs: https://docs.z.ai/api-reference/llm/chat-completion
 
   - id: xai
     label: xAI Grok
@@ -194,21 +241,8 @@ providers:
     local: false
     list_models: openai
     notes: xAI still serves chat completions but calls them deprecated.
+    known: {models: [grok-4.7, grok-4.6, grok-4.3], checked: "2026-12-17"}
     docs: https://docs.grok.com/developers/rest-api-reference/inference/chat-completions
-
-  - id: openrouter
-    label: OpenRouter
-    adapter: openai
-    base_url: https://openrouter.ai/api/v1
-    json_mode: auto
-    tokens_field: max_tokens
-    extra_body: {}
-    key: required
-    key_url: https://openrouter.ai/settings/keys
-    local: false
-    list_models: openai
-    notes: Some models on OpenRouter take a schema only as a hint.
-    docs: https://openrouter.ai/docs/guides/features/structured-outputs
 
   - id: groq
     label: Groq
@@ -250,6 +284,7 @@ providers:
     key_url: https://huggingface.co/settings/tokens
     local: false
     list_models: openai
+    open_list: true
     notes: Use a fine-grained token that may make calls to Inference Providers.
     docs: https://huggingface.co/docs/inference-providers/index
 
@@ -293,22 +328,9 @@ providers:
     key_url: https://build.nvidia.com/settings/api-keys
     local: false
     list_models: openai
+    open_list: true
     notes: ""
     docs: https://docs.api.nvidia.com/nim/reference/llm-apis
-
-  - id: zai
-    label: Z.ai GLM
-    adapter: openai
-    base_url: https://api.z.ai/api/paas/v4
-    json_mode: json_object
-    tokens_field: max_tokens
-    extra_body: {}
-    key: required
-    key_url: https://z.ai/manage-apikey/apikey-list
-    local: false
-    list_models: none
-    notes: Z.ai gives plain JSON only on some GLM models, and its documents name no model list.
-    docs: https://docs.z.ai/api-reference/llm/chat-completion
 
   - id: qwen
     label: Alibaba Qwen
@@ -322,6 +344,7 @@ providers:
     local: false
     list_models: none
     notes: A key works only in the region where it was made, and Alibaba now prefers the address of your own workspace, which you can type as a custom address.
+    known: {models: [qwen4-max, qwen3.7-plus, qwen3.8-flash], checked: "2026-12-17"}
     docs: https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope
 
   - id: kimi
@@ -336,6 +359,7 @@ providers:
     local: false
     list_models: openai
     notes: ""
+    known: {models: [kimi-k3.1-pro, kimi-k3], checked: "2026-12-17"}
     docs: https://platform.kimi.ai/docs/api/chat
 
   - id: minimax
@@ -350,6 +374,7 @@ providers:
     local: false
     list_models: none
     notes: ""
+    known: {models: [MiniMax-M4, MiniMax-M4-Highspeed, MiniMax-M3.1-Flash, MiniMax-M3], checked: "2026-12-17"}
     docs: https://platform.minimax.io/docs/api-reference/text-openai-api
 
   - id: cohere
@@ -364,6 +389,7 @@ providers:
     local: false
     list_models: none
     notes: ""
+    known: {models: [command-a-plus-05-2026, command-a-03-2025, command-r7b-12-2024], checked: "2026-12-17"}
     docs: https://docs.cohere.com/docs/compatibility-api
 
   - id: azure

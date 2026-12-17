@@ -50,6 +50,8 @@ Answers 200 `{ "status": "ok" }`. It needs no token, for the Docker health check
 
 `adapter` is `openai_compatible`, `anthropic` or `ollama`. `key` is `required`, `optional` or `none`. `key_env` is the environment variable that can hold the key. The list is `src/dome_copilot/providers/providers.yml`, and `docs/models.md` describes each entry. A `base_url` may hold a part to fill in, such as `{resource}`, and the person types the whole address.
 
+The page also gets `main` (shown before "More providers" is opened), `logo` (there is a `/static/logos/<id>.svg`), `models` (names from the provider's documents, to pick from before there is a key) `open_list` (`/api/models` needs no key) and `lists` (false when the provider has no list to load).
+
 ### `POST /api/models`
 
 Body `{ "provider": "openai", "baseUrl"?: "...", "key"?: "...", "contextCap"?: 16384 }`. When `key` is left out, the saved key is used, then `DOME_COPILOT_KEY_<ID>` in the environment, then in a `.env` file. `contextCap` counts only for Ollama, and the saved one is used when it is left out. When `baseUrl` is left out, the provider's own address is used. Answers `{ "models": ["..."] }`, which is empty when the provider does not list its models.

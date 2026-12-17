@@ -32,16 +32,21 @@ PROMPT_VERSION = "fake-2"
 CATALOGUE: list[dict[str, Any]] = [
     {
         "id": "openai",
+        "main": True,
+        "logo": True,
         "label": "OpenAI",
         "adapter": "openai_compatible",
         "base_url": "https://api.openai.com/v1",
         "key": "required",
         "key_url": "https://platform.openai.com/api-keys",
+        "models": ["gpt-5.1", "gpt-5.1-mini"],
         "local": False,
         "notes": "",
     },
     {
         "id": "anthropic",
+        "main": True,
+        "logo": True,
         "label": "Anthropic",
         "adapter": "anthropic",
         "base_url": "https://api.anthropic.com/v1",
@@ -52,6 +57,8 @@ CATALOGUE: list[dict[str, Any]] = [
     },
     {
         "id": "ollama",
+        "main": True,
+        "logo": True,
         "label": "Ollama",
         "adapter": "ollama",
         "base_url": "http://127.0.0.1:11434",
@@ -62,6 +69,7 @@ CATALOGUE: list[dict[str, Any]] = [
     },
     {
         "id": "lmstudio",
+        "logo": True,
         "label": "LM Studio",
         "adapter": "openai_compatible",
         "base_url": "http://127.0.0.1:1234/v1",

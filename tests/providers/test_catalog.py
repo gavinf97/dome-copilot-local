@@ -7,6 +7,7 @@ import yaml
 from dome_copilot.providers import address
 from dome_copilot.providers.caller import Provider
 from dome_copilot.providers.catalog import CATALOGUE, CatalogueError, load, parse
+from dome_copilot.resources import data
 
 TEXT = CATALOGUE.read_text(encoding="utf-8")
 DOCS = Path(__file__).resolve().parents[2] / "docs" / "models.md"
@@ -170,6 +171,9 @@ def test_the_users_guide_names_every_entry():
         ("openai", {"key_url": "http://x.example.org"}, "https"),
         ("openai", {"suggested": {"model": "a/../b", "checked": "2026-12-02"}}, "suggested model"),
         ("openai", {"suggested": {"model": "gpt", "checked": "soon"}}, "date"),
+        ("openai", {"known": {"models": [], "checked": "2026-12-17"}}, "known models"),
+        ("openai", {"known": {"models": ["a/../b"], "checked": "2026-12-17"}}, "known models"),
+        ("openai", {"main": "yes"}, "main must be"),
         ("openai", {"tokens_field": "num_predict"}, "num_predict"),
         ("ollama", {"tokens_field": "max_tokens"}, "num_predict"),
         ("anthropic", {"json_mode": "json_object"}, "anthropic adapter"),
@@ -233,3 +237,28 @@ def test_the_page_offers_the_native_ollama_entry_first():
     local = [e for e in load().entries if e.local]
     assert (local[0].id, local[0].adapter) == ("ollama", "ollama")
     assert [e.id for e in local].index("ollama-v1") > 0
+
+
+def test_the_page_shows_a_few_main_providers_and_a_logo_for_each():
+    main = [e.id for e in load().entries if e.main]
+    assert main == [
+        "ollama",
+        "lmstudio",
+        "openai",
+        "anthropic",
+        "gemini",
+        "openrouter",
+        "deepseek",
+        "zai",
+    ]
+    logos = data("server", "static", "logos")
+    for entry_id in main:
+        text = logos.joinpath(f"{entry_id}.svg").read_text()
+        assert "<svg" in text
+        assert "<script" not in text
+
+
+def test_every_main_provider_online_has_models_to_pick_without_a_key():
+    for entry in load().entries:
+        if entry.main and not entry.local:
+            assert entry.open_list or entry.known, entry.id

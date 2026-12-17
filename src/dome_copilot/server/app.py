@@ -389,7 +389,9 @@ def build_app(
         # A key typed for this request comes first, then the saved one, then the environment.
         given_key = _text(data, "key", 512)
         key = given_key or store.key_for(provider["id"])
-        if provider.get("key") == "required" and not key:
+        # Some services list their models to anyone, so the key can wait until one is called.
+        keyless = not model_needed and provider.get("open_list")
+        if provider.get("key") == "required" and not key and not keyless:
             raise ServiceError(f"Add your {provider.get('label', 'provider')} key.")
         return ModelChoice(
             provider=provider["id"],

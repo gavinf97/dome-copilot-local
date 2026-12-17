@@ -247,43 +247,99 @@
   }
 
   // The provider picker. One click opens it, and it stays open until a choice, Escape or a click
-  // outside it.
+  // outside it. It shows the main providers, and "More providers" opens the others.
   function fillPicker(groups) {
     const panel = $('provider-options');
+    const anyMain = state.providers.some((p) => p.main);
+    const isMain = (p) => !anyMain || p.main;
+    const more = el('div', { id: 'provider-more', hidden: true });
+    const count = state.providers.filter((p) => !isMain(p)).length;
     panel.replaceChildren();
     for (const [label, list] of groups) {
-      if (!list.length) continue;
-      const set = el('fieldset', { class: 'picker-group' }, el('legend', {}, label));
-      for (const p of list) {
-        const radio = el('input', { type: 'radio', name: 'provider-choice', value: p.id });
-        radio.checked = p.id === $('provider').value;
-        // Arrow keys also make a click, with no pointer behind it, and only move the choice.
-        radio.addEventListener('click', (event) => {
-          if (event.detail > 0) choose(p.id);
-        });
-        radio.addEventListener('keydown', (event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            choose(p.id);
-          }
-        });
-        set.append(el('label', { class: 'picker-option' }, radio, el('span', {}, p.label)));
+      const both = [
+        [panel, label, list.filter(isMain)],
+        [more, label, list.filter((p) => !isMain(p))],
+      ];
+      for (const [into, legend, some] of both) {
+        if (some.length) {
+          into.append(el('fieldset', { class: 'picker-group' }, el('legend', {}, legend), some.map(pickerOption)));
+        }
       }
-      panel.append(set);
+    }
+    if (count) {
+      const button = el(
+        'button',
+        {
+          type: 'button',
+          id: 'provider-more-toggle',
+          class: 'picker-more',
+          'aria-expanded': 'false',
+          'aria-controls': 'provider-more',
+          onclick: () => {
+            showMore(more.hidden);
+            if (!more.hidden) more.querySelector('input').focus();
+          },
+        },
+        el('span', { id: 'provider-more-words' }),
+      );
+      button.dataset.count = String(count);
+      panel.append(button, more);
+      showMore(false);
     }
     showChosen();
   }
 
+  function showMore(open) {
+    const button = $('provider-more-toggle');
+    if (!button) return;
+    $('provider-more').hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    $('provider-more-words').textContent = open ? 'Fewer providers' : `More providers (${button.dataset.count})`;
+  }
+
+  function pickerOption(p) {
+    const radio = el('input', { type: 'radio', name: 'provider-choice', value: p.id, class: 'visually-hidden' });
+    radio.checked = p.id === $('provider').value;
+    // Arrow keys also make a click, with no pointer behind it, and only move the choice.
+    radio.addEventListener('click', (event) => {
+      if (event.detail > 0) choose(p.id);
+    });
+    radio.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        choose(p.id);
+      }
+    });
+    const tick = el('span', { class: 'picker-tick' }, icon('check'));
+    return el('label', { class: 'picker-option' }, radio, logo(p), el('span', { class: 'picker-name' }, p.label), tick);
+  }
+
+  // The provider's logo, or its first letter when there is none. The name stands beside it.
+  function logo(p) {
+    return el(
+      'span',
+      { class: 'provider-logo', 'aria-hidden': 'true' },
+      p.logo ? el('img', { src: `/static/logos/${p.id}.svg`, alt: '', width: 20, height: 20 }) : p.label.charAt(0).toUpperCase(),
+    );
+  }
+
   function showChosen() {
     const p = provider();
-    $('provider-chosen').textContent = p ? (p.local ? `${p.label} (on this computer)` : p.label) : 'Choose a provider';
+    const button = $('provider-chosen');
+    if (!p) button.textContent = 'Choose a provider';
+    else button.replaceChildren(logo(p), el('span', {}, p.local ? `${p.label} (on this computer)` : p.label));
   }
 
   function openPicker(open) {
     $('provider-options').hidden = !open;
     $('provider-chosen').setAttribute('aria-expanded', String(open));
     if (open) {
-      const checked = $('provider-options').querySelector('input:checked') || $('provider-options').querySelector('input');
+      const radios = [...$('provider-options').querySelectorAll('input')];
+      // Arrow keys may have moved the choice before Escape, so the real one is shown again.
+      for (const radio of radios) radio.checked = radio.value === $('provider').value;
+      const checked = radios.find((radio) => radio.checked) || radios[0];
+      const more = $('provider-more');
+      showMore(!!(more && checked && more.contains(checked)));
       if (checked) checked.focus();
     }
   }
@@ -313,8 +369,7 @@
     $('cap').value = state.settings.contextCap ? String(state.settings.contextCap) : '';
     setError($('cap'), 'cap-problem', '');
     $('model').value = keepSaved ? state.settings.model || '' : '';
-    $('model-list').replaceChildren();
-    $('model-count').textContent = '';
+    showKnown(p);
     $('probe-result').hidden = true;
     setError($('model'), 'model-problem', '');
     setError($('base-url'), 'base-url-problem', '');
@@ -340,13 +395,34 @@
         el(
           'a',
           { href: p.key_url, target: '_blank', rel: 'noopener noreferrer' },
-          `Get a ${p.label} key`,
+          `Get your ${p.label} key`,
           el('span', { class: 'visually-hidden' }, ' (opens in a new tab)'),
         ),
       );
     }
     if (p.key_env) help.append('. Or set ', el('code', {}, p.key_env), ' before you start DOME Copilot');
-    if (p.key !== 'required' || saved) loadModels(true);
+    $('models-load').hidden = p.lists === false;
+    if (canList(p)) loadModels(true);
+  }
+
+  // Whether the service can be asked for its models now. Some answer without a key.
+  function canList(p) {
+    if (p.lists === false) return false;
+    return p.key !== 'required' || p.open_list || keySaved(p) || !!$('key').value.trim();
+  }
+
+  // The names from the provider's documents, to pick from before there is a key.
+  function showKnown(p) {
+    const names = p.models || [];
+    $('model-list').replaceChildren(...names.map((name) => el('option', { value: name })));
+    const count = $('model-count');
+    if (p.lists === false) {
+      count.textContent = names.length
+        ? `${names.length} ${p.label} models to pick from, or type another name`
+        : `${p.label} does not list its models, so type the name`;
+    } else if (canList(p)) count.textContent = '';
+    else if (names.length) count.textContent = `${names.length} ${p.label} models to pick from, and your key loads the full list`;
+    else count.textContent = `Add your ${p.label} key to load its models, or type a name`;
   }
 
   function modelBody(withModel) {
@@ -369,16 +445,26 @@
   async function loadModels(quiet) {
     const count = $('model-count');
     const button = $('models-load');
+    const p = provider();
+    if (!canList(p)) {
+      setError($('key'), 'key-problem', `Add your ${p.label} key to load its full list of models`);
+      $('key').focus();
+      return;
+    }
     button.disabled = true;
     count.textContent = 'Loading the models';
     try {
       const { models } = await api('/api/models', { method: 'POST', body: modelBody(false) });
-      $('model-list').replaceChildren(...models.map((name) => el('option', { value: name })));
-      count.textContent = models.length
-        ? `${models.length} ${models.length === 1 ? 'model' : 'models'} found, so pick one or type a name`
-        : 'This provider does not list its models, so type the name';
+      if (provider() !== p) return;
+      if (models.length) {
+        $('model-list').replaceChildren(...models.map((name) => el('option', { value: name })));
+        count.textContent = `${models.length} ${models.length === 1 ? 'model' : 'models'} found, so pick one or type a name`;
+      } else if ((p.models || []).length) showKnown(p);
+      else count.textContent = 'This provider does not list its models, so type the name';
     } catch (problem) {
-      count.textContent = quiet ? '' : problem.message;
+      if (provider() !== p) return;
+      if (quiet) showKnown(p);
+      else count.textContent = problem.message;
     } finally {
       button.disabled = false;
     }
@@ -1429,6 +1515,12 @@
     $('title').focus();
   }
 
+  // The form stays shut until the person has said that they understand the notice.
+  function showNotice(open) {
+    $('notice').hidden = !open;
+    $('model-form').inert = open;
+  }
+
   // Start ------------------------------------------------------------------------------------
 
   async function start() {
@@ -1457,7 +1549,7 @@
     $('demo').hidden = !state.info.demo;
     $('pdfs-help').textContent =
       `Add the paper first, then any supplements, as PDFs of up to ${state.info.limits.fileMb} MB each`;
-    $('notice').hidden = state.settings.noticeSeen;
+    showNotice(!state.settings.noticeSeen);
     const pipeline = document.querySelector(`input[name="pipeline"][value="${state.settings.pipeline || '2'}"]`);
     if (pipeline) pipeline.checked = true;
     fillProviders();
@@ -1469,7 +1561,7 @@
       } catch {
         // Shown again next time.
       }
-      $('notice').hidden = true;
+      showNotice(false);
       $('provider-chosen').focus();
     });
     $('provider').addEventListener('change', () => showProvider(false));
@@ -1485,6 +1577,11 @@
       if (!$('provider-options').hidden && !$('provider-picker').contains(event.target)) openPicker(false);
     });
     $('models-load').addEventListener('click', () => loadModels(false));
+    // A key that was typed loads the full list by itself.
+    $('key').addEventListener('change', () => {
+      setError($('key'), 'key-problem', '');
+      if ($('key').value.trim() && canList(provider())) loadModels(false);
+    });
     $('probe').addEventListener('click', probe);
     $('key-remove').addEventListener('click', async () => {
       const p = provider();
