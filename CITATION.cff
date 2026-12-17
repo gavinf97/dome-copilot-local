@@ -54,7 +54,7 @@ references:
       - family-names: Tosatto
         given-names: Silvio C. E.
   - type: article
-    title: "DOME Copilot: Making transparency and reproducibility for artificial intelligence methods simple"
+    title: "DOME Copilot: A resource to automate transparent reporting of artificial intelligence methods"
     journal: "bioRxiv"
     year: 2026
     doi: 10.64898/2026.04.16.718888

@@ -457,6 +457,106 @@ a:hover {
 }
 
 /* A heading with its icon on the left, as in DOME Registry. */
+/* A colour for each icon that fits what it stands for, light for navy grounds and deep for pale ones.
+   Both reach 4.5 to 1. The others stay white or navy. DOME Registry has the same list. */
+/* Gold: keys, locks, bells and prizes */
+.icon-key,
+.icon-lock,
+.icon-bell,
+.icon-trophy,
+.icon-balance-scale {
+  --icon-on-dark: #ffd058;
+  --icon-on-light: #8a5e00;
+}
+
+/* Yellow pencils and warnings */
+.icon-pencil-alt,
+.icon-edit,
+.icon-file-signature,
+.icon-exclamation-triangle {
+  --icon-on-dark: #ffdf70;
+  --icon-on-light: #845a00;
+}
+
+/* Silver: machines and tools */
+.icon-cogs,
+.icon-filter,
+.icon-code,
+.icon-user-circle,
+.icon-university {
+  --icon-on-dark: #d5dfe5;
+  --icon-on-light: #56677a;
+}
+
+/* Green: done, checked and growing */
+.icon-check,
+.icon-check-circle,
+.icon-reviewed-data,
+.icon-leaf,
+.icon-play-circle,
+.icon-plus {
+  --icon-on-dark: #86e3ab;
+  --icon-on-light: #1a7843;
+}
+
+/* Blue: searching, data and people */
+.icon-search,
+.icon-globe,
+.icon-database,
+.icon-user,
+.icon-users,
+.icon-download,
+.icon-cloud-download-alt,
+.icon-upload,
+.icon-shield-alt,
+.icon-info,
+.icon-question,
+.icon-question-circle {
+  --icon-on-dark: #9ad6fa;
+  --icon-on-light: #16689b;
+}
+
+/* Red: flags, targets, calendars and removal */
+.icon-flag,
+.icon-bullseye,
+.icon-calendar,
+.icon-support,
+.icon-trash,
+.icon-times-circle,
+.icon-exclamation-circle,
+.icon-youtube {
+  --icon-on-dark: #ffab9d;
+  --icon-on-light: #b3301f;
+}
+
+/* Brown: books, boxes and paper */
+.icon-book,
+.icon-publication,
+.icon-archive {
+  --icon-on-dark: #f2c79c;
+  --icon-on-light: #8a4d1e;
+}
+
+/* Violet: learning and structure */
+.icon-graduation-cap,
+.icon-sitemap,
+.icon-classification,
+.icon-tags {
+  --icon-on-dark: #d3c1ff;
+  --icon-on-light: #6443b3;
+}
+
+/* Teal: charts, tables and time */
+.icon-chart-bar,
+.icon-chart-pie,
+.icon-chart-line,
+.icon-table,
+.icon-history,
+.icon-clock {
+  --icon-on-dark: #85dfd9;
+  --icon-on-light: #126e6b;
+}
+
 .titled {
   display: flex;
   align-items: center;
@@ -476,9 +576,14 @@ a:hover {
   font-size: 1rem;
 }
 
+.titled > .icon,
+.badge > .icon {
+  color: var(--icon-on-dark, var(--dome-surface));
+}
+
 .titled.is-orange > .icon {
   background: var(--dome-orange);
-  color: var(--dome-navy-deep);
+  color: var(--dome-surface);
 }
 
 /* The logo: the mark beside the words, in the sizes of the Registry. */
