@@ -3,7 +3,7 @@
 
 (function () {
   const SCREENS = {
-    setup: ['Paper and model', 'Add your paper and choose the model that drafts the answers.'],
+    setup: ['Paper and model', 'Add your paper and choose the large language model that drafts the DOME transparency report.'],
     draft: ['Drafting the answers', 'Copilot drafts the 21 answers from your paper, which takes a few minutes.'],
     check: ['Check the answers', 'Check each answer against its quote and edit any that are wrong.'],
     send: ['Download or save', 'Download the entry, or save it as a draft in DOME Registry to submit it there.'],
@@ -1551,7 +1551,6 @@
   // The form stays shut until the person has said that they understand the notice.
   function showNotice(agreed) {
     $('notice-ok').checked = agreed;
-    $('notice-why').hidden = agreed;
     $('setup').inert = !agreed;
   }
 
