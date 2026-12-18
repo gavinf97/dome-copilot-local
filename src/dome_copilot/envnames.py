@@ -14,6 +14,10 @@ KEY_PREFIX = "DOME_COPILOT_KEY_"
 # The personal Registry token (drs_...) and the address of the Registry website.
 REGISTRY_TOKEN = "DOME_COPILOT_REGISTRY_TOKEN"  # noqa: S105 - the name of a variable
 REGISTRY_URL = "DOME_COPILOT_REGISTRY_URL"
+# Which DOME Registry the page explains how to get a token for: "v1", the current Registry at
+# registry.dome-ml.org with deposition tokens (dome_), or "v3" with personal tokens (drs_).
+# v1 is the default until the move to v3. Saving works with either token whatever this says.
+REGISTRY_KIND = "DOME_COPILOT_REGISTRY_KIND"
 # Older names that the agent skill also accepts, so that it still works on its own.
 SKILL_REGISTRY_TOKEN = "DOME_REGISTRY_TOKEN"  # noqa: S105 - the name of a variable
 SKILL_REGISTRY_URL = "DOME_REGISTRY_URL"

@@ -314,3 +314,18 @@ def test_the_finish_screen_offers_the_entry_the_report_and_the_table(client):
     assert "Download table (TSV)" in page
     assert "download-evidence" not in page + script
     assert "application/pdf" in script
+
+
+def test_the_token_guide_is_for_the_current_registry_by_default(tmp_path, monkeypatch):
+    monkeypatch.delenv("DOME_COPILOT_REGISTRY_KIND", raising=False)
+    store = SettingsStore(tmp_path / "settings.json", MemoryKeys())
+    assert store.public()["registryKind"] == "v1"
+
+
+@pytest.mark.parametrize(
+    ("value", "kind"), [("v3", "v3"), (" V3 ", "v3"), ("v1", "v1"), ("x", "v1")]
+)
+def test_the_token_guide_can_be_switched_to_v3(tmp_path, monkeypatch, value, kind):
+    monkeypatch.setenv("DOME_COPILOT_REGISTRY_KIND", value)
+    store = SettingsStore(tmp_path / "settings.json", MemoryKeys())
+    assert store.public()["registryKind"] == kind

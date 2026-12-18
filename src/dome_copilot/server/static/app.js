@@ -1388,6 +1388,7 @@
     $('registry-url').value = url;
     $('registry-token').value = '';
     $('registry-token').placeholder = state.settings.registryTokenSet ? 'A token is saved, so leave this empty to keep it' : '';
+    showRegistryKind();
     tokenLink();
     // Open when no token is saved yet, so the steps to get one are in view.
     $('token-guide').open = !state.settings.registryTokenSet;
@@ -1396,9 +1397,32 @@
     showSaveNotice();
   }
 
+  // Which Registry the token guide is for: "v1", the current DOME Registry with deposition
+  // tokens (dome_), or "v3" with personal tokens (drs_). Set by DOME_COPILOT_REGISTRY_KIND.
+  function registryKind() {
+    return state.settings && state.settings.registryKind === 'v3' ? 'v3' : 'v1';
+  }
+
+  function showRegistryKind() {
+    const v3 = registryKind() === 'v3';
+    $('guide-v1').hidden = v3;
+    $('guide-v3').hidden = !v3;
+    $('registry-token-help').textContent = v3
+      ? 'Starts with drs_ and can save drafts only'
+      : 'A deposition token from DOME Registry, which starts with dome_';
+    if (!$('registry-save').disabled) $('registry-save').textContent = saveLabel();
+  }
+
+  function saveLabel() {
+    return registryKind() === 'v3' ? 'Save as a draft' : 'Save to DOME Registry';
+  }
+
   function tokenLink() {
     const url = $('registry-url').value.trim().replace(/\/+$/, '');
-    for (const [id, path] of [['token-link', '/account#tokens'], ['sign-in-link', '/sign-in?returnTo=%2Faccount']]) {
+    const links = registryKind() === 'v3'
+      ? [['token-link', '/account#tokens'], ['sign-in-link', '/sign-in?returnTo=%2Faccount']]
+      : [['token-link-v1', '/tokens'], ['sign-in-link-v1', '/api/auth/orcid']];
+    for (const [id, path] of links) {
       const link = $(id);
       if (isAddress(url)) {
         link.href = url + path;
@@ -1510,9 +1534,13 @@
     } catch {
       // The address is checked when the draft is saved.
     }
-    $('save-does').textContent = `${before ? 'This updates the draft you saved before' : 'This makes a draft'} on ${
-      host || 'the Registry'
-    }. It does not submit the entry.`;
+    $('save-does').textContent = registryKind() === 'v3'
+      ? `${before ? 'This updates the draft you saved before' : 'This makes a draft'} on ${
+          host || 'the Registry'
+        }. It does not submit the entry.`
+      : `This adds a private entry to your account on ${
+          host || 'the Registry'
+        }. Check it there and submit it to be reviewed.`;
     $('save-copy').hidden = !HOSTED;
   }
 
@@ -1568,7 +1596,7 @@
       if (problem.renewed) $('registry-token').focus();
     } finally {
       button.disabled = false;
-      button.textContent = 'Save as a draft';
+      button.textContent = saveLabel();
     }
   }
 
@@ -1610,12 +1638,15 @@
     $('registry-url').readOnly = true;
     $('registry-url-help').textContent = 'Drafts go to this Registry';
     $('token-step').textContent = 'First, ';
+    for (const step of document.querySelectorAll('.token-step')) step.textContent = 'First, ';
     $('footer-place').textContent = '';
     $('forget').hidden = false;
   }
 
   // Someone with no key of their own can draft in the Registry, after signing in there.
   function showNoKey() {
+    // The panel offers the built-in models of DOME Registry v3, so it is shown only for v3.
+    if (registryKind() !== 'v3') return;
     const url = (state.settings.registryUrl || '').replace(/\/+$/, '');
     if (!isAddress(url)) return;
     $('no-key-link').href = url + '/sign-in?returnTo=%2Fsubmit';

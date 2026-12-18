@@ -2,9 +2,25 @@
 
 The app can save its answers to DOME Registry as a draft, and you then check them and send the entry for review on the website.
 
-You need an account on the Registry and a personal token. You can also use the app with no Registry at all, as [limits.md](limits.md#using-the-app-with-no-registry) says.
+You need an account on the Registry and a token. You can also use the app with no Registry at all, as [limits.md](limits.md#using-the-app-with-no-registry) says.
 
-## Make a token
+There are two kinds of DOME Registry, and the app tells them apart by the token:
+
+- The current DOME Registry, at https://registry.dome-ml.org, gives **deposition tokens**, which start with `dome_`.
+- DOME Registry v3 gives **personal tokens**, which start with `drs_`.
+
+## Make a deposition token (current DOME Registry)
+
+1. Sign in to https://registry.dome-ml.org with ORCID.
+2. Open **Deposition tokens** in the menu under your name, or go to https://registry.dome-ml.org/tokens.
+3. Name the token, choose how long it lasts and select **Make token**.
+4. Copy the token straight away, because the Registry shows it only once. It starts with `dome_`.
+
+A deposition token saves each entry once, as a private entry in your account, marked as made with AI. You then check it on the Registry and submit it there to be reviewed and released. The token cannot change, publish or delete anything, so saving the same draft again is refused, and further changes are made on the website. The rest of this page is about personal tokens and DOME Registry v3.
+
+The page shows the steps for the current Registry. To show the steps for DOME Registry v3 instead, for example after the move to v3, set `DOME_COPILOT_REGISTRY_KIND=v3`. Saving works with either kind of token whatever this setting says.
+
+## Make a personal token (DOME Registry v3)
 
 1. Sign in to DOME Registry and open your account page, at `/account` on the Registry address.
 2. Under **Personal tokens**, give the new token a name, such as the name of this computer.

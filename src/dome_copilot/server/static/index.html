@@ -254,11 +254,25 @@
           </div>
           <div class="field">
             <label for="registry-token">Registry token</label>
-            <p class="field-help" id="registry-token-help">Starts with drs_ (DOME Registry v3) or dome_ (DOME Registry deposition token) and can save drafts only</p>
+            <p class="field-help" id="registry-token-help">A deposition token from DOME Registry, which starts with dome_</p>
             <input id="registry-token" class="input" type="password" autocomplete="off" spellcheck="false" maxlength="220" data-1p-ignore data-lpignore="true" aria-describedby="registry-token-help">
           </div>
           <details class="fold" id="token-guide">
             <summary>How to get a token</summary>
+            <!-- The current DOME Registry (registry.dome-ml.org): deposition tokens. Shown when
+                 DOME_COPILOT_REGISTRY_KIND is v1, the default. -->
+            <div id="guide-v1">
+              <ol class="guide-steps">
+                <li><span class="token-step">Add the Registry address above, then </span><a id="sign-in-link-v1" href="#" target="_blank" rel="noopener noreferrer">sign in to DOME Registry with ORCID<span class="visually-hidden"> (opens in a new tab)</span></a>. It opens in a new tab, so nothing here is lost.</li>
+                <li>Open <a id="token-link-v1" href="#" target="_blank" rel="noopener noreferrer">Deposition tokens<span class="visually-hidden"> (opens in a new tab)</span></a>, which is also in the menu under your name.</li>
+                <li>Name the token, choose how many days it lasts and press Make token.</li>
+                <li>Copy the token straight away, as it is shown only once, and paste it here. It starts with dome_.</li>
+                <li>Press Test the token, then Save to DOME Registry.</li>
+              </ol>
+              <p class="field-help">A deposition token saves each entry once, as private. Then check it on DOME Registry and submit it there to be reviewed and released.</p>
+            </div>
+            <!-- DOME Registry v3: personal tokens. Shown when DOME_COPILOT_REGISTRY_KIND is v3. -->
+            <div id="guide-v3" hidden>
             <ol class="guide-steps">
               <li><span id="token-step">Add the Registry address above, then </span><a id="token-link" href="#" target="_blank" rel="noopener noreferrer">open your account page<span class="visually-hidden"> (opens in a new tab)</span></a>. It opens in a new tab, so nothing here is lost.</li>
               <li>If you are not signed in to the Registry, use this button.
@@ -268,7 +282,7 @@
               <li>Press Test the token, then Save as a draft.</li>
             </ol>
             <p class="field-help">A token can save your drafts, but it cannot submit them or change an answer that a person wrote.</p>
-            <p class="field-help">For the current DOME Registry at registry.dome-ml.org, sign in there with ORCID, open Deposition tokens in the menu under your name, and make a token. It starts with dome_ and saves each entry once, as private.</p>
+            </div>
           </details>
           <div class="notice is-caution">
             <p><strong>Before you save.</strong> <span id="save-does"></span> <span id="save-copy" hidden>Your session can end, for example after 2 hours without use, so download a copy above first.</span></p>

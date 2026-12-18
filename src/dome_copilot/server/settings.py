@@ -114,6 +114,11 @@ class SettingsStore:
         """The Registry address for one request: the one on the page, else the saved one."""
         return asked or self.registry_url()
 
+    def registry_kind(self) -> str:
+        """Which Registry the token guide is for, from DOME_COPILOT_REGISTRY_KIND: "v1" (the
+        current Registry, deposition tokens) unless it says "v3" (personal tokens)."""
+        return registry_kind()
+
     def get(self, name: str, default: Any = None) -> Any:
         return self._plain.get(name, default)
 
@@ -131,6 +136,7 @@ class SettingsStore:
             "contextCap": self._plain.get("contextCap"),
             "keysSet": sorted(p for p in named if self.key_for(p)),
             "registryTokenSet": bool(self.registry_token()),
+            "registryKind": self.registry_kind(),
             "keysRemembered": bool(getattr(self.keys, "remembers", False)),
         }
 
@@ -208,3 +214,9 @@ class SettingsStore:
             self._plain = plain
             self._save()
             return self.public()
+
+
+def registry_kind() -> str:
+    """ "v3" when DOME_COPILOT_REGISTRY_KIND says so, else "v1", the current Registry."""
+    kind = os.environ.get(envnames.REGISTRY_KIND, "").strip().lower()
+    return "v3" if kind == "v3" else "v1"
