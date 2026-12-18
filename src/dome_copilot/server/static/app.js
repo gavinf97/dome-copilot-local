@@ -1390,8 +1390,8 @@
     $('registry-token').placeholder = state.settings.registryTokenSet ? 'A token is saved, so leave this empty to keep it' : '';
     showRegistryKind();
     tokenLink();
-    // Open when no token is saved yet, so the steps to get one are in view.
-    $('token-guide').open = !state.settings.registryTokenSet;
+    // Closed: the steps to get a token are there for those who open them.
+    $('token-guide').open = false;
     $('download-problem').textContent = '';
     $('registry-result').hidden = true;
     showSaveNotice();
