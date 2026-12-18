@@ -81,9 +81,11 @@
     justify-self: start;
   }
 
+  /* The space between two links is the gap and their padding, 44px before 18 December 2026 and now 30%
+     more. The padding stays, as it sets the underline and what can be pressed. */
   .nav-links {
     display: flex;
-    gap: var(--space-4);
+    gap: calc(var(--space-4) + 13px);
   }
 }
 
