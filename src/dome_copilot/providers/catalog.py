@@ -21,7 +21,7 @@ from .caller import MODEL_ID, Provider
 CATALOGUE = data("providers", "providers.yml")
 
 ADAPTERS = frozenset({"openai", "anthropic", "ollama"})
-JSON_MODES = frozenset({"json_schema", "json_object", "auto"})
+JSON_MODES = frozenset({"json_schema", "json_object", "none", "auto"})
 TOKENS_FIELDS = frozenset({"max_tokens", "max_completion_tokens", "num_predict"})
 KEY_RULES = frozenset({"required", "optional", "none"})
 LISTS = frozenset({"openai", "ollama", "none"})
@@ -43,7 +43,7 @@ FIELDS = (
     "list_models",
     "notes",
 )
-OPTIONAL = ("suggested", "docs", "main", "open_list", "known")
+OPTIONAL = ("suggested", "docs", "main", "open_list", "known", "stream", "embed_model")
 MAX_KNOWN = 10
 CUSTOM_ID = "custom"
 
@@ -87,6 +87,8 @@ class Entry:
     main: bool = False
     open_list: bool = False
     known: Known | None = None
+    stream: bool = False
+    embed_model: str | None = None
     places: tuple[str, ...] = field(default=())
 
     @property
@@ -142,6 +144,8 @@ class Entry:
             tokens_field=self.tokens_field,
             body=dict(self.extra_body),
             generic=self.json_mode == "auto",
+            stream=self.stream,
+            embed_model=self.embed_model,
         )
 
 
@@ -269,6 +273,17 @@ def _known(raw: dict[str, Any], where: str) -> Known | None:
     return Known(tuple(names), _day(value["checked"], "known", where))
 
 
+def _embed_model(raw: dict[str, Any], adapter: str, where: str) -> str | None:
+    value = raw.get("embed_model")
+    if value is None:
+        return None
+    if not isinstance(value, str) or not MODEL_ID.fullmatch(value):
+        raise _fail(where, "embed_model is not a valid model name")
+    if adapter != "openai":
+        raise _fail(where, "embed_model goes with the openai adapter, and only there")
+    return value
+
+
 def _flag(raw: dict[str, Any], name: str, where: str) -> bool:
     value = raw.get(name, False)
     if not isinstance(value, bool):
@@ -296,6 +311,9 @@ def _entry(raw: Any, number: int) -> Entry:
         raise _fail(where, "tokens_field num_predict goes with the ollama adapter, and only there")
     if adapter == "anthropic" and (tokens_field != "max_tokens" or json_mode != "json_schema"):
         raise _fail(where, "the anthropic adapter uses max_tokens and json_schema")
+    stream = _flag(raw, "stream", where)
+    if stream and adapter != "openai":
+        raise _fail(where, "stream goes with the openai adapter, and only there")
     key = _choice(raw, "key", KEY_RULES, where)
     if adapter == "anthropic" and key != "required":
         raise _fail(where, "the anthropic adapter needs a key")
@@ -332,6 +350,8 @@ def _entry(raw: Any, number: int) -> Entry:
         main=_flag(raw, "main", where),
         open_list=_flag(raw, "open_list", where),
         known=_known(raw, where),
+        stream=stream,
+        embed_model=_embed_model(raw, adapter, where),
         places=places,
     )
 

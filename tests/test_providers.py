@@ -15,10 +15,10 @@ from dome_copilot.providers import (
     new_http_client,
     provider_for,
 )
-from dome_copilot.providers.caller import MAX_STEPS
+from dome_copilot.providers.caller import EMBED_BATCH, MAX_STEPS
 from dome_copilot.providers.catalog import load
 
-from .fake_provider import anthropic_reply, openai_reply
+from .fake_provider import anthropic_reply, openai_reply, vector
 
 CALL = Call("system words", "paper words", "task words json", {"type": "object"}, 9000)
 KEY = "sk-" + "canary-" * 3
@@ -420,3 +420,139 @@ def test_a_call_limit_holds_on_a_client_that_waits_longer(fake):
 
     with pytest.raises(LostCall):
         asyncio.run(go())
+
+
+AI4EOSC = load().get("ai4eosc").provider()
+
+
+def sse(*events, done=True):
+    lines = [f"data: {json.dumps(e)}\n\n" for e in events]
+    if done:
+        lines.append("data: [DONE]\n\n")
+    return 200, {"content-type": "text/event-stream"}, "".join(lines).encode()
+
+
+def part(text=None, finish=None):
+    return {"choices": [{"delta": {"content": text} if text else {}, "finish_reason": finish}]}
+
+
+USAGE = {"choices": [], "usage": {"prompt_tokens": 7463, "completion_tokens": 638}}
+
+
+def test_ai4eosc_is_asked_as_its_server_takes_it(fake):
+    ask(AI4EOSC, fake.url)
+    body = fake.requests[0]["body"]
+    assert fake.requests[0]["path"] == "/chat/completions"
+    assert body["temperature"] == 0
+    # Its Mistral server refuses response_format, so the schema is in the prompt.
+    assert "response_format" not in body
+    assert "fit this JSON schema" in body["messages"][-1]["content"]
+    assert "thinking" not in body
+
+
+def test_a_streamed_answer_is_put_together(fake):
+    fake.script = lambda *_: sse(part('{"a": '), part('"b"}'), part(finish="stop"), USAGE)
+    result = ask(AI4EOSC, fake.url)
+    assert result.text == '{"a": "b"}'
+    assert (result.input_miss, result.output, result.cut_short) == (7463, 638, False)
+    body = fake.requests[0]["body"]
+    assert body["stream"] is True
+    assert body["stream_options"] == {"include_usage": True}
+
+
+def test_a_streamed_answer_that_ran_out_is_seen(fake):
+    fake.script = lambda *_: sse(part("{"), part(finish="length"))
+    assert ask(AI4EOSC, fake.url).cut_short is True
+
+
+def test_a_streamed_refusal_is_seen(fake):
+    refused = {"choices": [{"delta": {"refusal": "No."}, "finish_reason": "stop"}]}
+    fake.script = lambda *_: sse(refused)
+    assert ask(AI4EOSC, fake.url).declined is True
+
+
+def test_a_stream_that_is_cut_is_lost(fake):
+    fake.script = lambda *_: sse(part('{"a"'), done=False)
+    with pytest.raises(LostCall) as caught:
+        ask(AI4EOSC, fake.url)
+    assert caught.value.error.code == "provider_down"
+    assert len(fake.requests) == 1  # It may have been paid for, so it is not asked again.
+
+
+def test_a_service_that_ignores_stream_is_read_as_usual(fake):
+    result = ask(AI4EOSC, fake.url)
+    assert result.text
+    assert fake.requests[0]["body"]["stream"] is True
+
+
+def test_other_services_are_not_streamed(fake):
+    ask(KNOWN["api.deepseek.com"], fake.url)
+    assert fake.requests[0]["body"]["stream"] is False
+    assert "stream_options" not in fake.requests[0]["body"]
+
+
+def embed(provider, url, texts, *, embed_model="org/embed-1"):
+    async def go():
+        async with new_http_client() as http:
+            chosen = replace(provider, base_url=url, embed_model=embed_model)
+            caller = Caller(http, chosen, KEY, "m-1", sleep=_nap)
+            return await caller.embed(texts)
+
+    return asyncio.run(go())
+
+
+def test_embeddings_come_in_batches_of_ten_and_in_order(fake):
+    texts = [f"text number {i}" for i in range(70)]
+    found = embed(AI4EOSC, fake.url, texts)
+    assert EMBED_BATCH == 10
+    assert [len(r["body"]["input"]) for r in fake.requests] == [10] * 7
+    assert {r["path"] for r in fake.requests} == {"/embeddings"}
+    assert fake.requests[0]["body"]["model"] == "org/embed-1"
+    assert fake.requests[0]["body"]["encoding_format"] == "float"
+    assert fake.requests[0]["headers"]["Authorization"] == f"Bearer {KEY}"
+    assert found.vectors == [vector(t) for t in texts]
+    assert found.tokens == 700
+
+
+def test_a_long_answer_of_vectors_is_read(fake):
+    def script(entry, _):
+        rows = [{"index": i, "embedding": [0.123456789] * 12_000} for i in range(3)]
+        return 200, {}, json.dumps({"data": rows}).encode()
+
+    fake.script = script
+    found = embed(AI4EOSC, fake.url, ["a", "b", "c"])
+    assert len(found.vectors) == 3
+    assert found.tokens == 0
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"data": [{"index": 0, "embedding": [1.0]}]},
+        {"data": [{"index": 0, "embedding": [1.0]}, {"index": 0, "embedding": [1.0]}]},
+        {"data": [{"index": 0, "embedding": [1.0]}, {"index": 1, "embedding": [1.0, 2.0]}]},
+        {"data": [{"index": 0, "embedding": [1.0]}, {"index": 1, "embedding": ["x"]}]},
+        {"data": [{"index": 0, "embedding": [1.0]}, {"index": 1, "embedding": [float("nan")]}]},
+        {"data": [{"index": 0, "embedding": [1.0]}, {"index": 5, "embedding": [1.0]}]},
+        {"data": [{"index": 0, "embedding": [1.0]}, {"index": True, "embedding": [1.0]}]},
+        {"data": [{"index": 0, "embedding": []}, {"index": 1, "embedding": []}]},
+        {"data": "nothing"},
+        [1, 2],
+    ],
+)
+def test_odd_vectors_are_lost(fake, data):
+    fake.script = lambda *_: (200, {}, json.dumps(data).encode())
+    with pytest.raises(LostCall):
+        embed(AI4EOSC, fake.url, ["a", "b"])
+
+
+def test_only_a_provider_with_an_embedding_model_finds_passages(fake):
+    with pytest.raises(RunError):
+        embed(AI4EOSC, fake.url, ["a"], embed_model=None)
+    assert fake.requests == []
+
+
+def test_an_unsafe_embedding_model_is_refused():
+    unsafe = replace(CUSTOM, base_url="https://x.example.org", embed_model="a//b")
+    with pytest.raises(RunError):
+        Caller(None, unsafe, KEY, "m-1")

@@ -135,7 +135,7 @@ def review_task(drafts: list[dict[str, Any]]) -> str:
     return f"{all_questions()}\n\n{task}"
 
 
-_PUBLICATION = """
+PUBLICATION_FIELDS = """
 Also copy these from the first pages of the paper, as they are printed there. They are for the paper
 itself and never for a paper it cites. Copy letter by letter. Do not complete, correct, translate or
 guess, and do not use what you know of the paper. When one is not printed, its value is "".
@@ -147,7 +147,9 @@ guess, and do not use what you know of the paper. When one is not printed, its v
 * doi: the DOI of this paper, starting with 10.
 * pmid: the digits after "PMID".
 * pmcid: the id that starts with PMC.
+""".strip()
 
+_PUBLICATION_FORM = """
 Return one json object in this form, and nothing else. The values are examples:
 {"isMachineLearning": true, "reason": "One short sentence on the methods in the paper.",
 "publication": {"title": "", "authors": "", "year": "", "doi": "", "pmid": "", "pmcid": ""}}
@@ -156,7 +158,8 @@ Return one json object in this form, and nothing else. The values are examples:
 
 @lru_cache(maxsize=1)
 def gate_task() -> str:
-    return f"{prompts.gate_task()}\n\n{_PUBLICATION}\n\n{REMINDER}"
+    publication = f"{PUBLICATION_FIELDS}\n\n{_PUBLICATION_FORM}"
+    return f"{prompts.gate_task()}\n\n{publication}\n\n{REMINDER}"
 
 
 def gate_schema() -> dict[str, Any]:

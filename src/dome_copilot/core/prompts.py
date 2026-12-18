@@ -233,10 +233,15 @@ def details_schema(section: str) -> dict[str, Any]:
     return object_schema({"details": object_schema(names)})
 
 
+def preprocessing() -> str:
+    """The IFCA question whether the paper uses machine learning."""
+    return _read("prompt-preprocessing.jinja").strip()
+
+
 @lru_cache(maxsize=1)
 def gate_task() -> str:
     # The IFCA words ask for a bare True or False. JSON is asked for after them.
-    return f"{_read('prompt-preprocessing.jinja').strip()}\n\n{_GATE}"
+    return f"{preprocessing()}\n\n{_GATE}"
 
 
 def object_schema(properties: dict[str, Any]) -> dict[str, Any]:
@@ -296,6 +301,8 @@ __all__ = [
     "gate_task",
     "object_schema",
     "paper_block",
+    "preprocessing",
+    "questionnaire",
     "questions",
     "section_schema",
     "section_task",

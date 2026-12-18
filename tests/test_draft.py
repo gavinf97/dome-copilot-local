@@ -87,7 +87,7 @@ def test_a_spending_limit_holds_only_for_a_priced_model(fake):
 @pytest.mark.parametrize(
     "over",
     [
-        {"pipeline": "3"},
+        {"pipeline": "4"},
         {"task": "everything"},
         {"publication": "yes"},
         {"max_cost_usd": -1},

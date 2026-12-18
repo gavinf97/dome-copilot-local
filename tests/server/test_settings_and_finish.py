@@ -71,7 +71,7 @@ def test_a_key_from_the_environment_is_used_and_not_shown(client, monkeypatch):
         {"keys": {"openai": "two words"}},
         {"keys": "sk-plain"},
         {"baseUrl": "ftp://example.org"},
-        {"pipeline": "3"},
+        {"pipeline": "4"},
         {"noticeSeen": "yes"},
     ],
 )

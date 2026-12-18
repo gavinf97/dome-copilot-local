@@ -147,6 +147,10 @@
               <input type="radio" name="pipeline" id="pipeline-1" value="1">
               <label for="pipeline-1"><strong>Small model mode</strong><span class="choice-help">Drafts one area at a time, so each request is shorter. Best for small models, such as one that runs on a laptop, or when the paper barely fits the model.</span></label>
             </div>
+            <div class="choice">
+              <input type="radio" name="pipeline" id="pipeline-3" value="3">
+              <label for="pipeline-3"><strong>Passages mode</strong><span class="choice-help">Drafts each answer from the five passages of the paper closest to its question. Best for models that cannot take a whole paper, such as AI4EOSC. Copilot picks it for you when the paper is too long for the model.</span></label>
+            </div>
           </fieldset>
           <div class="field" id="cap-field" hidden>
             <label for="cap">Context limit <span class="optional">optional</span></label>

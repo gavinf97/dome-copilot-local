@@ -9,7 +9,8 @@
 #   label       name shown to people
 #   adapter     openai (chat completions), anthropic (messages) or ollama (native /api/chat)
 #   base_url    address without /chat/completions. {word} is a part the person fills in.
-#   json_mode   json_schema, json_object, or auto (start at json_schema and step down when refused)
+#   json_mode   json_schema, json_object, none (the schema goes in the prompt), or auto (start at
+#               json_schema and step down when refused)
 #   tokens_field  max_tokens, max_completion_tokens, or num_predict for ollama
 #   extra_body  fields added to every request
 #   key         required, optional or none
@@ -22,6 +23,10 @@
 #   open_list   optional: true when the service lists its models to anyone, so no key is needed
 #   known       optional: model names from the service's documents and the date they were checked.
 #               The page offers them until a key is added and the service can be asked.
+#   stream      optional: true to read the answer as it is written, for a service that ends a
+#               silent call before a long answer is done
+#   embed_model optional: the service's embedding model, so that a paper too long for the model is
+#               read in passages found by their meaning, and not by their words alone
 #   docs        the page the facts were checked on
 
 checked: "2026-12-02"
@@ -421,18 +426,25 @@ providers:
     notes: This works only with a Bedrock API key on the OpenAI-compatible address, because Copilot cannot sign requests with AWS access keys.
     docs: https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html
 
+  # DOME Registry v3 uses the same settings for its built-in AI4EOSC model. Its Mistral server
+  # refuses response_format, so the schema goes in the prompt. It reads at most 11,008 tokens a
+  # call, so a whole paper does not fit and Copilot reads it in passages (pipeline 3). Its gateway
+  # ends a call that sends nothing for about 50 seconds, so the answer is streamed.
   - id: ai4eosc
     label: AI4EOSC
     adapter: openai
-    base_url: https://vllm.cloud.ai4eosc.eu
-    json_mode: auto
+    base_url: https://vllm.cloud.ai4eosc.eu/v1
+    json_mode: none
     tokens_field: max_tokens
-    extra_body: {}
+    extra_body: {temperature: 0}
+    stream: true
+    embed_model: AI4EOSC/Qwen/Qwen3-Embedding-4B
     key: required
     key_url: https://ai4eosc.eu
     local: false
     list_models: openai
-    notes: Type the full address you were given, including its path.
+    notes: Copilot reads the paper in passages with this service, because its model takes less text than a whole paper.
+    known: {models: [AI4EOSC/mistralai/Mistral-Small-3.1-24B-Instruct-2503, AI4EOSC/default], checked: "2026-12-18"}
     docs: https://ai4eosc.eu
 
   # Any other OpenAI-compatible address

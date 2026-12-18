@@ -70,7 +70,7 @@ def tuned(provider: Provider, result: ProbeResult) -> Provider:
     """The profile to use for a run, asking straight away in the way that worked."""
     if result.json_mode in ("json_schema", "json_object") and not provider.generic:
         return replace(provider, json_mode=result.json_mode)
-    if result.json_mode == "none":
+    if result.json_mode == "none" and provider.json_mode != "none":
         return replace(provider, generic=True)
     return provider
 
@@ -83,6 +83,8 @@ def _modes(provider: Provider) -> tuple[str, ...]:
 
 
 def _build(provider: Provider, key: str, model: str, mode: str):
+    # The test reads one whole answer, so it is never streamed.
+    provider = replace(provider, stream=False)
     style = Style(json=JSON_MODES.index(mode))
     if provider.adapter == "ollama":
         return ollama.request(provider, key, model, TEST_CALL, False, style)
@@ -224,6 +226,10 @@ SECTION_PROMPT_CHARS = 13_000
 # The least room for an answer that core/pipeline2.py and core/run.py accept.
 PIPELINE2_OUTPUT = 6_000
 SECTION_OUTPUT = 4_000
+# Pipeline 3 reads passages, so its calls do not grow with the paper. These are INPUT_CHARS and
+# LEAST_FIELD of core/pipeline3.py, and a test keeps them the same.
+PASSAGES_PROMPT_CHARS = 28_000
+PASSAGES_OUTPUT = 600
 
 
 def _tokens(chars: int) -> int:
@@ -233,7 +239,8 @@ def _tokens(chars: int) -> int:
 
 @dataclass(frozen=True)
 class Fit:
-    # "pipeline2", "pipeline1_sections", "too_small", or "unknown" when the length is not known.
+    # "pipeline2", "pipeline1_sections", "pipeline3_passages", "too_small", or "unknown" when the
+    # length is not known.
     choice: str
     needed_pipeline2: int
     needed_sections: int
@@ -245,6 +252,7 @@ def fits(paper_chars: int, context_tokens: int | None) -> Fit:
 
     Pipeline 2 drafts every answer in one call and needs room for one long answer. Pipeline 1 asks
     one section at a time, so each answer is shorter, but every call still holds the whole paper.
+    Pipeline 3 reads the paper in passages, so that a paper longer than the model takes still fits.
     """
     paper_chars = max(0, paper_chars)
     whole = _tokens(paper_chars + PIPELINE2_PROMPT_CHARS) + PIPELINE2_OUTPUT
@@ -264,6 +272,12 @@ def fits(paper_chars: int, context_tokens: int | None) -> Fit:
             "at a time."
         )
         return Fit("pipeline1_sections", whole, sections, words)
+    if context_tokens >= _tokens(PASSAGES_PROMPT_CHARS) + PASSAGES_OUTPUT:
+        words = (
+            "The paper is longer than this model takes at once, so Copilot drafts each answer "
+            "from the passages of the paper closest to its question."
+        )
+        return Fit("pipeline3_passages", whole, sections, words)
     words = (
         f"This paper needs about {sections:,} tokens and the model takes {context_tokens:,}, so "
         "choose a model with a longer context."

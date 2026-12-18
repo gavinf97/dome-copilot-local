@@ -102,7 +102,8 @@ On a paid service the test costs a few hundred tokens.
 
 - Small local models may give partial drafts, leave answers empty or put text where it does not belong. Check every answer against the paper before you accept it.
 - When the model has room for the paper but not for one long answer, Copilot drafts one section at a time (pipeline 1). That takes more calls, and each call still reads the whole paper.
-- When the paper does not fit at all, Copilot says how many tokens it needs, so choose a model with a longer context.
+- When the paper is longer than the model takes, Copilot reads it in passages (pipeline 3), after the method of DOME Copilot v1. A first call writes a short card of the paper's own work, each answer then gets the five passages closest to its question, and a last call checks all the answers together. The passages are found by meaning with the service's embedding model where it has one, as AI4EOSC does, and otherwise by their words. Each answer sees only part of the paper, so check it with extra care.
+- When not even a few passages fit, Copilot says how many tokens the paper needs, so choose a model with a longer context.
 - Copilot shows a cost only for models whose prices it knows. For other models it shows the number of tokens, and your provider's bill is the record of what you spent.
 - A model that answers without a JSON setting fails more often, because Copilot has to find the JSON in its text.
 
@@ -122,7 +123,7 @@ These runs drafted one paper, PMC10716825 (MLcps, in GigaScience, 9 pages), on 3
 
 ## Services in the catalogue
 
-Checked against each service's own documents on 2 December 2026. JSON is the first way Copilot asks: schema means a JSON schema, object means plain JSON, and auto means Copilot starts with a schema and steps down when the service refuses it. A service without a model list still works when you type the model name.
+Checked against each service's own documents on 2 December 2026. JSON is the first way Copilot asks: schema means a JSON schema, object means plain JSON, auto means Copilot starts with a schema and steps down when the service refuses it, and in the prompt means the schema is written into the question, because the service refuses every JSON setting. A service without a model list still works when you type the model name.
 
 | Service | Address | Key | JSON | Model list |
 | --- | --- | --- | --- | --- |
@@ -152,7 +153,7 @@ Checked against each service's own documents on 2 December 2026. JSON is the fir
 | Cohere | `https://api.cohere.ai/compatibility/v1` | [required](https://dashboard.cohere.com/api-keys) | auto | no |
 | Azure OpenAI | `https://{resource}.openai.azure.com/openai/v1` | [required](https://ai.azure.com) | schema | no |
 | Amazon Bedrock | `https://bedrock-runtime.{region}.amazonaws.com/openai/v1` | Bedrock API key | auto | no |
-| AI4EOSC | `https://vllm.cloud.ai4eosc.eu` and the path you were given | [required](https://ai4eosc.eu) | auto | yes |
+| AI4EOSC | `https://vllm.cloud.ai4eosc.eu/v1` | [required](https://ai4eosc.eu) | in the prompt | yes |
 
 Perplexity is not in the list, because its documents say Sonar chat completions ended on 27 September 2026. Alibaba now prefers an address for each workspace, such as `https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1`, which you can type as an Other address.
 

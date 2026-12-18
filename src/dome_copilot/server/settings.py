@@ -155,8 +155,8 @@ class SettingsStore:
                     if not isinstance(value, bool):
                         raise BadSettings("noticeSeen must be true or false.")
                 elif name == "pipeline":
-                    if value not in ("1", "2"):
-                        raise BadSettings("The pipeline is 1 or 2.")
+                    if value not in ("1", "2", "3"):
+                        raise BadSettings("The pipeline is 1, 2 or 3.")
                 elif not isinstance(value, str) or len(value) > MAX_TEXT:
                     raise BadSettings(f"{name} must be text of up to {MAX_TEXT} characters.")
                 elif (

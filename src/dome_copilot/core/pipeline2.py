@@ -98,13 +98,17 @@ class Run2(Run):
             read_gate,
             self._start_of_paper(),
         )
+        await self._publish(proposed)
+        return answer, reason
+
+    async def _publish(self, proposed: dict[str, Any]) -> None:
+        """Only what is printed word for word on the first pages is sent."""
         found = publication.check(
             proposed, self._documents, pages=self._has_pages, newest_year=now_utc().year
         )
         for item in found:
             if not self._guard.refuses(item["value"], item["value"]):
                 await self._emit({"type": "publication", **item})
-        return answer, reason
 
     async def _draft(self) -> None:
         try:

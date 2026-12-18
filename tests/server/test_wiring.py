@@ -227,6 +227,31 @@ def test_a_paper_with_little_room_is_drafted_one_section_at_a_time(fake):
     assert events[-1]["type"] == "done", events[-1]
 
 
+def test_a_paper_longer_than_the_model_takes_is_read_in_passages(fake):
+    # A typed address with no embedding model finds the passages by their words.
+    fake.models = [{"id": "m-1", "object": "model", "context_window": 16_000}]
+    from ..test_pipeline3 import long_text
+
+    text = long_text(600)
+    events = []
+
+    async def emit(event):
+        events.append(event)
+
+    choice = ModelChoice("custom", "m-1", fake.url, KEY)
+    request = RunRequest("r1", choice, "2", [], text=text)
+    asyncio.run(RealServices().start_run(request, emit))
+    notes = [e for e in events if e["type"] == "error"]
+    assert notes[0]["fatal"] is False
+    assert "passages" in notes[0]["message"]
+    started = next(e for e in events if e["type"] == "started")
+    assert started["promptVersion"] == library_version("3")
+    stages = [e["stage"] for e in events if e["type"] == "stage"]
+    assert stages[:2] == ["reading", "indexing"]
+    assert not any(r["path"].endswith("/embeddings") for r in fake.requests)
+    assert events[-1]["type"] == "done", events[-1]
+
+
 def test_a_paper_that_does_not_fit_is_refused_with_its_size(fake):
     with pytest.raises(ServiceError, match="choose a model with a longer context"):
         ollama_run(fake, cap=4096)

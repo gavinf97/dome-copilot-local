@@ -337,6 +337,15 @@ class FakeServices:
                     "page": 2,
                 }
             )
+        if request.pipeline == "3":
+            await emit(
+                {
+                    "type": "stage",
+                    "stage": "indexing",
+                    "message": "Finding the passages of the paper.",
+                }
+            )
+            await self._pause()
         await emit(
             {
                 "type": "stage",
@@ -348,7 +357,7 @@ class FakeServices:
         await emit(
             {"type": "gate", "isMachineLearning": True, "reason": "It trains a random forest."}
         )
-        if request.publication is None and request.pipeline == "2":
+        if request.publication is None and request.pipeline in ("2", "3"):
             for name in ("title", "authors", "year", "doi"):
                 await emit({"type": "publication", "field": name, "value": PAPER[name], "page": 1})
         await emit({"type": "stage", "stage": "drafting", "message": "Drafting answers."})
@@ -368,7 +377,7 @@ class FakeServices:
                 }
             )
             await emit({"type": "progress", "done": done, "total": total})
-        if request.pipeline == "2":
+        if request.pipeline in ("2", "3"):
             await emit(
                 {"type": "stage", "stage": "reviewing", "message": "Checking the answers together."}
             )
@@ -380,6 +389,16 @@ class FakeServices:
                     "paths": ["optimization/config"],
                     "reason": "The maximum depth is not stated in the paper.",
                     "changed": False,
+                }
+            )
+        if request.pipeline == "3":
+            await emit(
+                {
+                    "type": "review",
+                    "kind": "other_model",
+                    "paths": ["model/duration"],
+                    "reason": "The run time is of a tool the paper only uses.",
+                    "changed": True,
                 }
             )
         await emit({"type": "usage", "inputTokens": 24_000, "outputTokens": 3_100, "costUsd": None})

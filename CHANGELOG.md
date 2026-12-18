@@ -10,7 +10,8 @@ The first version, not yet released.
 - The provider list shows the main providers with their logos, and "More providers" opens the rest. Model names can be picked before a key is added, and OpenRouter, Hugging Face and NVIDIA load their full list without one.
 - The page has the same four steps as DOME Registry: paper and model, draft, check, and download or save. The paper and the model are on one page.
 - The rest of the page opens once "I understand" is ticked, and the box stays on the page.
-- "Edit how Copilot drafts" explains its two choices, large model mode and small model mode.
+- "Edit how Copilot drafts" explains its choices: large model mode, small model mode and passages mode.
+- A paper longer than the model takes is read in passages, as DOME Copilot v1 does: each answer comes from the five passages closest to its question, and a last call checks all the answers together. Copilot picks this for you when the paper does not fit. AI4EOSC now works with the settings of the DOME Registry built-in AI4EOSC model, with its answers streamed and its embedding model finding the passages.
 - A model on another computer of your network asks for your agreement before the paper is sent, as an online provider does.
 - The website has a home page, an About section, a download page, a menu and a footer, in the style of DOME Registry. The app on your own computer does not show them.
 - The pages, on the website and on your own computer, have the header, cards and buttons of DOME Registry, and the steps to get a token have the LS Login button.

@@ -79,7 +79,7 @@ Keys and the Registry token are never returned. `keysSet` names the providers th
 
 ### `PUT /api/settings`
 
-Any of `provider`, `model`, `baseUrl`, `registryUrl`, `pipeline` (`"1"` or `"2"`), `noticeSeen` (boolean), `contextCap` (a whole number from 4096, or null), plus the write-only `keys` (`{ "<provider id>": "<key>" }`) and `registryToken` (`drs_...`). An empty key or token removes it. Fields left out keep their value. Nothing changes when any field is refused. Answers as `GET`.
+Any of `provider`, `model`, `baseUrl`, `registryUrl`, `pipeline` (`"1"`, `"2"` or `"3"`), `noticeSeen` (boolean), `contextCap` (a whole number from 4096, or null), plus the write-only `keys` (`{ "<provider id>": "<key>" }`) and `registryToken` (`drs_...`). An empty key or token removes it. Fields left out keep their value. Nothing changes when any field is refused. Answers as `GET`.
 
 Plain settings go to `settings.json` in the settings folder (`$DOME_COPILOT_HOME`, or the platform's own: `%APPDATA%\dome-copilot`, `~/Library/Application Support/dome-copilot`, `$XDG_CONFIG_HOME/dome-copilot`), written with mode 600. Keys go to the system keyring when `keyring` is installed (`pip install 'dome-copilot-local[keyring]'`), and otherwise stay in memory. The environment can supply them too, for Docker: `DOME_COPILOT_KEY_<ID>` for a provider, where `<ID>` is its id in capitals with every character other than a letter or digit made `_` (so `lm-studio` reads `DOME_COPILOT_KEY_LM_STUDIO`), `DOME_COPILOT_REGISTRY_TOKEN` for the token and `DOME_COPILOT_REGISTRY_URL` for the Registry address. A key or address saved on the page comes before the one in the environment.
 
@@ -116,7 +116,7 @@ A form, sent as `multipart/form-data`:
 | `provider`, `model` | Needed |
 | `baseUrl` | Optional, the provider's own address when left out |
 | `key` | Optional, a key for this run only. When left out, the saved key is used, then the one in the environment |
-| `pipeline` | `1` or `2`, default `2` |
+| `pipeline` | `1`, `2` or `3`, default `2` |
 | `contextCap` | Optional, for Ollama, the saved one when left out |
 | `resolved` | Optional, the `id` from `/api/resolve`. Its details become the publication, and its open text is used when no PDF is sent. A PDF from `/api/paper-pdf` is sent as a `pdf` part like any other |
 | `pdf` | None or more. The first is the paper and the rest are supplements |
@@ -125,7 +125,7 @@ Limits: each file up to 20 MB, all files up to 200 MB together, at most 50 files
 
 The answer is `application/x-ndjson`, one event on each line, with the run's id in the `X-Run-Id` header. The events are those of DOME Registry v3, `contracts/copilot-events.md`: `started`, `warning`, `stage`, `gate`, `answer`, `review`, `publication`, `progress`, `usage`, `error` and `done`. The server adds `runId` to `started`, as `registry-ws` does. When a paper was looked up and a PDF was sent too, a `warning` with code `publication_mismatch` says when the looked-up DOI or title is not on the first pages of the PDF. A run that ends normally ends with `done`. A fault ends with an `error` whose `fatal` is true. A cancelled run simply ends, with no `done`. When the page goes away, the run stops.
 
-When the service says how much context the model takes, the server measures the paper before the run. A paper that leaves too little room for all answers at once is drafted one section at a time with pipeline 1, and the run starts with an `error` whose `fatal` is false and whose `code` is `too_long`, saying so. A paper that does not fit at all is refused with one fatal `error` that says how many tokens it needs.
+When the service says how much context the model takes, the server measures the paper before the run. A paper that leaves too little room for all answers at once is drafted one section at a time with pipeline 1, and a paper longer than the model takes is read in passages with pipeline 3. The run then starts with an `error` whose `fatal` is false and whose `code` is `too_long`, saying so. Pipeline 3 adds the `indexing` stage, and its last check may send a `review` of kind `other_model`. A paper that does not fit even in passages is refused with one fatal `error` that says how many tokens it needs.
 
 ### `POST /api/runs/cancel`
 
