@@ -127,7 +127,7 @@ To work on the code, start with [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CON
 
 ## Cite
 
-If you use DOME Copilot Local, please cite it with [CITATION.cff](CITATION.cff), or with the "Cite this repository" button on GitHub. Please also cite the DOME recommendations ([Walsh et al. 2021, Nature Methods](https://doi.org/10.1038/s41592-021-01205-4)) and the [DOME Copilot preprint](https://doi.org/10.64898/2026.04.16.718888).
+If you use DOME Copilot Local, please cite the [DOME Copilot preprint](https://doi.org/10.64898/2026.04.16.718888), together with the [DOME Registry paper](https://doi.org/10.1093/gigascience/giae094) and the DOME recommendations ([Walsh et al. 2021, Nature Methods](https://doi.org/10.1038/s41592-021-01205-4)). [CITATION.cff](CITATION.cff) has the details, and GitHub shows them under "Cite this repository".
 
 ## Licence
 
