@@ -13,7 +13,7 @@ There are two kinds of DOME Registry, and the app tells them apart by the token:
 
 1. Sign in to https://registry.dome-ml.org with ORCID.
 2. Open **Deposition tokens** in the menu under your name, or go to https://registry.dome-ml.org/tokens.
-3. Name the token, choose how long it lasts and select **Make token**.
+3. Name the token, choose how long it lasts and select **Generate token**.
 4. Copy the token straight away, because the Registry shows it only once. It starts with `dome_`.
 
 A deposition token saves each entry once, as a private entry in your account, marked as made with AI. You then check it on the Registry and submit it there to be reviewed and released. The token cannot change, publish or delete anything, so saving the same draft again is refused, and further changes are made on the website. The rest of this page is about personal tokens and DOME Registry v3.
