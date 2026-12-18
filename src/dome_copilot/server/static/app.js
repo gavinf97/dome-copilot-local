@@ -1659,7 +1659,7 @@
       state.info = info;
       state.providers = providers.providers;
       state.settings = settings;
-      if (HOSTED) showNoKey();
+      // The panel for people without a key is off for now. Call showNoKey() here to show it again.
     } catch (problem) {
       if (!$('no-token').hidden) return;
       $('intro').textContent = problem.message;

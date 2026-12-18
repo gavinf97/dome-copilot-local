@@ -183,6 +183,7 @@ providers:
 
   - id: mistral
     label: Mistral
+    main: true
     adapter: openai
     base_url: https://api.mistral.ai/v1
     json_mode: json_object

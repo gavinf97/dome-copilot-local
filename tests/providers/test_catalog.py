@@ -248,6 +248,7 @@ def test_the_page_shows_a_few_main_providers_and_a_logo_for_each():
         "anthropic",
         "gemini",
         "openrouter",
+        "mistral",
         "deepseek",
         "zai",
     ]
