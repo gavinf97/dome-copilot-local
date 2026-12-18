@@ -314,3 +314,24 @@ def test_the_finish_screen_offers_the_entry_the_report_and_the_table(client):
     assert "Download table (TSV)" in page
     assert "download-evidence" not in page + script
     assert "application/pdf" in script
+
+
+def test_another_paper_and_forgetting_the_keys_take_the_draft_away(client):
+    script = client.get("/static/app.js").text
+    another = script.split("function anotherPaper() {", 1)[1].split("\n  }\n", 1)[0]
+    # A draft on the page is not thrown away without a yes.
+    assert "hasDraft() && !window.confirm(" in another
+    assert "dropDraft();" in another
+    drop = script.split("function dropDraft() {", 1)[1].split("\n  }\n", 1)[0]
+    assert "sessionStorage.removeItem(SAVED)" in drop
+    assert "state.answers = {}" in drop
+    forget = script.split("async function forget() {", 1)[1].split("\n  }\n", 1)[0]
+    assert "dropDraft();" in forget
+    assert "sessionStorage.removeItem(DRAFTS)" in forget
+
+
+def test_the_section_letters_of_the_draft_are_white_on_orange(client):
+    css = client.get("/static/app.css").text
+    rule = css.split(".section-head .letter {", 1)[1].split("}", 1)[0]
+    assert "color: var(--dome-surface)" in rule
+    assert "background: var(--dome-orange)" in rule

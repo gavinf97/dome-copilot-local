@@ -1572,8 +1572,22 @@
     }
   }
 
-  // Another paper: the paper that was looked up and any corrections no longer hold.
+  // The drafted answers of this tab, on the page and in the tab's storage.
+  function dropDraft() {
+    state.answers = {};
+    state.run = null;
+    state.exported = null;
+    sessionStorage.removeItem(SAVED);
+  }
+
+  function hasDraft() {
+    return Object.keys(state.answers || {}).length > 0;
+  }
+
+  // Another paper: the paper that was looked up, any corrections and the draft no longer hold.
   function anotherPaper() {
+    if (hasDraft() && !window.confirm('Using another paper removes the current draft. Continue?')) return;
+    dropDraft();
     dropFetched(false);
     state.resolved = null;
     state.edits = {};
@@ -1629,7 +1643,12 @@
       announce(problem.message);
       return;
     }
+    // Ending the session takes the draft of this tab with it.
+    dropDraft();
+    state.drafts = {};
+    sessionStorage.removeItem(DRAFTS);
     noToken();
+    $('no-token-text').textContent = 'Your keys and the draft of this tab have been deleted.';
     $('title').focus();
   }
 
