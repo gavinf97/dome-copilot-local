@@ -490,7 +490,7 @@ def _entries_for_paper(client: Any, document: dict[str, Any]) -> list[dict[str, 
     from . import registry
 
     if not hasattr(client, "resolve"):
-        # The current Registry cannot look up entries with a deposit token.
+        # The current Registry cannot look up entries with a deposition token.
         return []
     publication = document.get("publication")
     publication = publication if isinstance(publication, dict) else {}

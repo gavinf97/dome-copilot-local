@@ -1,6 +1,6 @@
 """The link to DOME Registry: save a draft with a token. A token cannot submit or publish.
 
-A personal token (drs_) goes to DOME Registry v3, a deposit token (dome_) to the current
+A personal token (drs_) goes to DOME Registry v3, a deposition token (dome_) to the current
 Registry. `client_for` picks the right client from the token."""
 
 from .client import (

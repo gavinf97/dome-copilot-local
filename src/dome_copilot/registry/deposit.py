@@ -1,6 +1,6 @@
-"""Saves an entry to the current DOME Registry (registry.dome-ml.org) with a deposit token.
+"""Saves an entry to the current DOME Registry (registry.dome-ml.org) with a deposition token.
 
-A person makes a deposit token (`dome_...`) under Deposit tokens in their DOME Registry menu.
+A person makes a deposition token (`dome_...`) under Deposition tokens in their DOME Registry menu.
 It lasts 7 to 90 days and can only add private entries for its owner: it cannot change, publish
 or delete anything. The Registry marks the entry as made with AI, as its own Copilot page does,
 and a curator publishes it after the usual check.
@@ -37,7 +37,7 @@ from .client import (
 )
 from .errors import BadToken, Conflict, InvalidInput, ServerFault, TokenRefused, Unreachable
 
-# The form of a deposit token, from dome-registry-ws/src/deposit-token/deposit-token.service.ts.
+# The form of a deposition token, from dome-registry-ws/src/deposit-token/deposit-token.service.ts.
 DEPOSIT_TOKEN_FORM = re.compile(r"dome_[A-Za-z0-9_-]{43}")
 # Pages of the website: where tokens are made, and an entry.
 TOKENS_PAGE = "/tokens"
@@ -51,13 +51,13 @@ def is_deposit_token(token: object) -> bool:
 
 
 def is_any_token(token: object) -> bool:
-    """A v3 personal token (drs_) or a deposit token of the current Registry (dome_)."""
+    """A v3 personal token (drs_) or a deposition token of the current Registry (dome_)."""
     text = token.strip() if isinstance(token, str) else ""
     return TOKEN_FORM.fullmatch(text) is not None or DEPOSIT_TOKEN_FORM.fullmatch(text) is not None
 
 
 def client_for(base_url: str, token: str, **options: Any) -> "RegistryClient | DepositClient":
-    """The client for this token: a deposit token goes to the current Registry, a personal token
+    """The client for this token: a deposition token goes to the current Registry, a personal token
     (drs_) to DOME Registry v3."""
     # Looked up on the package each time, so that a test can stand a fake client in its place.
     from .. import registry
@@ -98,7 +98,7 @@ def deposit_payload(
 
 
 class DepositClient:
-    """Calls the current DOME Registry with a deposit token. Use it in a `with` block."""
+    """Calls the current DOME Registry with a deposition token. Use it in a `with` block."""
 
     def __init__(
         self,
@@ -112,7 +112,7 @@ class DepositClient:
         token = token.strip() if isinstance(token, str) else ""
         if not DEPOSIT_TOKEN_FORM.fullmatch(token):
             raise BadToken(
-                "This does not look like a deposit token, which starts with dome_, so copy it "
+                "This does not look like a deposition token, which starts with dome_, so copy it "
                 f"again from {self.account_url}."
             )
         self._http = httpx.Client(
@@ -144,7 +144,7 @@ class DepositClient:
 
     @property
     def account_url(self) -> str:
-        """Where the person makes a deposit token."""
+        """Where the person makes a deposition token."""
         return f"{self.site}{TOKENS_PAGE}"
 
     def draft_url(self, entry_id: str) -> str:
@@ -179,7 +179,7 @@ class DepositClient:
         `entry_id` nothing is sent and the person is sent to the entry on the website."""
         if entry_id:
             raise Conflict(
-                "This entry is already in DOME Registry, and a deposit token cannot change it, "
+                "This entry is already in DOME Registry, and a deposition token cannot change it, "
                 f"so make further changes on the website at {self.draft_url(entry_id)}."
             )
         body = deposit_payload(entry, evidence)
@@ -224,7 +224,7 @@ class DepositClient:
                 ) from None
         if response.status_code == 401:
             raise TokenRefused(
-                "The Registry did not accept this deposit token, because it is wrong, has ended "
+                "The Registry did not accept this deposition token, because it is wrong, has ended "
                 f"or was cancelled, so make a new one at {self.account_url}."
             )
         raise error_for(response, self.site)

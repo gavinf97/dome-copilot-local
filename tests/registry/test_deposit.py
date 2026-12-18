@@ -25,7 +25,7 @@ PERSONAL = "drs_" + "b" * 43
 
 
 class FakeV1:
-    """The current Registry's deposit endpoint: GET and POST /api/deposit with a deposit token."""
+    """The current Registry's GET and POST /api/deposit, called with a deposition token."""
 
     def __init__(self, token=DEPOSIT):
         self.token = token
