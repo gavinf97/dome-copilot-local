@@ -68,6 +68,7 @@ This repository includes files that are not ours.
    Here:     src/dome_copilot/server/static/img/partners/, each a mark of its owner, to name the service:
              Europe PMC, PubMed Central, Crossref, arXiv, bioRxiv, medRxiv, Zenodo. Those of Nature
              Methods and GigaScience stand beside the papers that they published.
+             That of AI4EOSC, from ai4eosc.eu, names the service behind a built-in model of DOME Registry.
 
 The pages follow the design of DOME Registry v3, and the photos of people in
 src/dome_copilot/server/static/img/ come from the team page of DOME Observatory. The LS Login button there

@@ -87,3 +87,25 @@ def test_the_page_on_a_persons_own_computer_has_no_menu():
     html = (site.STATIC / "index.html").read_text(encoding="utf-8")
     assert "navbar" not in html
     assert "data-hosted" not in html
+
+
+def test_people_without_a_key_are_sent_to_sign_in_to_the_registry():
+    web = client(hosted())
+    page = web.get(site.USE).text
+    start = page.index('<section id="no-key"')
+    panel = page[start : page.index("</section>", start)]
+    # Hidden until the script knows the Registry of this copy.
+    assert " hidden " in panel
+    for words in ("No API key?", "LS Login", "DeepSeek", "AI4EOSC", "5 runs a day"):
+        assert words in panel
+    # Before the notice, whose agreement makes the rest of the page usable.
+    assert start < page.index('id="notice"')
+    script = web.get("/static/app.js").text
+    assert "if (HOSTED) showNoKey();" in script
+    assert "'/sign-in?returnTo=%2Fsubmit'" in script
+
+
+def test_the_panel_for_people_without_a_key_stays_hidden_on_a_persons_own_computer():
+    html = (site.STATIC / "index.html").read_text(encoding="utf-8")
+    start = html.index('<section id="no-key"')
+    assert " hidden " in html[start : html.index(">", start)]

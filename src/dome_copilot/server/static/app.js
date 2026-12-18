@@ -1614,6 +1614,14 @@
     $('forget').hidden = false;
   }
 
+  // Someone with no key of their own can draft in the Registry, after signing in there.
+  function showNoKey() {
+    const url = (state.settings.registryUrl || '').replace(/\/+$/, '');
+    if (!isAddress(url)) return;
+    $('no-key-link').href = url + '/sign-in?returnTo=%2Fsubmit';
+    $('no-key').hidden = false;
+  }
+
   async function forget() {
     try {
       await api('/api/forget', { method: 'POST', body: {} });
@@ -1651,6 +1659,7 @@
       state.info = info;
       state.providers = providers.providers;
       state.settings = settings;
+      if (HOSTED) showNoKey();
     } catch (problem) {
       if (!$('no-token').hidden) return;
       $('intro').textContent = problem.message;
