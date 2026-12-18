@@ -21,7 +21,7 @@ from .. import envnames
 from ..providers.keys import KeyringKeys as KeyringKeys
 from ..providers.keys import KeyStore, KeyStoreError, Store, default_keys
 from ..providers.keys import MemoryKeys as MemoryKeys
-from ..registry.client import TOKEN_FORM
+from ..registry.deposit import is_any_token
 
 REGISTRY_TOKEN = "registry-token"  # noqa: S105 - a keyring entry name
 PLAIN = ("provider", "model", "baseUrl", "registryUrl", "pipeline", "noticeSeen", "contextCap")
@@ -176,10 +176,11 @@ class SettingsStore:
                     raise BadSettings("A key is one line of up to 512 characters with no spaces.")
             token = data.get("registryToken")
             if token is not None and (
-                not isinstance(token, str) or (token and not TOKEN_FORM.fullmatch(token.strip()))
+                not isinstance(token, str) or (token and not is_any_token(token))
             ):
                 raise BadSettings(
-                    "A Registry token is drs_ and 43 letters, digits, - or _, so copy it again."
+                    "A Registry token is drs_ or dome_ and 43 letters, digits, - or _, so copy "
+                    "it again."
                 )
             # Everything is checked, so now change it. The token goes first, so that a locked
             # keyring refuses it before anything else has changed.

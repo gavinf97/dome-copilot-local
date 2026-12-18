@@ -86,7 +86,7 @@ async def save_to_registry(
     """
 
     def save() -> registry.SaveResult:
-        with registry.RegistryClient(registry_url, token) as client:
+        with registry.client_for(registry_url, token) as client:
             return client.save_entry(entry, evidence, entry_id=entry_id)
 
     try:

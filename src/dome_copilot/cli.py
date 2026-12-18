@@ -431,9 +431,14 @@ def _save_draft(args: argparse.Namespace) -> int:
     if not address:
         say(f"Give the Registry address with --registry or {envnames.REGISTRY_URL}.")
         return BAD_REQUEST
+    deposit = registry.is_deposit_token(os.environ.get(envnames.REGISTRY_TOKEN, ""))
     try:
         site = registry.registry_address(address)
-        payload = registry.working_payload(document, evidence)
+        payload = (
+            registry.deposit_payload(document, evidence)
+            if deposit
+            else registry.working_payload(document, evidence)
+        )
     except registry.RegistryError as error:
         say(error.message)
         return BAD_REQUEST
@@ -446,7 +451,7 @@ def _save_draft(args: argparse.Namespace) -> int:
         say(f"Set {envnames.REGISTRY_TOKEN} to a token from your account page on {site}.")
         return BAD_REQUEST
     try:
-        with registry.RegistryClient(site, token) as client:
+        with registry.client_for(site, token) as client:
             if args.entry_id is None and not args.allow_duplicate:
                 others = _entries_for_paper(client, document)
                 if others:
@@ -472,7 +477,10 @@ def _save_draft(args: argparse.Namespace) -> int:
         say(f"Left out {len(result.blank)} blank answers, so their earlier drafts stay.")
     for other in result.duplicates:
         say(f"The Registry has another entry for this paper: {other['id']} {other['title']}")
-    say("Check and accept the answers on that page, then submit the entry there.")
+    if deposit:
+        say("The entry is private. Check it on that page, and a curator publishes it.")
+    else:
+        say("Check and accept the answers on that page, then submit the entry there.")
     print(result.url)
     return DONE
 
@@ -481,6 +489,9 @@ def _entries_for_paper(client: Any, document: dict[str, Any]) -> list[dict[str, 
     """The entries the Registry already has for the paper of the document, by its identifier."""
     from . import registry
 
+    if not hasattr(client, "resolve"):
+        # The current Registry cannot look up entries with a deposit token.
+        return []
     publication = document.get("publication")
     publication = publication if isinstance(publication, dict) else {}
     for name in ("doi", "pmid", "pmcid"):

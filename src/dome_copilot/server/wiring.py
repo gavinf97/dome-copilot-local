@@ -296,7 +296,7 @@ class RealServices:
         """One cheap read with the token, through the Registry client."""
 
         def check() -> None:
-            with registry.RegistryClient(registry_url, token) as client:
+            with registry.client_for(registry_url, token) as client:
                 client.whoami_check()
 
         try:
@@ -321,7 +321,7 @@ class RealServices:
         made = await self.export(answers, publication, run)
 
         def save() -> registry.SaveResult:
-            with registry.RegistryClient(registry_url, token) as client:
+            with registry.client_for(registry_url, token) as client:
                 if entry_id:
                     try:
                         return client.save_entry(made.entry, made.evidence, entry_id=entry_id)
@@ -339,6 +339,8 @@ class RealServices:
             raise ServiceError(
                 error.message, _status(error), entry_id=error.entry_id or entry_id
             ) from None
+        if registry.is_deposit_token(token):
+            return Saved(result.entry_id, result.url, _deposited_message(result))
         return Saved(result.entry_id, result.url, _saved_message(result))
 
 
@@ -352,6 +354,19 @@ def _status(error: Exception) -> int:
     if isinstance(error, registry.Unreachable | registry.ServerFault):
         return 502
     return 400
+
+
+def _deposited_message(result: registry.SaveResult) -> str:
+    said = [
+        "The entry is saved to your DOME Registry account as private, so check it on the "
+        "website. A curator publishes it after the usual check."
+    ]
+    blank = len(result.blank)
+    if blank == 1:
+        said.append("1 answer was blank.")
+    elif blank:
+        said.append(f"{blank} answers were blank.")
+    return " ".join(said)
 
 
 def _saved_message(result: registry.SaveResult) -> str:

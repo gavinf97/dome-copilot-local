@@ -245,7 +245,7 @@ def test_settings_store_keeps_only_plain_settings_on_disk(tmp_path):
 )
 def test_a_token_in_another_form_is_refused_as_the_registry_would(tmp_path, token):
     store = SettingsStore(tmp_path / "settings.json", MemoryKeys())
-    with pytest.raises(Exception, match="drs_ and 43"):
+    with pytest.raises(Exception, match="drs_ or dome_ and 43"):
         store.update({"registryToken": token})
     assert store.registry_token() == ""
 

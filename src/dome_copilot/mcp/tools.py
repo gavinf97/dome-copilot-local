@@ -421,7 +421,7 @@ async def save_draft(
             "dryRun": True,
             "registry": address or None,
             "tokenSet": bool(token),
-            "tokenLooksRight": token.startswith("drs_"),
+            "tokenLooksRight": token.startswith(("drs_", "dome_")),
             "entryId": entry_id,
             "wouldSend": payload,
             "next": "Show this to the person. Save with dry_run false only after they say yes.",
