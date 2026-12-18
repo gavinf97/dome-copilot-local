@@ -89,7 +89,7 @@ def test_the_page_on_a_persons_own_computer_has_no_menu():
     assert "data-hosted" not in html
 
 
-def test_people_without_a_key_are_sent_to_sign_in_to_the_registry():
+def test_the_panel_for_people_without_a_key_is_off_for_now():
     web = client(hosted())
     page = web.get(site.USE).text
     start = page.index('<section id="no-key"')
@@ -101,7 +101,9 @@ def test_people_without_a_key_are_sent_to_sign_in_to_the_registry():
     # Before the notice, whose agreement makes the rest of the page usable.
     assert start < page.index('id="notice"')
     script = web.get("/static/app.js").text
-    assert "if (HOSTED) showNoKey();" in script
+    # Off for now: nothing shows it, even on the hosted site.
+    assert "if (HOSTED) showNoKey();" not in script
+    assert "showNoKey()" in script
     assert "'/sign-in?returnTo=%2Fsubmit'" in script
 
 

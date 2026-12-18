@@ -140,7 +140,7 @@ def _add_run(commands: Any) -> None:
     )
     found.add_argument(
         "--pipeline",
-        choices=("1", "2"),
+        choices=("1", "2", "3"),
         default="2",
         help="which pipeline drafts the answers, 2 if not given",
     )

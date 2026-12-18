@@ -71,7 +71,7 @@ def test_a_key_from_the_environment_is_used_and_not_shown(client, monkeypatch):
         {"keys": {"openai": "two words"}},
         {"keys": "sk-plain"},
         {"baseUrl": "ftp://example.org"},
-        {"pipeline": "3"},
+        {"pipeline": "4"},
         {"noticeSeen": "yes"},
     ],
 )
@@ -329,3 +329,24 @@ def test_the_token_guide_can_be_switched_to_v3(tmp_path, monkeypatch, value, kin
     monkeypatch.setenv("DOME_COPILOT_REGISTRY_KIND", value)
     store = SettingsStore(tmp_path / "settings.json", MemoryKeys())
     assert store.public()["registryKind"] == kind
+
+
+def test_another_paper_and_forgetting_the_keys_take_the_draft_away(client):
+    script = client.get("/static/app.js").text
+    another = script.split("function anotherPaper() {", 1)[1].split("\n  }\n", 1)[0]
+    # A draft on the page is not thrown away without a yes.
+    assert "hasDraft() && !window.confirm(" in another
+    assert "dropDraft();" in another
+    drop = script.split("function dropDraft() {", 1)[1].split("\n  }\n", 1)[0]
+    assert "sessionStorage.removeItem(SAVED)" in drop
+    assert "state.answers = {}" in drop
+    forget = script.split("async function forget() {", 1)[1].split("\n  }\n", 1)[0]
+    assert "dropDraft();" in forget
+    assert "sessionStorage.removeItem(DRAFTS)" in forget
+
+
+def test_the_section_letters_of_the_draft_are_white_on_orange(client):
+    css = client.get("/static/app.css").text
+    rule = css.split(".section-head .letter {", 1)[1].split("}", 1)[0]
+    assert "color: var(--dome-surface)" in rule
+    assert "background: var(--dome-orange)" in rule

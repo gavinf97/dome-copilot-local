@@ -4,7 +4,9 @@ It answers in the OpenAI, Anthropic and native Ollama shapes, and lists models t
 services (GET /models) and Ollama (GET /api/tags, POST /api/show) do.
 """
 
+import hashlib
 import json
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -15,9 +17,28 @@ from dome_copilot.core.details import schema as details_schema
 from dome_copilot.core.fields import NULL_TEXT, SECTIONS
 
 GATE = {"isMachineLearning": True, "reason": "It trains a random forest."}
+DIMENSIONS = 64
 # A reply made with this count of prompt tokens gets a count from the size of the request in its
 # place, at least 3000, as a real service reads the whole prompt. Give a number to set it.
 AS_SENT = -1
+
+
+def vector(text: str) -> list[float]:
+    """A bag of words hashed into a few numbers, so that texts with the same words are close."""
+    out = [0.0] * DIMENSIONS
+    for word in re.findall(r"\w+", text.lower()):
+        out[int(hashlib.sha256(word.encode()).hexdigest()[:8], 16) % DIMENSIONS] += 1.0
+    return out
+
+
+def embeddings_reply(texts: list[str]) -> bytes:
+    """The shape of an OpenAI /embeddings answer."""
+    rows = [
+        {"object": "embedding", "index": i, "embedding": vector(t)} for i, t in enumerate(texts)
+    ]
+    # In reverse, because a provider may return them in any order with their index.
+    usage = {"prompt_tokens": 10 * len(texts), "total_tokens": 10 * len(texts)}
+    return json.dumps({"object": "list", "data": rows[::-1], "usage": usage}).encode()
 
 
 def section_of(task: str) -> str | None:
@@ -220,12 +241,16 @@ class FakeProvider:
 
     def text_for(self, entry: dict[str, Any]) -> str:
         task = self.task(entry)
+        if '{"decisions"' in task:
+            return json.dumps({"decisions": []})
         section = section_of(task)
         make = good_details if '"details"' in task else good_answers
         return json.dumps(make(section) if section else GATE)
 
     def default(self, entry: dict[str, Any]) -> Reply:
         json_type = {"content-type": "application/json"}
+        if entry["path"].endswith("/embeddings"):
+            return 200, json_type, embeddings_reply(entry["body"]["input"])
         if entry["path"] == "/api/show":
             if entry["body"].get("model") not in self.ollama_models:
                 return 404, json_type, b'{"error": "model \'x\' not found"}'

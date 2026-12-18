@@ -1284,9 +1284,17 @@ select.input {
   font-size: var(--text-xl);
 }
 
+/* A white letter on an orange tile, as on DOME Registry. */
 .section-head .letter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-card);
+  background: var(--dome-orange);
+  color: var(--dome-surface);
   font-weight: 700;
-  color: var(--dome-orange);
   font-size: var(--text-xl);
 }
 

@@ -1,6 +1,9 @@
 import pytest
 
+from dome_copilot.core import pipeline3
+from dome_copilot.providers import probe as probe_module
 from dome_copilot.providers.caller import Provider
+from dome_copilot.providers.catalog import load
 from dome_copilot.providers.probe import ProbeResult, fits, probe, tuned
 
 from ..fake_provider import anthropic_reply, ollama_reply, openai_reply
@@ -156,10 +159,13 @@ def test_tuned_profiles():
         (60_000, 128_000, "pipeline2"),
         (60_000, 37_000, "pipeline2"),
         (60_000, 30_000, "pipeline1_sections"),
-        (60_000, 16_000, "too_small"),
+        (60_000, 16_000, "pipeline3_passages"),
+        (60_000, 11_008, "pipeline3_passages"),  # AI4EOSC's Mistral model, December 2026
+        (60_000, 8_192, "too_small"),
         (60_000, 4_096, "too_small"),
         (300_000, 128_000, "pipeline2"),
         (300_000, 110_000, "pipeline1_sections"),
+        (300_000, 32_000, "pipeline3_passages"),
         (60_000, None, "unknown"),
     ],
 )
@@ -181,5 +187,23 @@ def test_fits_edges():
     assert fits(60_000, whole).choice == "pipeline2"
     assert fits(60_000, whole - 1).choice == "pipeline1_sections"
     sections = fits(60_000, None).needed_sections
-    assert fits(60_000, sections - 1).choice == "too_small"
+    assert fits(60_000, sections - 1).choice == "pipeline3_passages"
+    assert fits(60_000, 9_982).choice == "too_small"
+    assert fits(60_000, 9_983).choice == "pipeline3_passages"
     assert fits(-5, None).needed_sections > 0
+
+
+def test_the_room_of_pipeline_3_follows_its_calls():
+    assert probe_module.PASSAGES_PROMPT_CHARS == pipeline3.INPUT_CHARS
+    assert probe_module.PASSAGES_OUTPUT == pipeline3.LEAST_FIELD
+
+
+def test_the_test_of_ai4eosc_is_not_streamed_and_its_profile_is_kept(fake):
+    fake.script = lambda *_: (200, {}, openai_reply('{"ok": true}'))
+    ai4eosc = load().get("ai4eosc").provider()
+    result = check(ai4eosc, fake.url)
+    assert (result.ok, result.json_mode) == (True, "none")
+    body = fake.requests[0]["body"]
+    assert body["stream"] is False
+    assert "response_format" not in body
+    assert tuned(ai4eosc, result) == ai4eosc

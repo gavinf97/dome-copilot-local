@@ -7,6 +7,7 @@ which steps down what it asks for when the host refuses it.
 
 import asyncio
 import json
+import math
 import random
 import re
 from collections.abc import Awaitable, Callable
@@ -23,6 +24,11 @@ KEY = re.compile(r"[\x21-\x7e]{1,512}")
 MODEL_ID = re.compile(r"(?!.*(?://|\.\.))[A-Za-z0-9@](?:[A-Za-z0-9._:/@+-]{0,198}[A-Za-z0-9])?")
 ANTHROPIC_VERSION = "2026-10-21"
 MAX_RESPONSE = 2 * 1024 * 1024
+# A batch of vectors is longer than any answer: 10 vectors of 4,096 numbers are about 1 MB.
+MAX_VECTORS_RESPONSE = 16 * 1024 * 1024
+# Ten texts a call, the LlamaIndex default that DOME Copilot v1 uses.
+EMBED_BATCH = 10
+MAX_DIMENSIONS = 16_384
 # The longest one call may take: a company's model, and a model on this computer or network.
 # A local model may run on a laptop without a graphics card, where one long section can take
 # twenty minutes, and it costs nothing to wait for. draft.py chooses between the two.
@@ -51,6 +57,11 @@ class Provider:
     body: dict[str, Any] = field(default_factory=dict)
     # Little is known about the service, so what it refuses is left out step by step.
     generic: bool = False
+    # The answer comes in parts. AI4EOSC's gateway ends a call that sends nothing for about 50
+    # seconds, and its model writes about 20 tokens a second. DOME Copilot v1 streams too.
+    stream: bool = False
+    # The model that turns text into vectors, so that pipeline 3 finds passages by their meaning.
+    embed_model: str | None = None
 
 
 CUSTOM = Provider("custom", "your model", "openai", "", generic=True)
@@ -142,6 +153,12 @@ class Completion:
     declined: bool
 
 
+@dataclass(frozen=True)
+class Embedded:
+    vectors: list[list[float]] = field(repr=False)
+    tokens: int
+
+
 class LostCall(Exception):
     """The request may have been billed and no token count came back."""
 
@@ -186,7 +203,13 @@ def _is_ollama(provider: Provider) -> bool:
         return False
 
 
-def _generic_body(model: str, call: Call, style: Style) -> dict[str, Any]:
+def _streamed(stream: bool) -> dict[str, Any]:
+    if not stream:
+        return {"stream": False}
+    return {"stream": True, "stream_options": {"include_usage": True}}
+
+
+def _generic_body(model: str, call: Call, style: Style, stream: bool = False) -> dict[str, Any]:
     mode, tokens = JSON_MODES[style.json], TOKEN_MODES[style.tokens]
     task = call.task
     if mode != "json_schema":
@@ -198,7 +221,7 @@ def _generic_body(model: str, call: Call, style: Style) -> dict[str, Any]:
             {"role": "system", "content": call.system},
             {"role": "user", "content": f"{call.paper}\n\n{task}"},
         ],
-        "stream": False,
+        **_streamed(stream),
     }
     if mode == "json_schema":
         body["response_format"] = {
@@ -219,7 +242,8 @@ def _request(
 ) -> tuple[str, dict[str, str], dict[str, Any]]:
     bearer = {"Authorization": f"Bearer {key}"} if key else {}
     if provider.generic:
-        return f"{provider.base_url}/chat/completions", bearer, _generic_body(model, call, style)
+        body = _generic_body(model, call, style, provider.stream)
+        return f"{provider.base_url}/chat/completions", bearer, body
     schema = {"type": "json_schema", "schema": call.schema}
     if provider.adapter == "anthropic":
         # Thinking settings and temperature are left out: current models refuse some of them.
@@ -245,8 +269,16 @@ def _request(
         }
         headers = {"x-api-key": key, "anthropic-version": ANTHROPIC_VERSION}
         return f"{provider.base_url}/messages", headers, body
-    if provider.json_mode == "json_object":
-        response_format: dict[str, Any] = {"type": "json_object"}
+    task = call.task
+    response_format: dict[str, Any] | None
+    if provider.json_mode == "none":
+        # A service that refuses response_format, such as AI4EOSC's Mistral server, gets the
+        # schema in the prompt, as DOME Registry v3 does.
+        response_format = None
+        task += "\nReply with one json object only. It must fit this JSON schema:\n"
+        task += json.dumps(call.schema, separators=(",", ":"))
+    elif provider.json_mode == "json_object":
+        response_format = {"type": "json_object"}
     else:
         response_format = {
             "type": "json_schema",
@@ -256,10 +288,10 @@ def _request(
         "model": model,
         "messages": [
             {"role": "system", "content": call.system},
-            {"role": "user", "content": f"{call.paper}\n\n{call.task}"},
+            {"role": "user", "content": f"{call.paper}\n\n{task}"},
         ],
-        "response_format": response_format,
-        "stream": False,
+        **({"response_format": response_format} if response_format else {}),
+        **_streamed(provider.stream),
         provider.tokens_field: call.max_tokens,
         **provider.body,
     }
@@ -320,6 +352,38 @@ def _parse(provider: Provider, data: Any) -> Completion:
         stop == "length",
         stop in ("content_filter", "refusal") or bool(message.get("refusal")),
     )
+
+
+def _vectors(data: Any, count: int) -> list[list[float]]:
+    """The vectors of one batch, in the order of the texts. ValueError for any other shape."""
+    rows = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(rows, list) or len(rows) != count:
+        raise ValueError
+    out: list[list[float] | None] = [None] * count
+    size = None
+    for place, row in enumerate(rows):
+        if not isinstance(row, dict):
+            raise ValueError
+        index = row.get("index", place)
+        vector = row.get("embedding")
+        if (
+            not isinstance(index, int)
+            or isinstance(index, bool)
+            or not 0 <= index < count
+            or out[index] is not None
+            or not isinstance(vector, list)
+            or not 0 < len(vector) <= MAX_DIMENSIONS
+            or len(vector) != (size or len(vector))
+        ):
+            raise ValueError
+        size = len(vector)
+        numbers = [
+            float(x) for x in vector if isinstance(x, int | float) and not isinstance(x, bool)
+        ]
+        if len(numbers) != size or not all(math.isfinite(x) for x in numbers):
+            raise ValueError
+        out[index] = numbers
+    return [v for v in out if v is not None]
 
 
 def _fault(status: int, body: bytes) -> RunError:
@@ -400,6 +464,8 @@ class Caller:
         """`call_seconds` is the longest one call may take, CALL_SECONDS when not given."""
         if not MODEL_ID.fullmatch(model):
             raise RunError("internal", "This model name is not valid.")
+        if provider.embed_model is not None and not MODEL_ID.fullmatch(provider.embed_model):
+            raise RunError("internal", "This model name is not valid.")
         if key and not KEY.fullmatch(key):
             raise RunError("internal", "This key has characters that a key cannot have.")
         address.check(provider.base_url)
@@ -411,18 +477,59 @@ class Caller:
         self._sleep = sleep
         self._call_seconds = call_seconds
         self.model = model
+        self.embed_model = provider.embed_model
 
     async def ask(self, call: Call) -> Completion:
-        down = RunError("provider_down", "The provider is not answering, please try again later.")
+        data = await self._post(
+            lambda style: _request(
+                self._provider, self._key, self.model, call, self._thinking, style
+            )
+        )
+        try:
+            result = _parse(self._provider, json.loads(data))
+        except (ValueError, RecursionError):
+            raise LostCall(_down()) from None
+        return whole_prompt(call, result, "The model", self._advice())
+
+    async def embed(self, texts: list[str]) -> Embedded:
+        """The vectors of the texts from the embedding model of the provider, in batches.
+
+        Only a provider whose profile names an embedding model has one. Pipeline 3 finds passages
+        by their words alone without it.
+        """
+        if self.embed_model is None or self._provider.adapter != "openai":
+            raise RunError("internal", "This model cannot find passages in a paper.")
+        url = f"{self._provider.base_url}/embeddings"
+        headers = {"Authorization": f"Bearer {self._key}"} if self._key else {}
+        vectors: list[list[float]] = []
+        tokens = 0
+        for at in range(0, len(texts), EMBED_BATCH):
+            batch = texts[at : at + EMBED_BATCH]
+            body = {"model": self.embed_model, "input": batch, "encoding_format": "float"}
+            data = await self._post(lambda _, b=body: (url, headers, b), MAX_VECTORS_RESPONSE)
+            try:
+                found = json.loads(data)
+                vectors += _vectors(found, len(batch))
+            except (ValueError, TypeError, RecursionError, OverflowError):
+                raise LostCall(_down()) from None
+            usage = found.get("usage") if isinstance(found.get("usage"), dict) else {}
+            tokens += _count(usage.get("prompt_tokens")) or _count(usage.get("total_tokens"))
+        return Embedded(vectors, tokens)
+
+    async def _post(
+        self,
+        build: Callable[[Style], tuple[str, dict[str, str], dict[str, Any]]],
+        most: int = MAX_RESPONSE,
+    ) -> bytes:
+        """The body of a 200 answer. Tries again when it may, and maps faults to contract codes."""
+        down = _down()
         attempt = 1
         while True:
             wait = min(20.0, 1.5 * 2**attempt) * random.uniform(0.5, 1.0)  # noqa: S311
             style = replace(self._style)
-            url, headers, body = _request(
-                self._provider, self._key, self.model, call, self._thinking, style
-            )
+            url, headers, body = build(style)
             try:
-                status, retry_after, data = await self._send(url, headers, body)
+                status, retry_after, data = await self._send(url, headers, body, most)
             except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ProxyError, httpx.PoolTimeout):
                 # Nothing reached the provider, so nothing was billed.
                 if attempt == MAX_TRIES:
@@ -433,11 +540,7 @@ class Caller:
             except (httpx.HTTPError, TimeoutError, _TooBig):
                 raise LostCall(down) from None
             if status == 200:
-                try:
-                    result = _parse(self._provider, json.loads(data))
-                except (ValueError, RecursionError):
-                    raise LostCall(down) from None
-                return whole_prompt(call, result, "The model", self._advice())
+                return data
             if status in RETRY_STATUS and attempt < MAX_TRIES:
                 attempt += 1
                 await self._sleep(max(wait, retry_after))
@@ -461,7 +564,7 @@ class Caller:
         return self._style.next(data[:20_000].decode("utf-8", "replace").lower())
 
     async def _send(
-        self, url: str, headers: dict[str, str], body: dict[str, Any]
+        self, url: str, headers: dict[str, str], body: dict[str, Any], most: int = MAX_RESPONSE
     ) -> tuple[int, float, bytes]:
         # Set for each call too, as a shared client may have been made with a shorter wait.
         seconds = self._call_seconds or CALL_SECONDS
@@ -471,14 +574,73 @@ class Caller:
                 "POST", url, headers=headers, json=body, timeout=_timeout(seconds)
             ) as response,
         ):
+            events = "text/event-stream" in response.headers.get("content-type", "")
+            if body.get("stream") is True and response.status_code == 200 and events:
+                return 200, 0.0, await _joined(response, most)
             data = bytearray()
             async for chunk in response.aiter_bytes(65_536):
                 data += chunk
-                if len(data) > MAX_RESPONSE:
+                if len(data) > most:
                     raise _TooBig
             value, status = response.headers.get("retry-after", ""), response.status_code
             retry_after = min(20.0, float(value)) if value.isascii() and value.isdecimal() else 0.0
             return status, retry_after, bytes(data)
+
+
+async def _joined(response: httpx.Response, most: int) -> bytes:
+    """A streamed answer, put together as the one JSON answer of a call that is not streamed.
+
+    Each part is a `data:` line of server-sent events. A stream that ends without `[DONE]` or a
+    reason to stop was cut, and counts as lost.
+    """
+    parts: list[str] = []
+    size = 0
+    finish: str | None = None
+    usage: dict[str, Any] | None = None
+    refusal = False
+    done = False
+    async for line in response.aiter_lines():
+        if len(line) > most:
+            raise _TooBig
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            done = True
+            break
+        try:
+            event = json.loads(data)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        if isinstance(event.get("usage"), dict):
+            usage = event["usage"]
+        choices = event.get("choices")
+        choice = choices[0] if isinstance(choices, list) and choices else None
+        if not isinstance(choice, dict):
+            continue
+        delta = choice.get("delta") if isinstance(choice.get("delta"), dict) else {}
+        text = delta.get("content")
+        if isinstance(text, str) and text:
+            parts.append(text)
+            size += len(text)
+            if size > most:
+                raise _TooBig
+        refusal = refusal or bool(delta.get("refusal"))
+        if isinstance(choice.get("finish_reason"), str):
+            finish = choice["finish_reason"]
+    if not done and finish is None:
+        raise httpx.ReadError("stream cut")
+    message: dict[str, Any] = {"role": "assistant", "content": "".join(parts)}
+    if refusal:
+        message["refusal"] = True
+    whole = {"choices": [{"message": message, "finish_reason": finish}], "usage": usage or {}}
+    return json.dumps(whole).encode()
+
+
+def _down() -> RunError:
+    return RunError("provider_down", "The provider is not answering, please try again later.")
 
 
 class _TooBig(Exception):

@@ -97,7 +97,7 @@ def test_details_stay_as_they_are(service2, fake):
 
 def test_an_unknown_pipeline_is_refused(service):
     with pytest.raises(BadRequest):
-        service.run(pipeline="3")
+        service.run(pipeline="4")
 
 
 def test_the_paper_and_the_questions_come_first_in_every_call(service2, fake):

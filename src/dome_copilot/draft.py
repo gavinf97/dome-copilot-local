@@ -25,7 +25,7 @@ from .core.cost import Ledger, now_utc, rate_for
 from .core.details import schema as details_schema
 from .core.errors import RunError
 from .core.pdf import MAX_CHARACTERS, has_magic, read_paper
-from .core.pipeline2 import make, prompt_version
+from .core.pipeline3 import make, prompt_version
 from .core.run import Job
 from .providers import Caller, Provider, Refused, address, caller, new_http_client, provider_for
 from .providers.ollama import OllamaCaller
@@ -37,7 +37,7 @@ MAX_FILE = 20 * 1024 * 1024
 MAX_TOTAL = 200 * 1024 * 1024
 MAX_TEXT = 4 * 1024 * 1024
 MAX_TITLE = 1000
-PIPELINES = ("1", "2")
+PIPELINES = ("1", "2", "3")
 TASKS = ("answers", "details")
 DEFAULT_PIPELINE = "2"
 RUN_SECONDS_ENV = "DOME_COPILOT_RUN_SECONDS"
@@ -204,7 +204,7 @@ def _check(
     max_cost_usd: Any,
 ) -> None:
     if pipeline not in PIPELINES:
-        raise BadRequest("The pipeline must be 1 or 2.")
+        raise BadRequest("The pipeline must be 1, 2 or 3.")
     if task not in TASKS:
         raise BadRequest("The task must be answers or details.")
     if not isinstance(publication, bool):
@@ -255,9 +255,9 @@ async def draft(
 ) -> None:
     """Runs to the end and sends every event to `emit`.
 
-    The first PDF is the paper and the others are supplements. `publication` asks pipeline 2 for
-    the title, authors and identifiers printed in the paper. `known` holds the details of a paper
-    looked up by its identifier, and a warning says when its DOI or title is not on the first
+    The first PDF is the paper and the others are supplements. `publication` asks pipelines 2 and 3
+    for the title, authors and identifiers printed in the paper. `known` holds the details of a
+    paper looked up by its identifier, and a warning says when its DOI or title is not on the first
     pages of the PDF. `max_cost_usd` is a spending limit,
     and it holds only for a model whose price is in models.json; without one the run has no cost.
     A server that runs several drafts passes one `http` client and one `pdf_gate` to all of them,
@@ -361,8 +361,9 @@ async def choose_pipeline(
 
     When the service says how much context the model takes, the paper is measured with
     providers.probe.fits(). A paper that leaves too little room for one long answer is drafted
-    one section at a time with pipeline 1. Raises BadRequest, with how many tokens it needs, when
-    the paper does not fit at all. Without a known context the pipeline stays as asked.
+    one section at a time with pipeline 1. A paper longer than the model takes is read in passages
+    with pipeline 3. Raises BadRequest, with how many tokens it needs, when not even a call of
+    pipeline 3 fits. Without a known context the pipeline stays as asked.
     """
     context = await context_of(chosen, http)
     if context is None:
@@ -376,6 +377,8 @@ async def choose_pipeline(
     found = fits(size, context)
     if found.choice == "too_small":
         raise BadRequest(found.message)
+    if found.choice == "pipeline3_passages" and pipeline != "3":
+        return "3", found.message
     if found.choice == "pipeline1_sections" and pipeline == "2":
         return "1", found.message
     return pipeline, None

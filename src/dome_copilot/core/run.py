@@ -148,6 +148,7 @@ class Run:
                         "page": None,
                     }
                 )
+        await self._index()
         await self._stage("checking", "Checking that the paper uses machine learning.")
         await self._check()
         await self._stage("drafting", "Drafting details." if self._details else "Drafting answers.")
@@ -157,6 +158,9 @@ class Run:
             # Nothing the model wrote could be found in the paper, so the draft is of no use.
             await self._warning({"code": "draft_unusable", "document": 0, "page": None})
         await self._emit({"type": "done", "answers": self._done})
+
+    async def _index(self) -> None:
+        """Pipelines 1 and 2 send the whole paper, so there is nothing to index."""
 
     async def _read(self) -> None:
         job = self._job
@@ -170,8 +174,8 @@ class Run:
             self._documents.append(await self._made_safe(0, [text]))
         else:
             await self._read_files()
-        title = strip_emails(hostile.tidy(clean(job.title))[0]) if job.title else None
-        self._paper = prompts.paper_block(self._documents, title, pages=self._has_pages)
+        self._title = strip_emails(hostile.tidy(clean(job.title))[0]) if job.title else None
+        self._paper = prompts.paper_block(self._documents, self._title, pages=self._has_pages)
         self._paper_tokens = estimate_tokens(self._system + self._paper)
         self._finder = QuoteFinder(self._documents)
         self._guard = hostile.Guard(

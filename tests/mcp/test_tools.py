@@ -460,7 +460,7 @@ def test_the_key_comes_from_the_environment_and_is_never_returned(fake, pdf_file
         ({"key_env": "sk-a-real-key-by-mistake"}, "name of an environment variable"),
         ({"pdf_paths": []}, "1 to 10 PDFs"),
         ({"base_url": "http://8.8.8.8/v1"}, "use https"),
-        ({"pipeline": "3"}, "pipeline"),
+        ({"pipeline": "4"}, "pipeline"),
         ({"max_cost_usd": float("nan")}, "number of dollars"),
     ],
 )

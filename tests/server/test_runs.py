@@ -174,14 +174,15 @@ def test_cancel_with_nothing_running(client):
     assert response.json() == {"cancelled": False}
 
 
-@pytest.mark.parametrize("pipeline", ["1", "2"])
-def test_both_pipelines_are_accepted(client, services, pipeline):
+@pytest.mark.parametrize("pipeline", ["1", "2", "3"])
+def test_every_pipeline_is_accepted(client, services, pipeline):
     files = [("pdf", ("paper.pdf", pdf(), "application/pdf"))]
     response = client.post("/api/runs", data=FORM | {"pipeline": pipeline}, files=files)
     stream = events(response)
     check_shape(stream)
-    assert any(e["type"] == "review" for e in stream) is (pipeline == "2")
-    bad = client.post("/api/runs", data=FORM | {"pipeline": "3"}, files=files)
+    assert any(e["type"] == "review" for e in stream) is (pipeline != "1")
+    assert any(e.get("stage") == "indexing" for e in stream) is (pipeline == "3")
+    bad = client.post("/api/runs", data=FORM | {"pipeline": "4"}, files=files)
     assert bad.status_code == 400
 
 

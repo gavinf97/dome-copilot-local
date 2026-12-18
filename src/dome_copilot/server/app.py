@@ -534,8 +534,8 @@ def build_app(
             files = [v for k, v in form.multi_items() if k == "pdf" and not isinstance(v, str)]
             choice = choice_from(fields, model_needed=True)
             pipeline = fields.get("pipeline") or "2"
-            if pipeline not in ("1", "2"):
-                raise ServiceError("The pipeline is 1 or 2.")
+            if pipeline not in ("1", "2", "3"):
+                raise ServiceError("The pipeline is 1, 2 or 3.")
             pdfs = await read_files(files)
         finally:
             await form.close()
