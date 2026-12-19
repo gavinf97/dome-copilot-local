@@ -82,6 +82,7 @@ class Run2(Run):
     """All 21 answers in one call, or one call a section when that fails."""
 
     version = prompts2.PROMPT_VERSION
+    STRICT_GATE = True
 
     def __init__(self, *args: Any) -> None:
         super().__init__(*args)
@@ -91,7 +92,7 @@ class Run2(Run):
         if not self._job.publication:
             return await super()._ask_gate()
         answer, reason, proposed = await self._ask_json(
-            prompts2.gate_task(),
+            prompts2.gate_task(self.STRICT_GATE),
             prompts2.gate_schema(),
             GATE_TOKENS,
             LEAST_GATE,

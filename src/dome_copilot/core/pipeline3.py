@@ -3,25 +3,22 @@ paper. Lifted from DOME Registry v3, where it drafts with the AI4EOSC model.
 
 The passages are indexed with the embedding model of the provider, or by their words alone when it
 has none. One call writes a card of the paper's own work, and is also the machine learning check.
-Each of the 21 fields then gets its five closest passages, as in DOME Copilot v1, the card and one
-call. A last call reads the card and all answers together. Every call stays within the input limit
-of AI4EOSC's model, and a provider that streams, as AI4EOSC does, streams its answer.
+Each of the 21 fields then gets the closest passages that fit, best first, as in DOME Copilot v1,
+the card and one call. Every call stays within the input limit of AI4EOSC's model, and a provider
+that streams, as AI4EOSC does, streams its answer.
 
-In that last call the model only proposes, and this code decides. An answer is emptied when its
-quote is not in the paper, when it names a model that the card lists as only used or cited and
-not the paper's own, or when all of its content is in another answer. A trim keeps the answer's
-verified quote and only words that are already in the answer or the quote. Nothing is written
-from nothing.
+There is no final check over all the answers. On this model it emptied right answers and added
+notes that said nothing (study of December 2026), so its words are kept in prompts3 for later only.
 """
 
 import asyncio
 import json
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any
 
 from ..providers import LostCall
-from . import hostile, parse, pipeline2, prompts, prompts2, prompts3, retrieve
+from . import hostile, parse, pipeline2, prompts, prompts3, retrieve
 from .cost import estimate_tokens
 from .errors import RunError
 from .fields import NULL_TEXT, PATHS
@@ -33,12 +30,12 @@ log = logging.getLogger("dome_copilot.run")
 
 # Two at a time, so that one run never crowds the research cloud.
 PARALLEL_FIELDS = 2
+# The most passages a field reads, taken best first while they fit in the call.
+FIELD_MOST = 8
 CARD_TOKENS = 1_500
 LEAST_CARD = 500
 FIELD_TOKENS = 2_000
 LEAST_FIELD = 600
-REVIEW_TOKENS = 4_000
-LEAST_REVIEW = 1_500
 # AI4EOSC's Mistral server refuses more than 11,008 tokens of input (December 2026). Every call
 # is kept within this many characters, about 8,500 tokens of dense scientific text, with room for
 # the markers and the title.
@@ -48,21 +45,14 @@ MARGIN = 600
 CARD_FRONT = 8_000
 CARD_PASSAGES = 24_000
 CARD_TOP = 3
-# The last call reads the start of the paper, the card and the answers, and no passages.
-REVIEW_FRONT = 4_000
-LEAST_REVIEW_FRONT = 2_000
-# The longest answer and quote the final check reads, shortened step by step until the call fits.
-REVIEW_CUTS = ((2_000, 600), (800, 300), (400, 200), (250, 120), (150, 60))
 MAX_TEXT = 400
 MAX_NAMES = 12
 MAX_NAME = 160
-MAX_DECISIONS = 2 * len(PATHS)
-# Shorter content is too common to call repeated.
-LEAST_REPEATED = 20
 # Seconds a field waits before it asks again, when the provider is not answering.
-DOWN_WAITS = (30,)
+DOWN_WAITS = (30, 45, 60)
+# Fields in a row that the provider did not answer before the run stops asking.
+DOWN_FIELDS = 3
 LEAST_NAME = 3
-MAX_LABEL = 60
 
 
 @dataclass(frozen=True)
@@ -89,19 +79,6 @@ class Card:
             ensure_ascii=False,
             indent=0,
         )
-
-
-@dataclass(frozen=True)
-class Decision:
-    path: str
-    action: str
-    kind: str
-    value: str
-    reason: str
-
-
-def _cut(text: str, most: int) -> str:
-    return text if len(text) <= most else text[: most - 3].rstrip() + "..."
 
 
 def _short(value: Any, most: int = MAX_TEXT) -> str:
@@ -148,58 +125,8 @@ def read_field(text: str, path: str) -> parse.Answer:
     return parse.answer(path, item)
 
 
-def read_review(text: str) -> list[Decision]:
-    """Keeps only known paths, actions and kinds. Each path is decided once."""
-    data = parse.load_object(text)
-    items = data.get("decisions")
-    if not isinstance(items, list):
-        raise parse.BadOutput
-    seen: set[str] = set()
-    out: list[Decision] = []
-    for item in items[:MAX_DECISIONS]:
-        if not isinstance(item, dict):
-            continue
-        path, action, kind = item.get("path"), item.get("action"), item.get("kind")
-        if (
-            path not in PATHS
-            or path in seen
-            or action not in prompts3.ACTIONS
-            or kind not in prompts3.KINDS
-        ):
-            continue
-        seen.add(path)
-        if action != "keep":
-            reason = _short(item.get("reason"), pipeline2.MAX_REASON)
-            out.append(Decision(path, action, kind, parse.plain(item.get("value")), reason))
-    return out
-
-
-def _names(names: Any) -> list[str]:
-    folded = (fold(n).lower() for n in names)
-    return [n for n in folded if len(n) >= LEAST_NAME]
-
-
-def covers_one(part: str, answers: list[parse.Answer]) -> bool:
-    """True when a folded line is in one of the answers or quotes."""
-    return any(
-        part in fold(a.value).lower() or part in fold(a.quote or "").lower() for a in answers
-    )
-
-
-def _content(value: str) -> str:
-    """The value without its labels, folded, so that the same content can be compared."""
-    out = []
-    for line in value.split("\n"):
-        line = line.strip().removeprefix("- ").strip()
-        head, colon, rest = line.partition(": ")
-        if colon and len(head) <= MAX_LABEL and "//" not in head:
-            line = rest
-        out.append(fold(line).lower())
-    return "".join(out)
-
-
 class Run3(Run2):
-    """Passages, a card, one call a field, and a last call over all the answers."""
+    """Passages, a card and one call a field. No final check."""
 
     version = prompts3.PROMPT_VERSION
 
@@ -209,6 +136,7 @@ class Run3(Run2):
         self._card_vectors: list[list[float]] | None = None
         self._by_meaning = False
         self._gave_up = False
+        self._down_in_a_row = 0
 
     async def _index(self) -> None:
         await self._stage("indexing", "Finding the passages of the paper.")
@@ -287,14 +215,19 @@ class Run3(Run2):
 
     async def _ask_gate(self) -> tuple[bool, str]:
         publication = self._job.publication
-        card, proposed = await self._ask_json(
-            prompts3.card_task(publication),
-            prompts3.card_schema(publication),
-            CARD_TOKENS,
-            LEAST_CARD,
-            read_card,
-            self._card_paper(),
-        )
+        task, schema = prompts3.card_task(publication), prompts3.card_schema(publication)
+        paper = self._card_paper()
+        for wait in (*DOWN_WAITS, None):
+            try:
+                card, proposed = await self._ask_json(
+                    task, schema, CARD_TOKENS, LEAST_CARD, read_card, paper
+                )
+                break
+            except RunError as error:
+                # The card is also the machine learning check, so without it the run cannot go on.
+                if error.code != "provider_down" or wait is None:
+                    raise
+                await asyncio.sleep(wait)
         self._card = self._safe(card)
         if publication:
             await self._publish(proposed)
@@ -324,13 +257,17 @@ class Run3(Run2):
             await self._send_all([])
             raise
         self._blank_same_text()
-        reviews = await self._review()
-        await self._send_all(reviews)
+        await self._send_all([])
 
     def _query(self, path: str) -> str:
         own = "; ".join(self._card.own_models)
         query = prompts3.field_query(path)
-        return f"{query} The paper's own model: {own}" if own else query
+        # The model's name helps only where the question is about the model. Elsewhere it pulls
+        # in passages about the model instead of the data or the results.
+        about_model = (
+            path.split("/")[0] in ("optimization", "model") and path != "model/availability"
+        )
+        return f"{query} The paper's own model: {own}" if own and about_model else query
 
     async def _draft_fields(self) -> None:
         queries = [self._query(p) for p in PATHS]
@@ -369,9 +306,10 @@ class Run3(Run2):
                 failed.append(RunError("provider_down", "The provider stopped answering."))
                 await self._progress()
                 return
-            found = self._passages.search(query, vector)
             task, schema = prompts3.field_task(path, self._card.text()), prompts3.field_schema(path)
             room = self._room(task, schema)
+            words = f"{query} {prompts3.FIELD_WORDS.get(path, '')}"
+            found = self._passages.search_fill(words, vector, room, FIELD_MOST)
             paper = prompts3.passages_block(self._passages.render(found, room), self._title)
             for wait in (*DOWN_WAITS, None):
                 try:
@@ -391,9 +329,13 @@ class Run3(Run2):
                         continue
                     if error.code not in ("internal", "cost_cap", "provider_down"):
                         raise
-                    self._gave_up = self._gave_up or error.code == "provider_down"
+                    # One field that fails never ends the run. Only several in a row stop it asking.
+                    down = error.code == "provider_down"
+                    self._down_in_a_row = self._down_in_a_row + 1 if down else 0
+                    self._gave_up = self._gave_up or self._down_in_a_row >= DOWN_FIELDS
                     failed.append(error)
                 else:
+                    self._down_in_a_row = 0
                     self._drafts[path] = await self._checked(answer)
                 break
         self._handled += 1
@@ -413,139 +355,6 @@ class Run3(Run2):
             if answer.value != NULL_TEXT and hostile.one_text_everywhere(same):
                 self._drafts[path] = parse.Answer(path, NULL_TEXT, None, None, 0)
         log.info("the same text in several fields was made blank")
-
-    async def _review(self) -> list[dict[str, Any]]:
-        """Changes the drafts and returns what the person is told."""
-        if self._gave_up:
-            return []
-        rows = [
-            {
-                "path": a.path,
-                "value": a.value,
-                "quote": a.quote or "",
-                "quoteFound": self._find(a) is not None,
-            }
-            for a in (self._drafts[p] for p in PATHS if p in self._drafts)
-            if a.value != NULL_TEXT
-        ]
-        if not rows:
-            return []
-        await self._stage("reviewing", "Checking the answers against each other.")
-        task, room = self._review_call(rows)
-        try:
-            decisions = await self._ask_json(
-                task,
-                prompts3.review_schema(),
-                REVIEW_TOKENS,
-                LEAST_REVIEW,
-                read_review,
-                prompts3.passages_block(self._front(min(REVIEW_FRONT, room)), self._title),
-            )
-        except RunError as error:
-            note = f"The final check was not made. {error.message}"
-            await self._error(RunError(error.code, note), fatal=False)
-            return []
-        # Repairs may only use the answers as they were before the check changed any of them.
-        self._before = dict(self._drafts)
-        return [said for decision in decisions if (said := self._decide(decision))]
-
-    def _review_call(self, rows: list[dict[str, Any]]) -> tuple[str, int]:
-        """The task of the final check and the room left for the start of the paper.
-
-        Long answers and quotes are shortened in what the check reads until the call fits. The
-        answers themselves are not changed here.
-        """
-        schema = prompts3.review_schema()
-        task, room = "", 0
-        for value, quote in REVIEW_CUTS:
-            shown = [
-                {**row, "value": _cut(row["value"], value), "quote": _cut(row["quote"], quote)}
-                for row in rows
-            ]
-            task = prompts3.review_task(self._card.text(), shown)
-            room = self._room(task, schema)
-            if room >= LEAST_REVIEW_FRONT:
-                break
-        return task, room
-
-    def _decide(self, decision: Decision) -> dict[str, Any] | None:
-        """Uses the decision or not. None when there was no answer to decide on.
-
-        Code agrees before an answer is emptied or repaired. Otherwise a note of low confidence is
-        added to its text, and the answer itself is kept as it is.
-        """
-        path = decision.path
-        old = self._drafts.get(path)
-        if old is None or old.value == NULL_TEXT:
-            return None
-        found = self._find(old) is not None
-        repaired = self._repaired(old, decision.value) if decision.action == "repair" else None
-        empty = decision.action == "clear" and (
-            (decision.kind == "other_model" and self._about_other(old))
-            or (decision.kind in ("wrong", "unsupported") and not found)
-            or (decision.kind in ("repeated", "wrong_field") and self._repeated(old))
-        )
-        if empty:
-            self._drafts[path] = parse.Answer(path, NULL_TEXT, None, None, 0)
-        elif repaired is not None:
-            self._drafts[path] = repaired
-        else:
-            self._drafts[path] = replace(old, value=f"{old.value}\n{self._note(decision)}")
-        return self._told(decision.kind, (path,), decision.reason, True)
-
-    def _evidence(self) -> list[parse.Answer]:
-        return [a for a in self._before.values() if a.value != NULL_TEXT]
-
-    def _repeated(self, answer: parse.Answer) -> bool:
-        """True when all the content of the answer is in another answer too."""
-        mine = _content(answer.value)
-        if len(mine) < LEAST_REPEATED:
-            return False
-        return any(
-            mine in _content(other.value) for other in self._evidence() if other.path != answer.path
-        )
-
-    def _repaired(self, old: parse.Answer, value: str) -> parse.Answer | None:
-        """The repaired answer, made only of lines that are in the answers or their quotes."""
-        if not value or parse.says_nothing(value) or value.strip() == old.value.strip():
-            return None
-        parts = [fold(line.strip().removeprefix("- ")).lower() for line in value.split("\n")]
-        parts = [p for p in parts if p]
-        if not parts:
-            return None
-
-        def covers(answer: parse.Answer) -> bool:
-            have = (fold(answer.value).lower(), fold(answer.quote or "").lower())
-            return all(any(p in text for text in have) for p in parts)
-
-        if not all(covers_one(p, self._evidence()) for p in parts):
-            return None
-        if self._guard.refuses(value, old.quote):
-            return None
-        # The quote of the answer that holds all of it, its own first. With none, no quote.
-        source = next(
-            (a for a in [old, *self._evidence()] if a.quote and covers(a) and self._find(a)),
-            None,
-        )
-        text = self._guard.links(value.strip())
-        if source is None:
-            return parse.Answer(old.path, text, None, None, 0)
-        return parse.Answer(old.path, text, *parse.place_of(source))
-
-    def _note(self, decision: Decision) -> str:
-        reason = " ".join(decision.reason.split())
-        copied = fold(reason).lower() == fold(prompts2.EXAMPLE_REASON).lower()
-        if not reason or copied or self._guard.refuses(reason, None):
-            reason = "Check this answer against the paper."
-        return f"(Low confidence: {self._guard.links(reason)})"
-
-    def _about_other(self, answer: parse.Answer) -> bool:
-        """True when the answer names a model the paper only uses or cites, and not its own."""
-        said = fold(f"{answer.value} {answer.quote or ''}").lower()
-        value = fold(answer.value).lower()
-        others = _names(n for n, _ in self._card.used_only)
-        own = _names(self._card.own_models)
-        return any(n in said for n in others) and not any(n in value for n in own)
 
 
 def make(job: Any, emit: Any, pipeline: str) -> Run:

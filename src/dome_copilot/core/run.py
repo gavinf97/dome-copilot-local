@@ -23,6 +23,8 @@ Emit = Callable[[dict[str, Any]], Awaitable[None]]
 
 PARALLEL_SECTIONS = 2
 HEARTBEAT_SECONDS = 15
+# Seconds to wait after each blank reply before asking again: a blank reply means a busy provider.
+BUSY_WAITS = (30, 45, 60)
 # The longest a whole run may take: a company's model, and a model on this computer or network,
 # which may draft slowly on a laptop and costs nothing to wait for. draft.py chooses.
 RUN_SECONDS = 1200
@@ -67,6 +69,8 @@ class Run:
     """Pipeline 1. Pipeline 2 changes how answers are drafted and sent."""
 
     version = prompts.PROMPT_VERSION
+    # The stricter machine learning check is for large models only (pipeline 2).
+    STRICT_GATE = False
 
     def __init__(self, job: Job, emit: Emit) -> None:
         self._job = job
@@ -310,22 +314,34 @@ class Run:
         read: Callable[[str], T],
         paper: str | None = None,
     ) -> T:
-        """Asks once, and once more when the output is blank or not valid JSON.
+        """Asks again when the output is blank or not valid JSON.
 
-        Output that ran to its limit is not asked for again. A second try would run as far.
+        A blank reply means the provider is busy, as AI4EOSC is under load: wait and ask again, a
+        few times. Output that is not valid JSON is asked for once more. Output that ran to its
+        limit is not asked for again, since a second try would run as far.
         """
-        for suffix in ("", prompts.RETRY_LINE):
+        waits = iter(BUSY_WAITS)
+        suffix = ""
+        while True:
             result = await self._ask(task + suffix, schema, wanted, least, paper)
             if result.declined:
                 raise RunError(
                     "internal", "The model declined to answer, please try another model."
                 )
+            if not result.text.strip() and not result.cut_short:
+                wait = next(waits, None)
+                if wait is None:
+                    break
+                log.info("blank reply, waiting %s s before asking again", wait)
+                await asyncio.sleep(wait)
+                continue
             try:
                 return read(result.text)
             except parse.BadOutput:
                 log.info("output not usable, cut short %s", result.cut_short)
-                if result.cut_short and result.text.strip():
+                if (result.cut_short and result.text.strip()) or suffix:
                     break
+                suffix = prompts.RETRY_LINE
         raise RunError("internal", "The model gave no usable answers, please try again.")
 
     async def _check(self) -> None:
@@ -341,7 +357,7 @@ class Run:
 
     async def _ask_gate(self) -> tuple[bool, str]:
         return await self._ask_json(
-            prompts.gate_task(),
+            prompts.gate_task(self.STRICT_GATE),
             prompts.gate_schema(),
             GATE_TOKENS,
             LEAST_GATE,
@@ -374,7 +390,8 @@ class Run:
             try:
                 await draft(name)
             except RunError as error:
-                if error.code not in ("internal", "cost_cap"):
+                # One section that fails leaves the others to finish.
+                if error.code not in ("internal", "cost_cap", "provider_down"):
                     raise
                 label = SECTION_LABELS[name]
                 await self._error(

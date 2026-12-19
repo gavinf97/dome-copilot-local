@@ -12,7 +12,7 @@ from typing import Any
 from . import prompts, publication
 from .fields import NULL_TEXT, PATHS, SECTION_LABELS, SECTIONS
 
-PROMPT_VERSION = "ifca-e157c7b/p2.4"
+PROMPT_VERSION = "ifca-e157c7b/p2.5"
 KINDS = ("wrong", "unsupported", "contradiction", "repeated", "wrong_field", "missed")
 NOTE_KINDS = ("contradiction", "repeated")
 
@@ -76,14 +76,14 @@ Draft answers:
 {reminder}
 
 Return one json object in this form, and nothing else:
-{{"changes": [{{"path": "optimization/regularization", "kind": "missed", "value": "Label: content",
-"quote": "words copied from the paper", "page": 3, "document": 0,
+{{"changes": [{{"path": "optimization/regularization", "kind": "missed",
+"value": ["- **Label**: content"], "quote": "words copied from the paper", "page": 3, "document": 0,
 "reason": "One short sentence."}}],
 "notes": [{{"paths": ["dataset/splits", "evaluation/method"], "kind": "contradiction",
 "reason": "One short sentence."}}]}}
 
 * changes holds only fields that need another answer, each at most once. value is the full new
-  answer in the format of its field. To empty a field, value is "{null}" and quote is "".
+  answer in the format of its field. To empty a field, value is ["{null}"] and quote is "".
 * A new answer needs a quote that is copied letter by letter from the paper data, as in the rules
   above. Without one it is not used.
 * Do not change an answer that is right. Other words, another order or a better quote are no
@@ -116,8 +116,7 @@ EXAMPLE_REASON = "One short sentence."
 
 @lru_cache(maxsize=1)
 def draft_all_task() -> str:
-    sample = f'{{"value": "{prompts.EXAMPLE_VALUE}", "quote": "{prompts.EXAMPLE_QUOTE}", '
-    sample += '"page": 3, "document": 0}'
+    sample = prompts.SAMPLE
     rows = ",\n".join(f'  "{path}": {sample}' for path in PATHS)
     example = '{"answers": {\n' + rows + "\n}}"
     task = _DRAFT_ALL.format(rules=_RULES, reminder=REMINDER, example=example)
@@ -156,10 +155,10 @@ Return one json object in this form, and nothing else. The values are examples:
 """.strip()
 
 
-@lru_cache(maxsize=1)
-def gate_task() -> str:
+@lru_cache(maxsize=2)
+def gate_task(strict: bool = False) -> str:
     publication = f"{PUBLICATION_FIELDS}\n\n{_PUBLICATION_FORM}"
-    return f"{prompts.gate_task()}\n\n{publication}\n\n{REMINDER}"
+    return f"{prompts.gate_task(strict)}\n\n{publication}\n\n{REMINDER}"
 
 
 def gate_schema() -> dict[str, Any]:
@@ -168,7 +167,7 @@ def gate_schema() -> dict[str, Any]:
 
 
 def draft_all_schema() -> dict[str, Any]:
-    answer = prompts.object_schema({"value": {"type": "string"}, **prompts.PLACE})
+    answer = prompts.object_schema({"value": prompts.LINES, **prompts.PLACE})
     return prompts.object_schema({"answers": prompts.object_schema(dict.fromkeys(PATHS, answer))})
 
 
@@ -179,7 +178,7 @@ def review_schema() -> dict[str, Any]:
         {
             "path": path,
             "kind": {"type": "string", "enum": list(KINDS)},
-            "value": text,
+            "value": prompts.LINES,
             **prompts.PLACE,
             "reason": text,
         }

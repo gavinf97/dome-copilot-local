@@ -20,7 +20,7 @@ from ..resources import data
 from .details import Detail, schema
 from .fields import NULL_TEXT, SECTION_LABELS, SECTIONS
 
-PROMPT_VERSION = "ifca-e157c7b/w2"
+PROMPT_VERSION = "ifca-e157c7b/w3"
 VENDOR = data("vendor", "dome-copilot")
 
 _DATA = """
@@ -37,16 +37,29 @@ _WRAPPER = """
 The answers fill one form with fixed fields. These rules come before any rule above that differs.
 
 * Return one json object and nothing else. No Markdown fence and no text around it.
-* Each value is plain text for one form field. Answer every item of the field on its own line, in
-  the "Format" given for the item, as "Label: content". Use "- " for a list. No other Markdown.
+* Each value is Markdown for one form field, written as a list. Give each item of the field
+  its own bullet, "- **Label**: content", with the label from the item's question. When an item
+  has several entries, such as data sets, models or measures, put each on its own bullet under
+  it, indented by two spaces. The label of such a nested bullet is the entry's own name, such as
+  the data set or the model. Do not copy the Format text, its brackets or its | signs: write the
+  content in their place. Bold only the labels. No headings, tables or code.
+* Never join several entries on one line with ";" or ",". Each data set, split, model, measure,
+  tool or URL with its licence goes on its own nested bullet, with its number when the paper
+  gives one, such as "  - **CASP14**: test set, n=87 domains".
+* Give the value of each form field as a json list of strings, one line of the answer in each
+  string, in order, with the indent of a nested bullet kept at the start of its string. This is
+  only for the value of a form field: every other key keeps the type its example shows, such as
+  true or false, a plain string or a list of names.
 * The 400 word limit applies to each value.
 * Use only the paper data in the user message. Do not use other knowledge about the paper, its
   authors or its tools, and do not guess a number, name, URL or licence.
 * For each value give one quote: the sentence, or part of one, that best supports it. Copy it
   letter by letter from one place in the paper data, at most 60 words, with no "..." and no edits.
   Give the page number from the [Page N] marker above it and the document number.
-* When the paper data gives no information for a field, the value is exactly
-  "Not enough information is available", the quote is "" and the page is 0.
+* When the paper data gives no information for any item of a field, the value is the one string
+  "Not enough information is available", the quote is "" and the page is 0. When only some items
+  have no information, give "Not enough information is available" as the content of those items
+  alone and answer the others.
 * Some papers have "[email removed]" in the text. Ignore it.
 
 """.strip()
@@ -56,6 +69,14 @@ Return one json object in this form, and nothing else:
 {"isMachineLearning": true, "reason": "One short sentence on the methods in the paper."}
 Use true or false for isMachineLearning. Do not copy more than a few words of the paper.
 """.strip()
+
+_STRICT_GATE = (
+    "The answer is true only when the authors build, train, tune, apply or test a machine learning "
+    "or AI model in this paper and report what it gave. The answer is false for a review, survey, "
+    "editorial, commentary, opinion piece, letter, news item, study protocol or collection of "
+    "abstracts, and for a paper that only mentions machine learning or AI, cites other studies "
+    "that used it, or names it as future work."
+)
 
 _SECTION = """
 Fill the fields of the {label} section. The questions for each field follow.
@@ -102,6 +123,13 @@ Return one json object in this form, with exactly these keys, and nothing else:
 {example}
 The values, quote, page and document in the form are examples. Replace every one with your own.
 """.strip()
+
+# One answer in the form the wrapper asks for, as the examples show it.
+SAMPLE = (
+    '{"value": ["- **Label**: content", "- **Label**:", "  - **Training set**: content", '
+    '"  - **Test set**: content"], "quote": "words copied from the paper", "page": 3, '
+    '"document": 0}'
+)
 
 RETRY_LINE = (
     "\nThe last reply was blank or was not valid json. Return only the json object described above."
@@ -158,7 +186,7 @@ def questions(section: str, name: str) -> str:
 # so hostile.Guard refuses any answer that holds one, whatever its length.
 EXAMPLE_VALUE = "Label: content"
 EXAMPLE_QUOTE = "words copied from the paper"
-EXAMPLES = (EXAMPLE_VALUE, EXAMPLE_QUOTE)
+EXAMPLES = (EXAMPLE_VALUE, "**Label**: content", EXAMPLE_QUOTE)
 # A placeholder of the questionnaire's answer formats, such as [Name] or [Yes/No].
 PLACEHOLDER = re.compile(r"\[[A-Za-z][A-Za-z/ ,()-]{1,40}\]")
 
@@ -177,9 +205,7 @@ def refused_examples() -> tuple[str, ...]:
 
 
 def _example(section: str) -> str:
-    sample = f'{{"value": "{EXAMPLE_VALUE}", "quote": "{EXAMPLE_QUOTE}", '
-    sample += '"page": 3, "document": 0}'
-    rows = [f'  "{section}/{name}": {sample}' for name in SECTIONS[section]]
+    rows = [f'  "{section}/{name}": {SAMPLE}' for name in SECTIONS[section]]
     return '{"answers": {\n' + ",\n".join(rows) + "\n}}"
 
 
@@ -233,15 +259,20 @@ def details_schema(section: str) -> dict[str, Any]:
     return object_schema({"details": object_schema(names)})
 
 
-def preprocessing() -> str:
-    """The IFCA question whether the paper uses machine learning."""
-    return _read("prompt-preprocessing.jinja").strip()
+def preprocessing(strict: bool = False) -> str:
+    """The IFCA question whether the paper uses machine learning.
+
+    The strict rule turns away reviews and papers that only mention machine learning. It suits a
+    large model; on a small one it also turned away about 1 in 24 real papers, so it is left out.
+    """
+    text = _read("prompt-preprocessing.jinja").strip()
+    return f"{text} {_STRICT_GATE}" if strict else text
 
 
-@lru_cache(maxsize=1)
-def gate_task() -> str:
+@lru_cache(maxsize=2)
+def gate_task(strict: bool = False) -> str:
     # The IFCA words ask for a bare True or False. JSON is asked for after them.
-    return f"{preprocessing()}\n\n{_GATE}"
+    return f"{preprocessing(strict)}\n\n{_GATE}"
 
 
 def object_schema(properties: dict[str, Any]) -> dict[str, Any]:
@@ -252,6 +283,9 @@ def object_schema(properties: dict[str, Any]) -> dict[str, Any]:
         "additionalProperties": False,
     }
 
+
+# A field value is a list of lines, which the parser joins.
+LINES = {"type": "array", "items": {"type": "string"}}
 
 PLACE = {
     "quote": {"type": "string"},
@@ -266,7 +300,7 @@ def gate_schema() -> dict[str, Any]:
 
 def section_schema(section: str) -> dict[str, Any]:
     # No nullable types: some providers limit how many a schema may hold.
-    answer = object_schema({"value": {"type": "string"}, **PLACE})
+    answer = object_schema({"value": LINES, **PLACE})
     return object_schema(
         {"answers": object_schema({f"{section}/{n}": answer for n in SECTIONS[section]})}
     )

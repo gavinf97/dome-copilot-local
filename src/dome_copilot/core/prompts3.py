@@ -15,7 +15,47 @@ from . import prompts, prompts2
 from .fields import NULL_TEXT, PATHS, SECTIONS
 from .retrieve import QUERY_PREFIX
 
-PROMPT_VERSION = "ifca-e157c7b/r3.5"
+PROMPT_VERSION = "ifca-e157c7b/r3.6"
+# Words added to each field's exact-word (BM25) search, so that passages that use the usual terms of
+# the field rank higher. Not shown to the model.
+FIELD_WORDS = {
+    "dataset/provenance": "data dataset source collected obtained database samples number "
+    "instances positive negative",
+    "dataset/splits": "training test validation set split fold cross-validation independent "
+    "holdout number",
+    "dataset/redundancy": "redundancy similarity identity overlap independent homology "
+    "clustering duplicate",
+    "dataset/availability": "data available availability download accession repository url "
+    "license deposited supplementary",
+    "optimization/algorithm": "algorithm model network classifier regression trained method",
+    "optimization/meta": "ensemble combined meta predictor stacking outputs other predictors",
+    "optimization/encoding": "encoding features representation input preprocessing normalized "
+    "one-hot vector",
+    "optimization/parameters": "parameters hyperparameters number layers selected tuned grid "
+    "search",
+    "optimization/features": "features feature selection number input variables descriptors",
+    "optimization/fitting": "overfitting underfitting parameters training samples validation loss",
+    "optimization/regularization": "regularization dropout early stopping weight decay "
+    "overfitting penalty",
+    "optimization/config": "hyperparameter configuration settings available code optimization "
+    "schedule learning rate",
+    "model/interpretability": "interpretable interpretability explain importance black box "
+    "attention shap",
+    "model/output": "output predicts classification regression probability score class",
+    "model/duration": "time hours minutes runtime gpu cpu training took speed seconds",
+    "model/availability": "code available github software source license download web server "
+    "package",
+    "evaluation/method": "evaluation cross-validation independent test benchmark validated holdout",
+    "evaluation/measure": "accuracy auc precision recall f1 mcc rmse sensitivity specificity "
+    "metrics",
+    "evaluation/comparison": "compared comparison baseline existing methods outperforms "
+    "state-of-the-art",
+    "evaluation/confidence": "confidence interval standard deviation p-value significant "
+    "statistical error bars",
+    "evaluation/availability": "predictions results raw available supplementary download "
+    "evaluation data",
+}
+
 # The final check reads all answers together. It empties a wrong answer, repairs one from the text
 # of the answers and quotes, or adds a note of low confidence. Kinds of the contract only.
 KINDS = ("other_model", "wrong", "unsupported", "contradiction", "repeated", "wrong_field")
@@ -224,8 +264,7 @@ def card_schema(publication: bool) -> dict[str, Any]:
 
 
 def field_task(path: str, card: str) -> str:
-    sample = f'{{"value": "{prompts.EXAMPLE_VALUE}", "quote": "{prompts.EXAMPLE_QUOTE}", '
-    sample += '"page": 3, "document": 0}'
+    sample = prompts.SAMPLE
     return _FIELD.format(
         path=path,
         questions=_field_questions(path),
@@ -238,7 +277,7 @@ def field_task(path: str, card: str) -> str:
 
 
 def field_schema(path: str) -> dict[str, Any]:
-    answer = prompts.object_schema({"value": {"type": "string"}, **prompts.PLACE})
+    answer = prompts.object_schema({"value": prompts.LINES, **prompts.PLACE})
     return prompts.object_schema({"answers": prompts.object_schema({path: answer})})
 
 

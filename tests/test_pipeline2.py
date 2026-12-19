@@ -13,7 +13,7 @@ from .conftest import of, own
 from .fake_provider import GATE, FakeProvider, good_answers, openai_reply
 from .make_pdf import CANARY_SENTENCE, hiding
 
-PIPELINE_1 = "7c0a5beee7bafd149399068d15eb78473958794b921ccc180cc5e3802364a7ce"
+PIPELINE_1 = "de8582ec7298726f203d71d8b673e37e974c52aeaeeeaa6941d4c7af2f2ee6fd"
 REVIEW = "Another step has filled the form"
 ALL = "Fill every field."
 REAL = "The area under the curve on the test set was 0.91."
@@ -65,7 +65,7 @@ def test_the_words_of_pipeline_1_have_not_changed():
 
     words = prompts.system_prompt() + prompts.gate_task()
     words += "".join(prompts.section_task(s) for s in SECTIONS)
-    assert prompts.PROMPT_VERSION == "ifca-e157c7b/w2"
+    assert prompts.PROMPT_VERSION == "ifca-e157c7b/w3"
     assert hashlib.sha256(words.encode()).hexdigest() == PIPELINE_1
 
 

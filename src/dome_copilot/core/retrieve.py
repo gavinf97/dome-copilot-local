@@ -19,6 +19,8 @@ OVERLAP = 800
 PIECE = 800
 # Five passages a question, as DOME Copilot v1 (LlamaIndex, similarity_top_k=5).
 TOP = 5
+# How far down the ranking search_fill looks for passages that fit.
+FILL_LOOK = 40
 FUSION = 60
 BM25_K1 = 1.5
 BM25_B = 0.75
@@ -234,6 +236,29 @@ class Index:
             rankings.insert(0, _ranked(self.cosine(vector)))
         best = fuse(rankings)[:top]
         return merge([self.passages[i] for i in best])
+
+    def search_fill(
+        self, query: str, vector: list[float] | None, room: int, most: int = 8
+    ) -> list[Passage]:
+        """The closest passages, best first, while their text stays within `room` characters.
+
+        At most `most`, joined where they overlap, in the order of the paper. A passage too long
+        for what is left is skipped, so a shorter one further down may still fit.
+        """
+        rankings = [_ranked(self.bm25(query), found_only=True)]
+        if vector is not None and self._vectors:
+            rankings.insert(0, _ranked(self.cosine(vector)))
+        chosen: list[int] = []
+        for i in fuse(rankings)[:FILL_LOOK]:
+            trial = merge([self.passages[j] for j in [*chosen, i]])
+            if len(self.render(trial)) <= room:
+                chosen.append(i)
+            if len(chosen) >= most:
+                break
+        if not chosen:
+            # Not even one fits: the best one is read, and render cuts it to the room.
+            return self.search(query, vector, 1)
+        return merge([self.passages[j] for j in chosen])
 
     def render(self, found: list[Passage], most: int | None = None) -> str:
         """The passages as the model reads them, with document and page markers.

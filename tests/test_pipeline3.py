@@ -64,20 +64,13 @@ def item(value, quote="", page=1):
     return {"value": value, "quote": quote, "page": page, "document": 0}
 
 
-def decision(path, action, kind, value="", reason=REASON):
-    return {"path": path, "action": action, "kind": kind, "value": value, "reason": reason}
-
-
-def playing(fake, the_card=None, fields=None, review=None):
+def playing(fake, the_card=None, fields=None):
     """Answers the calls of pipeline 3. Embeddings come from the stand-in itself."""
 
     def script(entry, _):
         if entry["path"].endswith("/embeddings"):
             return None
         task = FakeProvider.task(entry)
-        if REVIEW in task:
-            reply = {"decisions": []} if review is None else review
-            return 200, {}, openai_reply(reply if isinstance(reply, str) else json.dumps(reply))
         if CARD in task:
             return 200, {}, openai_reply(json.dumps(card() if the_card is None else the_card))
         if FIELD in task:
@@ -135,7 +128,8 @@ def test_a_whole_run(fake):
     assert (started["model"], started["promptVersion"]) == (MODEL, prompts3.PROMPT_VERSION)
     assert version("3") == prompts3.PROMPT_VERSION
     stages = [e["stage"] for e in of(events, "stage")]
-    assert stages == ["reading", "indexing", "checking", "drafting", "reviewing"]
+    # No final check: it emptied right answers on AI4EOSC (study of December 2026).
+    assert stages == ["reading", "indexing", "checking", "drafting"]
     assert of(events, "gate")[0]["isMachineLearning"] is True
     assert [e["path"] for e in of(events, "answer")] == list(PATHS)
     assert answers_of(events)["dataset/splits"]["quoteVerified"] is True
@@ -143,7 +137,7 @@ def test_a_whole_run(fake):
     assert of(events, "usage")[-1]["inputTokens"] > 0
     assert of(events, "error") == []
     assert events[-1] == {"type": "done", "answers": 21}
-    assert kinds(fake) == ["embed", "card", "embed", *["field"] * 21, "review"]
+    assert kinds(fake) == ["embed", "card", "embed", *["field"] * 21]
 
 
 def test_the_calls_go_to_the_ai4eosc_models_with_the_key(fake):
@@ -168,7 +162,14 @@ def test_the_calls_go_to_the_ai4eosc_models_with_the_key(fake):
     after = fake.requests[first + 1 :]
     queries = [t for r in after if r["path"].endswith("/embeddings") for t in r["body"]["input"]]
     assert len(queries) == len(PATHS)
-    assert all(q.startswith("Instruct:") and "MarbleForest" in q for q in queries)
+    assert all(q.startswith("Instruct:") for q in queries)
+    # The model's name is only in the questions about the model.
+    about_model = [
+        p
+        for p in PATHS
+        if p.split("/")[0] in ("optimization", "model") and p != "model/availability"
+    ]
+    assert sum("MarbleForest" in q for q in queries) == len(about_model)
 
 
 def test_the_card_is_sent_to_every_field_call_and_never_in_an_event(fake):
@@ -194,129 +195,7 @@ def test_each_field_reads_only_its_passages(fake):
     assert "[Document 0: the paper]" in task
 
 
-def test_an_answer_about_a_tool_only_used_is_cleared(fake):
-    fields = {
-        "model/duration": item("Run Time: AlphaFold2 took 3 hours for each marble.", REAL, 2),
-        "model/output": item("Output: MarbleForest uses AlphaFold2 structures.", REAL, 2),
-    }
-    review = {
-        "decisions": [
-            decision("model/duration", "clear", "other_model"),
-            # It is about the paper's own model too, so code keeps it, with a note.
-            decision("model/output", "clear", "other_model"),
-        ]
-    }
-    playing(fake, fields=fields, review=review)
-    events = run(fake)
-    answers = answers_of(events)
-    assert answers["model/duration"]["value"] == NULL_TEXT
-    assert answers["model/duration"]["quote"] is None
-    assert answers["model/output"]["value"] == (
-        "Output: MarbleForest uses AlphaFold2 structures." + NOTE
-    )
-    assert [(r["kind"], r["paths"], r["changed"]) for r in of(events, "review")] == [
-        ("other_model", ["model/duration"], True),
-        ("other_model", ["model/output"], True),
-    ]
-    assert events[-1] == {"type": "done", "answers": 21}
-
-
-def test_a_reason_copied_from_the_example_gives_a_plain_note(fake):
-    fields = {"evaluation/measure": item("Metrics: AUC 0.91", REAL, 2)}
-    copied = decision("evaluation/measure", "flag", "unsupported", reason="One short sentence.")
-    playing(fake, fields=fields, review={"decisions": [copied]})
-    measure = answers_of(run(fake))["evaluation/measure"]
-    assert measure["value"] == (
-        "Metrics: AUC 0.91\n(Low confidence: Check this answer against the paper.)"
-    )
-
-
-@pytest.mark.parametrize(
-    ("action", "kind"),
-    [
-        ("flag", "unsupported"),
-        ("flag", "contradiction"),
-        ("clear", "contradiction"),
-        ("clear", "wrong"),
-        ("clear", "unsupported"),
-    ],
-)
-def test_an_answer_with_a_found_quote_is_kept_with_a_note(fake, action, kind):
-    fields = {"evaluation/measure": item("Metrics: AUC 0.91", REAL, 2)}
-    review = {"decisions": [decision("evaluation/measure", action, kind)]}
-    playing(fake, fields=fields, review=review)
-    events = run(fake)
-    measure = answers_of(events)["evaluation/measure"]
-    assert (measure["value"], measure["quote"]) == ("Metrics: AUC 0.91" + NOTE, REAL)
-    assert of(events, "review")[0]["changed"] is True
-
-
-@pytest.mark.parametrize("kind", ["wrong", "unsupported"])
-def test_a_wrong_answer_without_a_found_quote_is_emptied(fake, kind):
-    # The stand-in's provenance quote is not in the paper.
-    review = {"decisions": [decision("dataset/provenance", "clear", kind)]}
-    playing(fake, review=review)
-    events = run(fake)
-    assert answers_of(events)["dataset/provenance"]["value"] == NULL_TEXT
-    assert of(events, "review")[0]["changed"] is True
-
-
-SPLITS = "Split Counts: Train: 3000, Test: 1321"
-SPLIT_QUOTE = "into 3000 training and 1321 test marbles"
-
-
-def test_a_repeat_is_cleared_when_another_field_has_it(fake):
-    fields = {
-        "evaluation/method": item(SPLITS, SPLIT_QUOTE, 2),
-        "evaluation/measure": item("Metrics: AUC 0.91", REAL, 2),
-    }
-    review = {
-        "decisions": [
-            decision("evaluation/method", "clear", "repeated"),
-            decision("evaluation/measure", "clear", "wrong_field"),
-        ]
-    }
-    playing(fake, fields=fields, review=review)
-    answers = answers_of(run(fake))
-    assert answers["evaluation/method"]["value"] == NULL_TEXT  # dataset/splits has it too
-    assert answers["evaluation/measure"]["value"] == "Metrics: AUC 0.91" + NOTE
-
-
-def test_a_repair_drops_what_belongs_elsewhere_and_keeps_its_quote(fake):
-    fields = {"evaluation/measure": item(f"Metrics: AUC 0.91\n{SPLITS}", REAL, 2)}
-    review = {
-        "decisions": [
-            decision("evaluation/measure", "repair", "wrong_field", "Metrics: AUC 0.91"),
-        ]
-    }
-    playing(fake, fields=fields, review=review)
-    events = run(fake)
-    measure = answers_of(events)["evaluation/measure"]
-    assert (measure["value"], measure["quote"], measure["quoteVerified"]) == (
-        "Metrics: AUC 0.91",
-        REAL,
-        True,
-    )
-
-
-@pytest.mark.parametrize(
-    "value",
-    [
-        "Metrics: AUC 0.99",  # a new number
-        "Metrics: AUC 0.91 and F1 0.88",  # words from nowhere
-        "Metrics: precision",
-    ],
-)
-def test_a_repair_never_adds_words(fake, value):
-    fields = {"evaluation/measure": item("Metrics: AUC 0.91 on the test set of marbles", REAL, 2)}
-    review = {"decisions": [decision("evaluation/measure", "repair", "repeated", value)]}
-    playing(fake, fields=fields, review=review)
-    measure = answers_of(run(fake))["evaluation/measure"]["value"]
-    assert measure == "Metrics: AUC 0.91 on the test set of marbles" + NOTE
-
-
 def test_a_provider_that_stops_answering_is_not_asked_again_and_again(fake, monkeypatch):
-    monkeypatch.setattr(pipeline3, "DOWN_WAITS", (0,))
     monkeypatch.setattr("dome_copilot.providers.caller.random.uniform", lambda *_: 0.0)
     playing(fake)
     script = fake.script
@@ -328,39 +207,12 @@ def test_a_provider_that_stops_answering_is_not_asked_again_and_again(fake, monk
 
     fake.script = down
     events = run(fake)
-    # Two fields at a time, each asked 3 times, then 3 more after a wait. No review call.
-    assert kinds(fake).count("field") <= 2 * 6
+    # Each field is asked 3 times, then 3 more after each of 3 waits. The run stops asking once
+    # 3 fields in a row had no answer, and two fields go at a time, so at most 4 fields.
+    assert kinds(fake).count("field") <= 4 * 12
     assert "review" not in kinds(fake)
     assert events[-1]["type"] == "done"
     assert any("no draft" in e["message"] for e in of(events, "error"))
-
-
-@pytest.mark.parametrize("review", ["", "nope", "[]", '{"decisions": 5}', '{"other": []}'])
-def test_a_review_that_fails_costs_no_answer(fake, review):
-    playing(fake, review=review)
-    events = run(fake)
-    assert events[-1] == {"type": "done", "answers": 21}
-    errors = of(events, "error")
-    assert [(e["fatal"], "final check" in e["message"]) for e in errors] == [(False, True)]
-
-
-def test_odd_reviews_are_read_safely():
-    rows = [
-        None,
-        5,
-        {"path": ["x"]},
-        decision("model/output", "rewrite", "wrong"),
-        decision("model/output", "clear", "odd"),
-        decision("nothing/here", "clear", "wrong"),
-        decision("model/output", "keep", "wrong"),
-        decision("model/output", "clear", "wrong"),  # the path was decided already
-        decision("model/duration", "trim", "wrong"),  # an action it does not take
-        decision("model/input", "clear", "missed"),  # a kind it does not look for
-        decision("model/duration", "repair", "repeated", "x", "y" * 5000),
-    ]
-    found = pipeline3.read_review(json.dumps({"decisions": rows}))
-    assert [(d.path, d.action) for d in found] == [("model/duration", "repair")]
-    assert len(found[0].reason) == 240
 
 
 def test_odd_cards_are_read_safely():
@@ -418,7 +270,7 @@ def test_words_alone_without_an_embedding_model_and_nothing_said(fake):
     assert events[-1] == {"type": "done", "answers": 21}
     assert of(events, "error") == []
     assert not any(r["path"].endswith("/embeddings") for r in fake.requests)
-    assert kinds(fake) == ["card", *["field"] * 21, "review"]
+    assert kinds(fake) == ["card", *["field"] * 21]
 
 
 def test_a_field_that_fails_costs_only_itself(fake):
@@ -502,13 +354,14 @@ def test_every_call_of_a_long_paper_fits_the_input_limit_of_ai4eosc(fake):
     events = run(fake, text=long_text())
     assert events[-1]["type"] == "done"
     found = chats(fake)
-    assert len(found) == 23
+    # The card and one call for each field. No final check.
+    assert len(found) == 22
     for r in found:
         size = sum(len(m["content"]) for m in r["body"]["messages"])
         assert size <= pipeline3.INPUT_CHARS
         assert r["body"]["stream"] is True
     field = next(r for r in found if FIELD in FakeProvider.task(r))
-    assert field["body"]["messages"][1]["content"].count("[Passage ") <= 5
+    assert field["body"]["messages"][1]["content"].count("[Passage ") <= pipeline3.FIELD_MOST
 
 
 # The choice of pipeline, from the context the service says the model takes.
