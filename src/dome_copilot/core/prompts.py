@@ -131,6 +131,19 @@ SAMPLE = (
     '"document": 0}'
 )
 
+# The same form, short, for the other rows of an example with many fields.
+SHORT_SAMPLE = (
+    '{"value": ["- **Label**: content"], "quote": "words copied from the paper", "page": 3, '
+    '"document": 0}'
+)
+
+
+def rows(paths: list[str]) -> str:
+    """The answers part of an example: the whole form once, then the short form."""
+    out = [f'  "{p}": {SAMPLE if n == 0 else SHORT_SAMPLE}' for n, p in enumerate(paths)]
+    return ",\n".join(out)
+
+
 RETRY_LINE = (
     "\nThe last reply was blank or was not valid json. Return only the json object described above."
 )
@@ -205,8 +218,7 @@ def refused_examples() -> tuple[str, ...]:
 
 
 def _example(section: str) -> str:
-    rows = [f'  "{section}/{name}": {SAMPLE}' for name in SECTIONS[section]]
-    return '{"answers": {\n' + ",\n".join(rows) + "\n}}"
+    return '{"answers": {\n' + rows([f"{section}/{name}" for name in SECTIONS[section]]) + "\n}}"
 
 
 @lru_cache(maxsize=8)

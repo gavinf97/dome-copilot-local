@@ -129,6 +129,8 @@ class Run3(Run2):
     """Passages, a card and one call a field. No final check."""
 
     version = prompts3.PROMPT_VERSION
+    # The stricter machine learning check turned away real papers on a small model.
+    STRICT_GATE = False
 
     def __init__(self, *args: Any) -> None:
         super().__init__(*args)

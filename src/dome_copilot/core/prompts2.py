@@ -116,9 +116,7 @@ EXAMPLE_REASON = "One short sentence."
 
 @lru_cache(maxsize=1)
 def draft_all_task() -> str:
-    sample = prompts.SAMPLE
-    rows = ",\n".join(f'  "{path}": {sample}' for path in PATHS)
-    example = '{"answers": {\n' + rows + "\n}}"
+    example = '{"answers": {\n' + prompts.rows(list(PATHS)) + "\n}}"
     task = _DRAFT_ALL.format(rules=_RULES, reminder=REMINDER, example=example)
     return f"{all_questions()}\n\n{task}"
 

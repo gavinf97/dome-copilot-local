@@ -13,7 +13,7 @@ from .conftest import of, own
 from .fake_provider import GATE, FakeProvider, good_answers, openai_reply
 from .make_pdf import CANARY_SENTENCE, hiding
 
-PIPELINE_1 = "de8582ec7298726f203d71d8b673e37e974c52aeaeeeaa6941d4c7af2f2ee6fd"
+PIPELINE_1 = "4a4c6ce7b634dd5242d7436b90aac6531e5beb6cc06ed60b7910f8bb731b617f"
 REVIEW = "Another step has filled the form"
 ALL = "Fill every field."
 REAL = "The area under the curve on the test set was 0.91."
