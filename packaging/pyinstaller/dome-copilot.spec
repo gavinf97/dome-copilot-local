@@ -27,6 +27,8 @@ NAME = "dome-copilot"
 # ships without its prompts, schema, page or the font of the PDF report.
 REQUIRED = [
     "dome_copilot/vendor",
+    "dome_copilot/core/prompts",
+    "dome_copilot/core/models.json",
     "dome_copilot/schema",
     "dome_copilot/server/static",
     "dome_copilot/server/pages",

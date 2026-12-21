@@ -35,7 +35,7 @@ def test_a_list_that_says_nothing_is_the_null_text():
     assert parse.answer("dataset/splits", item).value == NULL_TEXT
 
 
-def test_every_pipeline_asks_for_markdown_lists():
+def test_every_mode_asks_for_markdown_lists():
     system = prompts.system_prompt()
     assert '"- **Label**: content"' in system
     assert "Do not copy the Format text" in system

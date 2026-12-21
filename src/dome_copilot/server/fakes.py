@@ -337,7 +337,7 @@ class FakeServices:
                     "page": 2,
                 }
             )
-        if request.pipeline == "3":
+        if request.mode == "short-context":
             await emit(
                 {
                     "type": "stage",
@@ -357,7 +357,7 @@ class FakeServices:
         await emit(
             {"type": "gate", "isMachineLearning": True, "reason": "It trains a random forest."}
         )
-        if request.publication is None and request.pipeline in ("2", "3"):
+        if request.publication is None and request.mode in ("large", "short-context"):
             for name in ("title", "authors", "year", "doi"):
                 await emit({"type": "publication", "field": name, "value": PAPER[name], "page": 1})
         await emit({"type": "stage", "stage": "drafting", "message": "Drafting answers."})
@@ -377,7 +377,7 @@ class FakeServices:
                 }
             )
             await emit({"type": "progress", "done": done, "total": total})
-        if request.pipeline in ("2", "3"):
+        if request.mode in ("large", "short-context"):
             await emit(
                 {"type": "stage", "stage": "reviewing", "message": "Checking the answers together."}
             )
@@ -391,7 +391,7 @@ class FakeServices:
                     "changed": False,
                 }
             )
-        if request.pipeline == "3":
+        if request.mode == "short-context":
             await emit(
                 {
                     "type": "review",

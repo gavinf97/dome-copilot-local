@@ -6,16 +6,18 @@ What changed for people in each version of DOME Copilot Local. The newest is fir
 
 The first version, not yet released.
 
-- Answers are Markdown lists, with a bold label for each item and the entries of an item, such as each data set or model, on their own lines. The check step shows them as lists. Copilot no longer copies the brackets of the answer formats. A field leaves only its empty items as "Not enough information is available". Prompt versions w3, p2.5 and r3.6.
-- Passages mode no longer runs a last check over all the answers, since on AI4EOSC it emptied right answers and added notes that said nothing. Each answer now reads the closest passages that fit, best first, and only the questions about the model search with its name.
+- The three ways to draft have plain names: Large model, Small model and Short context, which was called passages mode. Each choice links to how it works, step by step, and the run shows which one it used with the version of its prompts. The command line takes `--mode large`, `small` or `short-context`, and `--pipeline` with the old numbers still works.
+- Every word and setting that Copilot sends to a model is in a prompt file in `src/dome_copilot/core/prompts/`, one folder for each mode, with a version and a changelog. A run records its mode and version, such as `large@1.0.0`, and each version is tagged on GitHub, so a draft can always be traced to the words that made it. The How it works page links to the files of each version.
+- Answers are Markdown lists, with a bold label for each item and the entries of an item, such as each data set or model, on their own lines. The check step shows them as lists. Copilot no longer copies the brackets of the answer formats. A field leaves only its empty items as "Not enough information is available". Prompt versions 1.0.0 of each mode.
+- Short context mode no longer runs a last check over all the answers, since on AI4EOSC it emptied right answers and added notes that said nothing. Each answer now reads the closest passages that fit, best first, and only the questions about the model search with its name.
 - A blank reply from the model is taken as a busy provider: Copilot waits and asks again up to three times, and a field or area that still fails leaves the rest of the draft.
 - The stricter check that a paper uses machine learning, which turns away reviews and papers that only mention it, is used in large model mode only.
 - A server can offer DOME Copilot to many people: with `DOME_COPILOT_PUBLIC_ORIGINS` set, each browser has its own session, keys stay in memory until the session ends, and only models online can be used. The app on your own computer does not change.
 - The provider list shows the main providers with their logos, and "More providers" opens the rest. Model names can be picked before a key is added, and OpenRouter, Hugging Face and NVIDIA load their full list without one.
 - The page has the same four steps as DOME Registry: paper and model, draft, check, and download or save. The paper and the model are on one page.
 - The rest of the page opens once "I understand" is ticked, and the box stays on the page.
-- "Edit how Copilot drafts" explains its choices: large model mode, small model mode and passages mode.
-- A paper longer than the model takes is read in passages, as DOME Copilot v1 does: each answer comes from the five passages closest to its question, and a last call checks all the answers together. Copilot picks this for you when the paper does not fit. AI4EOSC now works with the settings of the DOME Registry built-in AI4EOSC model, with its answers streamed and its embedding model finding the passages.
+- "Edit how Copilot drafts" explains its choices: large model, small model and short context.
+- A paper longer than the model takes is read in passages, as DOME Copilot v1 does: each answer comes from the passages closest to its question. Copilot picks this for you when the paper does not fit. AI4EOSC now works with the settings of the DOME Registry built-in AI4EOSC model, with its answers streamed and its embedding model finding the passages.
 - A model on another computer of your network asks for your agreement before the paper is sent, as an online provider does.
 - The website has a home page, an About section, a download page, a menu and a footer, in the style of DOME Registry. The app on your own computer does not show them.
 - The pages, on the website and on your own computer, have the header, cards and buttons of DOME Registry, and the steps to get a token have the LS Login button.

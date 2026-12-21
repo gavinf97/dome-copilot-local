@@ -1,0 +1,16 @@
+{
+  "isMachineLearning": true,
+  "reason": "One short sentence on the methods in the paper.",
+  "task": "One sentence.",
+  "ownModels": [
+    "ModelName"
+  ],
+  "data": "One sentence.",
+  "evaluation": "One sentence.",
+  "usedOrCitedOnly": [
+    {
+      "name": "ToolName",
+      "use": "how the paper uses it"
+    }
+  ]
+}

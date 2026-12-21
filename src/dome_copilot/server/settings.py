@@ -18,13 +18,14 @@ from pathlib import Path
 from typing import Any
 
 from .. import envnames
+from ..core import modes
 from ..providers.keys import KeyringKeys as KeyringKeys
 from ..providers.keys import KeyStore, KeyStoreError, Store, default_keys
 from ..providers.keys import MemoryKeys as MemoryKeys
 from ..registry.deposit import is_any_token
 
 REGISTRY_TOKEN = "registry-token"  # noqa: S105 - a keyring entry name
-PLAIN = ("provider", "model", "baseUrl", "registryUrl", "pipeline", "noticeSeen", "contextCap")
+PLAIN = ("provider", "model", "baseUrl", "registryUrl", "mode", "noticeSeen", "contextCap")
 # The context limit a person may set for Ollama, in tokens.
 MIN_CAP = 4096
 MAX_CAP = 10_000_000
@@ -73,6 +74,10 @@ class SettingsStore:
         if not isinstance(data, dict):
             return
         self._plain = {k: data[k] for k in PLAIN if k in data}
+        # Saved before the modes had names: the pipeline number.
+        older = modes.of(data.get("pipeline"))
+        if "mode" not in self._plain and older is not None:
+            self._plain["mode"] = older.id
         named = data.get("keysFor")
         if isinstance(named, list):
             self._with_key = {n for n in named if isinstance(n, str) and _ID.fullmatch(n)}
@@ -131,7 +136,7 @@ class SettingsStore:
             "model": self._plain.get("model", ""),
             "baseUrl": self._plain.get("baseUrl", ""),
             "registryUrl": self.registry_url(),
-            "pipeline": self._plain.get("pipeline", "2"),
+            "mode": self._plain.get("mode", modes.LARGE.id),
             "noticeSeen": bool(self._plain.get("noticeSeen", False)),
             "contextCap": self._plain.get("contextCap"),
             "keysSet": sorted(p for p in named if self.key_for(p)),
@@ -144,6 +149,8 @@ class SettingsStore:
         """Changes what is given and keeps the rest. An empty key or token removes it."""
         with self._lock:
             plain = dict(self._plain)
+            if "pipeline" in data and "mode" not in data:
+                data = {**data, "mode": data["pipeline"]}
             for name in PLAIN:
                 if name not in data:
                     continue
@@ -160,9 +167,11 @@ class SettingsStore:
                 elif name == "noticeSeen":
                     if not isinstance(value, bool):
                         raise BadSettings("noticeSeen must be true or false.")
-                elif name == "pipeline":
-                    if value not in ("1", "2", "3"):
-                        raise BadSettings("The pipeline is 1, 2 or 3.")
+                elif name == "mode":
+                    found = modes.of(value) if isinstance(value, str) else None
+                    if found is None:
+                        raise BadSettings("The mode is large, small or short-context.")
+                    value = found.id
                 elif not isinstance(value, str) or len(value) > MAX_TEXT:
                     raise BadSettings(f"{name} must be text of up to {MAX_TEXT} characters.")
                 elif (

@@ -1,4 +1,4 @@
-"""Passages of a paper for pipeline 3, and the ones closest to a question.
+"""Passages of a paper for the short context mode, and the ones closest to a question.
 
 The text is cut on paragraph and heading lines into passages of about 4,000 characters (about
 1,000 tokens), with about 800 in common between neighbours. A question finds passages by meaning,
@@ -13,22 +13,25 @@ from collections import Counter
 from dataclasses import dataclass
 from operator import mul
 
-PASSAGE = 4_000
-OVERLAP = 800
+from . import promptfiles
+
+# These settings belong to the short context mode, prompts/short-context/settings.json.
+_SETTINGS = promptfiles.settings("short-context")
+PASSAGE = _SETTINGS["passage"]
+OVERLAP = _SETTINGS["overlap"]
 # Pieces are no longer than this, so that neighbours can share text.
-PIECE = 800
+PIECE = _SETTINGS["piece"]
 # Five passages a question, as DOME Copilot v1 (LlamaIndex, similarity_top_k=5).
-TOP = 5
+TOP = _SETTINGS["top"]
 # How far down the ranking search_fill looks for passages that fit.
-FILL_LOOK = 40
-FUSION = 60
-BM25_K1 = 1.5
-BM25_B = 0.75
+FILL_LOOK = _SETTINGS["fill_look"]
+FUSION = _SETTINGS["fusion"]
+BM25_K1 = _SETTINGS["bm25_k1"]
+BM25_B = _SETTINGS["bm25_b"]
 # Qwen3 embedding models are trained with an instruction before each query, and none before the
 # passages.
-QUERY_PREFIX = (
-    "Instruct: Given a question about a scientific paper, retrieve passages that answer it\nQuery: "
-)
+QUERY_PREFIX: str = _SETTINGS["query_prefix"]
+
 _WORD = re.compile(r"[^\W_]+")
 _STOP = frozenset(
     re.findall(

@@ -11,7 +11,7 @@ A run sends each paper to the chosen provider. A paid provider costs money, and 
 
 1. Choose the papers. Take published DOME Registry entries that a person filled in or corrected, with an open access PDF and an open licence. Leave out imports that nobody checked and entries drafted by Copilot. Use 10 papers for a first look and 30 for a decision. Mix journals, years and short and long papers. Never use a paper under review.
 2. Set aside about a third before you look at any result. Change prompts or settings on the rest. Use the set aside papers once, at the end.
-3. Choose the arms: each is a provider, a model, a pipeline (1 or 2) and, for the skill, the agent that ran it. Run every arm on the same papers in the same week.
+3. Choose the arms: each is a provider, a model, a mode (large or small, or the old pipeline 2 or 1) and, for the skill, the agent that ran it. Run every arm on the same papers in the same week.
 4. For paid arms, check prices on the provider's page and compare them with `src/dome_copilot/core/models.json`. Update `checkedOn` if you checked them. A model with no price there has no spending limit, so set none of those arms going without a figure from the price page.
 5. Work out the most it can cost: papers x paid arms x `--max-cost-usd` for one paper, at most 0.20 USD. For local arms, say how long one paper took and that the model must already be downloaded. Show the list of papers, the arms, the models, where the data goes and the total. **STOP.** Ask: "This sends <n> papers to <providers> and costs at most <total> USD. Shall I run it?"
 

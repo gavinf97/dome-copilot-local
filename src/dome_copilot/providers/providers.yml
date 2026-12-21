@@ -428,7 +428,7 @@ providers:
 
   # DOME Registry v3 uses the same settings for its built-in AI4EOSC model. Its Mistral server
   # refuses response_format, so the schema goes in the prompt. It reads at most 11,008 tokens a
-  # call, so a whole paper does not fit and Copilot reads it in passages (pipeline 3). Its gateway
+  # call, so a whole paper does not fit and Copilot reads it in passages (the short context mode). Its gateway
   # ends a call that sends nothing for about 50 seconds, so the answer is streamed.
   - id: ai4eosc
     label: AI4EOSC

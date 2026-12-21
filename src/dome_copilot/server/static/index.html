@@ -140,16 +140,19 @@
           <fieldset class="field">
             <legend>Which kind of model do you use?</legend>
             <div class="choice">
-              <input type="radio" name="pipeline" id="pipeline-2" value="2" checked>
-              <label for="pipeline-2"><strong>Large model mode</strong> <span class="choice-tag">usual choice</span><span class="choice-help">Reads the whole paper, drafts all 21 answers together, then checks them in a second pass. Best for online models such as GPT, Claude, Gemini, DeepSeek and GLM.</span></label>
+              <input type="radio" name="mode" id="mode-large" value="large" checked>
+              <label for="mode-large"><strong>Large model</strong> <span class="choice-tag">usual choice</span><span class="choice-help">Reads the whole paper, drafts all 21 answers together, then checks them in a second pass. Best for online models such as GPT, Claude, Gemini, DeepSeek and GLM.</span></label>
+              <a class="mode-about" data-mode="large" href="https://github.com/gavinf97/dome-copilot-local/blob/main/src/dome_copilot/core/prompts/README.md#large-model" target="_blank" rel="noopener">How this works<span class="visually-hidden">: Large model (opens in a new tab)</span></a>
             </div>
             <div class="choice">
-              <input type="radio" name="pipeline" id="pipeline-1" value="1">
-              <label for="pipeline-1"><strong>Small model mode</strong><span class="choice-help">Drafts one area at a time, so each request is shorter. Best for small models, such as one that runs on a laptop, or when the paper barely fits the model.</span></label>
+              <input type="radio" name="mode" id="mode-small" value="small">
+              <label for="mode-small"><strong>Small model</strong><span class="choice-help">Drafts one area at a time, so each request is shorter. Best for small models, such as one that runs on a laptop, or when the paper barely fits the model.</span></label>
+              <a class="mode-about" data-mode="small" href="https://github.com/gavinf97/dome-copilot-local/blob/main/src/dome_copilot/core/prompts/README.md#small-model" target="_blank" rel="noopener">How this works<span class="visually-hidden">: Small model (opens in a new tab)</span></a>
             </div>
             <div class="choice">
-              <input type="radio" name="pipeline" id="pipeline-3" value="3">
-              <label for="pipeline-3"><strong>Passages mode</strong><span class="choice-help">Drafts each answer from the passages of the paper closest to its question. Best for models that cannot take a whole paper, such as AI4EOSC. Copilot picks it for you when the paper is too long for the model.</span></label>
+              <input type="radio" name="mode" id="mode-short-context" value="short-context">
+              <label for="mode-short-context"><strong>Short context</strong><span class="choice-help">Drafts each answer from the passages of the paper closest to its question. Best for models that cannot take a whole paper, such as AI4EOSC. Copilot picks it for you when the paper is too long for the model.</span></label>
+              <a class="mode-about" data-mode="short-context" href="https://github.com/gavinf97/dome-copilot-local/blob/main/src/dome_copilot/core/prompts/README.md#short-context" target="_blank" rel="noopener">How this works<span class="visually-hidden">: Short context (opens in a new tab)</span></a>
             </div>
           </fieldset>
           <div class="field" id="cap-field" hidden>
@@ -190,6 +193,7 @@
           <div>
             <h2 id="stage" class="bar">Starting</h2>
             <p id="run-count">0 of 21 questions done</p>
+            <p id="run-mode" class="run-mode" hidden></p>
           </div>
           <button type="button" class="button" id="cancel">Stop drafting</button>
         </div>

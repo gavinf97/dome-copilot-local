@@ -101,15 +101,15 @@ On a paid service the test costs a few hundred tokens.
 ## Limits
 
 - Small local models may give partial drafts, leave answers empty or put text where it does not belong. Check every answer against the paper before you accept it.
-- When the model has room for the paper but not for one long answer, Copilot drafts one section at a time (pipeline 1). That takes more calls, and each call still reads the whole paper.
-- When the paper is longer than the model takes, Copilot reads it in passages (pipeline 3), after the method of DOME Copilot v1. A first call writes a short card of the paper's own work, each answer then gets the five passages closest to its question, and a last call checks all the answers together. The passages are found by meaning with the service's embedding model where it has one, as AI4EOSC does, and otherwise by their words. Each answer sees only part of the paper, so check it with extra care.
+- When the model has room for the paper but not for one long answer, Copilot drafts one section at a time (the small model mode). That takes more calls, and each call still reads the whole paper.
+- When the paper is longer than the model takes, Copilot reads it in passages (the short context mode), after the method of DOME Copilot v1. A first call writes a short card of the paper's own work, and each answer then gets the passages closest to its question, best first, as many as fit and up to 8. The passages are found by meaning with the service's embedding model where it has one, as AI4EOSC does, and otherwise by their words. Each answer sees only part of the paper, so check it with extra care.
 - When not even a few passages fit, Copilot says how many tokens the paper needs, so choose a model with a longer context.
 - Copilot shows a cost only for models whose prices it knows. For other models it shows the number of tokens, and your provider's bill is the record of what you spent.
 - A model that answers without a JSON setting fails more often, because Copilot has to find the JSON in its text.
 
 ## Tested so far
 
-These runs drafted one paper, PMC10716825 (MLcps, in GigaScience, 9 pages), on 3 December 2026, with pipeline 2 and, for gemma3:1b, pipeline 1 as well, on a laptop with 16 GB of memory and 4 GB of graphics memory. It is one paper, not a benchmark, so read the numbers as a rough guide.
+These runs drafted one paper, PMC10716825 (MLcps, in GigaScience, 9 pages), on 3 December 2026, in the large model mode (then pipeline 2) and, for gemma3:1b, the small model mode (then pipeline 1) as well, on a laptop with 16 GB of memory and 4 GB of graphics memory. It is one paper, not a benchmark, so read the numbers as a rough guide.
 
 | Provider | Model | Time | Cost | Fields answered | Quotes found | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -117,7 +117,7 @@ These runs drafted one paper, PMC10716825 (MLcps, in GigaScience, 9 pages), on 3
 | Z.ai GLM | glm-5.3-flash | 356 s | not shown, as the app has no price for it | 19 of 21 | 19 of 19 | Closest to the published entry, but slow, with about 43,000 output tokens |
 | Ollama | gemma3:1b | 57 to 86 s | none | 0 of 21 | 0 | Copied the example from the prompt into every field, even with a context of 32,768 tokens |
 | Ollama | qwen2.5:3b | 677 s | none | 21 of 21 | 0 of 21 | Filled every field with template labels and made-up facts, such as 1.2M parameters. Partly on the processor of a laptop with 4 GB of graphics memory, at about 4 tokens a second. The run ended with exit code 6 |
-| Ollama | qwen2.5:3b, pipeline 1 | 703 s | none | 14 of 21 | 9 | Real quotes, but answers such as "Data Source Name: [Name]" copied the answer formats, and others were made up. Copilot now refuses an answer that holds such a placeholder |
+| Ollama | qwen2.5:3b, small model mode | 703 s | none | 14 of 21 | 9 | Real quotes, but answers such as "Data Source Name: [Name]" copied the answer formats, and others were made up. Copilot now refuses an answer that holds such a placeholder |
 
 "Fields answered" counts answers other than "Not enough information is available". "Quotes found" counts the quotes that Copilot found word for word in the paper, out of those the model gave. `dome-copilot validate entry.json --evidence evidence.json` gives both numbers for a run of your own.
 

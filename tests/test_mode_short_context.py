@@ -10,7 +10,7 @@ import pytest
 
 from dome_copilot.core import mode_short_context, prompts_large, prompts_short_context
 from dome_copilot.core.fields import NULL_TEXT, PATHS, SECTIONS
-from dome_copilot.draft import Model, choose_pipeline, draft, version
+from dome_copilot.draft import Model, choose_mode, draft, version
 from dome_copilot.providers.catalog import load
 
 from .conftest import of
@@ -35,7 +35,7 @@ def ai4eosc(fake, **over):
     return Model(provider, MODEL, KEY)
 
 
-def run(fake, pdfs=None, *, text=None, chosen=None, pipeline="3", **over):
+def run(fake, pdfs=None, *, text=None, chosen=None, mode="short-context", **over):
     events = []
 
     async def emit(event):
@@ -43,7 +43,7 @@ def run(fake, pdfs=None, *, text=None, chosen=None, pipeline="3", **over):
 
     pdfs = [paper()] if pdfs is None and text is None else pdfs or []
     found = chosen or ai4eosc(fake)
-    asyncio.run(draft(found, emit, pdfs=pdfs, text=text, pipeline=pipeline, **over))
+    asyncio.run(draft(found, emit, pdfs=pdfs, text=text, mode=mode, **over))
     return events
 
 
@@ -65,7 +65,7 @@ def item(value, quote="", page=1):
 
 
 def playing(fake, the_card=None, fields=None):
-    """Answers the calls of pipeline 3. Embeddings come from the stand-in itself."""
+    """Answers the calls of the short context mode. Embeddings come from the stand-in itself."""
 
     def script(entry, _):
         if entry["path"].endswith("/embeddings"):
@@ -78,7 +78,7 @@ def playing(fake, the_card=None, fields=None):
             answers = good_answers(path.split("/")[0])["answers"]
             given = (fields or {}).get(path, answers[path])
             return 200, {}, openai_reply(json.dumps({"answers": {path: given}}))
-        raise AssertionError("a call that pipeline 3 does not make")
+        raise AssertionError("a call that the short context mode does not make")
 
     fake.script = script
 
@@ -127,9 +127,9 @@ def test_a_whole_run(fake):
     started = of(events, "started")[0]
     assert (started["model"], started["promptVersion"]) == (
         MODEL,
-        prompts_short_context.PROMPT_VERSION,
+        "short-context@1.0.0",
     )
-    assert version("3") == prompts_short_context.PROMPT_VERSION
+    assert version("3") == version("short-context") == "short-context@1.0.0"
     stages = [e["stage"] for e in of(events, "stage")]
     # No final check: it emptied right answers on AI4EOSC (study of December 2026).
     assert stages == ["reading", "indexing", "checking", "drafting"]
@@ -371,26 +371,26 @@ def test_every_call_of_a_long_paper_fits_the_input_limit_of_ai4eosc(fake):
     )
 
 
-# The choice of pipeline, from the context the service says the model takes.
+# The choice of mode, from the context the service says the model takes.
 
 
-def choose(fake, context, pipeline="2", **paper):
+def choose(fake, context, mode="large", **paper):
     fake.models = [{"id": MODEL, "object": "model", "max_input_tokens": context}]
-    return asyncio.run(choose_pipeline(ai4eosc(fake), pipeline, **paper))
+    return asyncio.run(choose_mode(ai4eosc(fake), mode, **paper))
 
 
 def test_a_long_paper_for_a_small_model_is_read_in_passages(fake):
     text = long_text(600)
-    pipeline, note = choose(fake, 11_008, text=text)
-    assert pipeline == "3"
+    mode, note = choose(fake, 11_008, text=text)
+    assert mode == "short-context"
     assert "passages" in note
     assert fake.gets[0]["path"] == "/models"
     headers = {k.lower(): v for k, v in fake.gets[0]["headers"].items()}
     assert headers["authorization"] == f"Bearer {KEY}"
     playing(fake)
-    events = run(fake, text=text, pipeline=pipeline)
+    events = run(fake, text=text, mode=mode)
     assert events[-1] == {"type": "done", "answers": 21}
-    assert of(events, "started")[0]["promptVersion"] == prompts_short_context.PROMPT_VERSION
+    assert of(events, "started")[0]["promptVersion"] == "short-context@1.0.0"
     for r in chats(fake):
         assert (
             sum(len(m["content"]) for m in r["body"]["messages"]) <= mode_short_context.INPUT_CHARS
@@ -398,9 +398,9 @@ def test_a_long_paper_for_a_small_model_is_read_in_passages(fake):
 
 
 def test_a_paper_that_fits_stays_as_asked(fake):
-    assert choose(fake, 128_000, text=long_text(600)) == ("2", None)
-    assert choose(fake, 128_000, "1", text=long_text(600)) == ("1", None)
-    assert choose(fake, 11_008, "3", text=long_text(600)) == ("3", None)
+    assert choose(fake, 128_000, text=long_text(600)) == ("large", None)
+    assert choose(fake, 128_000, "small", text=long_text(600)) == ("small", None)
+    assert choose(fake, 11_008, "3", text=long_text(600)) == ("short-context", None)
 
 
 def test_a_model_too_small_even_for_passages_is_refused(fake):

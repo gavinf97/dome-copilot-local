@@ -1,4 +1,4 @@
-"""Pipeline 2: draft from the whole paper, then check all answers together.
+"""The large model mode: draft from the whole paper, then check all answers together.
 
 The model proposes changes and this code decides. A change is used only when its quote is in the
 paper, or when it empties an answer whose own quote is not. Anything else becomes a note to the
@@ -9,7 +9,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from . import hostile, parse, prompts, prompts_large, publication
+from . import hostile, modes, parse, promptfiles, prompts_large, publication
 from .cost import now_utc
 from .errors import RunError
 from .fields import NULL_TEXT, PATHS, SECTIONS
@@ -18,13 +18,14 @@ from .textutil import fold
 
 log = logging.getLogger("dome_copilot.run")
 
-ALL_TOKENS = 10_000
-LEAST_ALL = 6_000
-REVIEW_TOKENS = 5_000
-LEAST_REVIEW = 1_500
-MAX_CHANGES = 21
-MAX_NOTES = 10
-MAX_REASON = 240
+_SETTINGS = promptfiles.settings("large")
+ALL_TOKENS = _SETTINGS["all_tokens"]
+LEAST_ALL = _SETTINGS["least_all"]
+REVIEW_TOKENS = _SETTINGS["review_tokens"]
+LEAST_REVIEW = _SETTINGS["least_review"]
+MAX_CHANGES = _SETTINGS["max_changes"]
+MAX_NOTES = _SETTINGS["max_notes"]
+MAX_REASON = _SETTINGS["max_reason"]
 
 
 @dataclass(frozen=True)
@@ -81,8 +82,8 @@ def _reason(item: dict[str, Any]) -> str:
 class Run2(Run):
     """All 21 answers in one call, or one call a section when that fails."""
 
-    version = prompts_large.PROMPT_VERSION
-    STRICT_GATE = True
+    MODE = modes.LARGE.id
+    STRICT_GATE = promptfiles.settings(MODE)["strict_check"]
 
     def __init__(self, *args: Any) -> None:
         super().__init__(*args)
@@ -237,12 +238,9 @@ class Run2(Run):
             await self._emit(item)
 
 
-def make(job: Any, emit: Any, pipeline: str) -> Run:
+def make(job: Any, emit: Any, mode: str) -> Run:
+    """The run of a mode, named by its id or its old number."""
     # The details have their own words and nothing to compare.
-    if pipeline == "1" or job.task == "details":
+    if modes.of(mode) is modes.SMALL or job.task == "details":
         return Run(job, emit)
     return Run2(job, emit)
-
-
-def prompt_version(pipeline: str) -> str:
-    return prompts.PROMPT_VERSION if pipeline == "1" else prompts_large.PROMPT_VERSION

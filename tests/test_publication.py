@@ -128,7 +128,7 @@ def test_it_is_asked_for_only_when_it_is_needed(service2, service, fake):
     playing(fake, GOOD)
     assert of(service2.run([PDF]), "publication") == []
     assert '"pmcid"' not in FakeProvider.task(fake.requests[0])
-    # The words of pipeline 1 stay as they are.
+    # The words of the small model mode stay as they are.
     fake.requests.clear()
     service.run([PDF], publication=True)
     assert '"pmcid"' not in FakeProvider.task(fake.requests[0])

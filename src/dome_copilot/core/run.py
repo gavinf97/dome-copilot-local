@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from ..providers import Call, Caller, Completion, CutPrompt, LostCall
-from . import detail_values, hostile, parse, prompts, publication
+from . import detail_values, hostile, modes, parse, promptfiles, prompts, publication
 from .cost import Ledger, estimate_tokens
 from .details import schema as details_schema
 from .errors import RunError
@@ -21,30 +21,32 @@ log = logging.getLogger("dome_copilot.run")
 T = TypeVar("T")
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 
-PARALLEL_SECTIONS = 2
 HEARTBEAT_SECONDS = 15
-# Seconds to wait after each blank reply before asking again: a blank reply means a busy provider.
-BUSY_WAITS = (30, 45, 60)
 # The longest a whole run may take: a company's model, and a model on this computer or network,
 # which may draft slowly on a laptop and costs nothing to wait for. draft.py chooses.
 RUN_SECONDS = 1200
 LOCAL_RUN_SECONDS = 3 * 60 * 60
-GATE_TOKENS = 4_000
-SECTION_TOKENS = 12_000
+# What shapes the calls of every mode is in the prompt files, prompts/shared/settings.json.
+_SETTINGS = promptfiles.settings("shared")
+PARALLEL_SECTIONS = _SETTINGS["parallel_sections"]
+# Seconds to wait after each blank reply before asking again: a blank reply means a busy provider.
+BUSY_WAITS = tuple(_SETTINGS["busy_waits"])
+GATE_TOKENS = _SETTINGS["gate_tokens"]
+SECTION_TOKENS = _SETTINGS["section_tokens"]
 # A priced model. The longest of 30 real section replies took 872, and a hostile paper asks for
 # more.
-SHORT_SECTION = 4_000
-THINKING_EXTRA = 12_000
-LEAST_GATE = 500
-LEAST_SECTION = 4_000
-LEAST_SHORT = 2_000
+SHORT_SECTION = _SETTINGS["short_section"]
+THINKING_EXTRA = _SETTINGS["thinking_extra"]
+LEAST_GATE = _SETTINGS["least_gate"]
+LEAST_SECTION = _SETTINGS["least_section"]
+LEAST_SHORT = _SETTINGS["least_short"]
 # A long paper is checked for machine learning by its start. The later calls hold the same start,
 # so a provider cache serves it.
-LONG_PAPER = 60_000
-PAPER_START = 30_000
+LONG_PAPER = _SETTINGS["long_paper"]
+PAPER_START = _SETTINGS["paper_start"]
 # With less room than this, more supplements are not worth reading.
-ROOM = 2_000
-MAX_NOTES = 20
+ROOM = _SETTINGS["room"]
+MAX_NOTES = _SETTINGS["max_notes"]
 
 
 @dataclass
@@ -66,11 +68,17 @@ class Job:
 
 
 class Run:
-    """Pipeline 1. Pipeline 2 changes how answers are drafted and sent."""
+    """The small model mode, and the paper details. The other modes change how answers are drafted
+    and sent."""
 
-    version = prompts.PROMPT_VERSION
-    # The stricter machine learning check is for large models only (pipeline 2).
-    STRICT_GATE = False
+    MODE = modes.SMALL.id
+    # The stricter machine learning check is for large models only.
+    STRICT_GATE = promptfiles.settings(MODE)["strict_check"]
+
+    @property
+    def version(self) -> str:
+        """The mode and the version of its prompt files, as the run records them."""
+        return modes.prompt_version(modes.DETAILS if self._details else self.MODE)
 
     def __init__(self, job: Job, emit: Emit) -> None:
         self._job = job
@@ -164,7 +172,7 @@ class Run:
         await self._emit({"type": "done", "answers": self._done})
 
     async def _index(self) -> None:
-        """Pipelines 1 and 2 send the whole paper, so there is nothing to index."""
+        """The small and large model modes send the whole paper, so there is nothing to index."""
 
     async def _read(self) -> None:
         job = self._job

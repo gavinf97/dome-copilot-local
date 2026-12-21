@@ -45,6 +45,26 @@
     ? 'Your session has ended, so reload this page to start a new one.'
     : 'Open DOME Copilot from the address that the command line gave you.';
 
+  // The ways Copilot drafts, by the id that a run reports with its version, such as large@1.0.0.
+  // A copy on the web explains them on its About pages, and a copy on a computer links to GitHub.
+  const MODES = {
+    large: { label: 'Large model', readme: 'large-model' },
+    small: { label: 'Small model', readme: 'small-model' },
+    'short-context': { label: 'Short context', readme: 'short-context' },
+    details: { label: 'Paper details', readme: 'paper-details' },
+  };
+  const PROMPTS_README = 'https://github.com/gavinf97/dome-copilot-local/blob/main/src/dome_copilot/core/prompts/README.md';
+
+  function modeAbout(id) {
+    return HOSTED ? `/about/how-it-works#${id}` : `${PROMPTS_README}#${MODES[id].readme}`;
+  }
+
+  // The mode and version of a run's prompts, or null for a version in another form.
+  function modeOf(promptVersion) {
+    const found = /^([a-z-]+)@(\d+\.\d+\.\d+)$/.exec(promptVersion || '');
+    return found && MODES[found[1]] ? { id: found[1], version: found[2], ...MODES[found[1]] } : null;
+  }
+
   const RENEWED =
     'Your session ended, so your key and token were deleted. Everything on this page is still here, so add them again and try once more.';
 
@@ -575,7 +595,7 @@
       provider: p.id,
       model: $('model').value.trim(),
       baseUrl: $('base-url').value.trim(),
-      pipeline: document.querySelector('input[name="pipeline"]:checked').value,
+      mode: document.querySelector('input[name="mode"]:checked').value,
     };
     if (p.adapter === 'ollama') change.contextCap = capValue();
     const key = $('key').value.trim();
@@ -908,6 +928,15 @@
     $('stage').textContent = run.stage;
     const done = Math.min(run.done, run.total);
     $('run-count').textContent = `${done} of ${run.total} questions done${run.model ? ` with ${run.model}` : ''}`;
+    const mode = modeOf(run.promptVersion);
+    const line = $('run-mode');
+    line.hidden = !mode;
+    if (mode) {
+      line.replaceChildren(
+        `${mode.label}, prompts version ${mode.version}. `,
+        el('a', { href: modeAbout(mode.id), target: '_blank', rel: 'noopener' }, 'How this works', el('span', { class: 'visually-hidden', text: ' (opens in a new tab)' })),
+      );
+    }
     const track = $('track');
     track.setAttribute('aria-valuemax', String(run.total));
     track.setAttribute('aria-valuenow', String(done));
@@ -1002,7 +1031,7 @@
     form.append('provider', state.settings.provider);
     form.append('model', state.settings.model);
     form.append('baseUrl', state.settings.baseUrl || '');
-    form.append('pipeline', state.settings.pipeline || '2');
+    form.append('mode', state.settings.mode || 'large');
     if (state.resolved) form.append('resolved', state.resolved.id);
     for (const file of state.files) form.append('pdf', file, file.name);
 
@@ -1742,6 +1771,7 @@
   // Start ------------------------------------------------------------------------------------
 
   async function start() {
+    for (const link of document.querySelectorAll('a.mode-about')) link.href = modeAbout(link.dataset.mode);
     if (HOSTED) {
       showHosted();
       $('forget').addEventListener('click', forget);
@@ -1769,8 +1799,8 @@
     $('pdfs-help').textContent =
       `Add the paper first, then any supplements, as PDFs of up to ${state.info.limits.fileMb} MB each`;
     showNotice(!!state.settings.noticeSeen);
-    const pipeline = document.querySelector(`input[name="pipeline"][value="${state.settings.pipeline || '2'}"]`);
-    if (pipeline) pipeline.checked = true;
+    const mode = document.querySelector(`input[name="mode"][value="${state.settings.mode || 'large'}"]`);
+    if (mode) mode.checked = true;
     fillProviders();
     showProvider(true);
 

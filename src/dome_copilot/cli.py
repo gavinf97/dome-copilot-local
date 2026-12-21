@@ -139,10 +139,13 @@ def _add_run(commands: Any) -> None:
         help="for Ollama, the most context it may use, if it runs out of memory",
     )
     found.add_argument(
+        "--mode",
         "--pipeline",
-        choices=("1", "2", "3"),
-        default="2",
-        help="which pipeline drafts the answers, 2 if not given",
+        dest="mode",
+        choices=("large", "small", "short-context", "1", "2", "3"),
+        default="large",
+        help="how Copilot drafts: large (the usual choice), small or short-context; the old "
+        "pipeline numbers 2, 1 and 3 still work",
     )
     found.add_argument(
         "--out",
@@ -761,8 +764,8 @@ def _draft(
 ) -> int | None:
     """Runs the draft. The exit code when it did not finish, None when it did.
 
-    Without a looked-up paper, pipeline 2 reads the title, authors and identifiers from the first
-    pages, and a looked-up one is compared with the PDF.
+    Without a looked-up paper, the large model mode reads the title, authors and identifiers from
+    the first pages, and a looked-up one is compared with the PDF.
     """
     from . import draft as library
 
@@ -776,7 +779,7 @@ def _draft(
                 pdfs=pdfs,
                 text=text,
                 title=title if text is not None else None,
-                pipeline=args.pipeline,
+                mode=args.mode,
                 publication=publication,
                 known=known if pdfs and known else None,
                 max_cost_usd=args.max_cost_usd,

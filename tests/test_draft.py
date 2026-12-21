@@ -3,7 +3,6 @@ import tempfile
 
 import pytest
 
-from dome_copilot.core import prompts_large
 from dome_copilot.core.fields import PATHS
 from dome_copilot.draft import BadRequest, draft, model, time_limits, version
 
@@ -30,7 +29,7 @@ def test_a_local_model_with_no_key_drafts_all_answers(fake):
     assert events[-1] == {"type": "done", "answers": len(PATHS)}
     started = of(events, "started")[0]
     assert started["model"] == "qwen3:8b"
-    assert started["promptVersion"] == prompts_large.PROMPT_VERSION == version()
+    assert started["promptVersion"] == "large@1.0.0" == version()
     answers = of(events, "answer")
     assert [a["path"] for a in answers] == list(PATHS)
     assert all(set(a) == ANSWER_KEYS for a in answers)
@@ -48,7 +47,7 @@ def test_a_key_is_sent_to_the_model(fake):
 
 def test_open_text_takes_the_place_of_the_pdf(fake):
     text = "\n".join(line for page in PAPER for line in page)
-    events = run(model(fake.url, "m-1"), pdfs=[], text=text, pipeline="1")
+    events = run(model(fake.url, "m-1"), pdfs=[], text=text, mode="small")
     assert of(events, "started")[0]["pages"] == 0
     assert of(events, "done")
 
@@ -87,7 +86,8 @@ def test_a_spending_limit_holds_only_for_a_priced_model(fake):
 @pytest.mark.parametrize(
     "over",
     [
-        {"pipeline": "4"},
+        {"mode": "4"},
+        {"mode": "medium"},
         {"task": "everything"},
         {"publication": "yes"},
         {"max_cost_usd": -1},

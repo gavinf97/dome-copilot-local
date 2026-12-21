@@ -56,9 +56,9 @@ class Runner:
     `own(...)` gives the profile of a known host, as a person who types its address gets.
     """
 
-    def __init__(self, fake: FakeProvider, pipeline: str = "1") -> None:
+    def __init__(self, fake: FakeProvider, mode: str = "small") -> None:
         self.fake = fake
-        self.pipeline = pipeline
+        self.mode = mode
         known = load().known_by_host()
         self.known = {k: replace(p, base_url=fake.url) for k, p in known.items()}
 
@@ -80,7 +80,7 @@ class Runner:
         baseUrl: str | None = None,
         model: str | None = None,
         maxCostUsd: float | None = 0.25,
-        pipeline: str | None = None,
+        mode: str | None = None,
         **over: Any,
     ) -> list[dict[str, Any]]:
         pdfs = [paper()] if pdfs is None and text is None else pdfs or []
@@ -96,7 +96,7 @@ class Runner:
                 emit,
                 pdfs=pdfs,
                 text=text,
-                pipeline=pipeline or self.pipeline,
+                mode=mode or self.mode,
                 max_cost_usd=maxCostUsd,
                 **over,
             )

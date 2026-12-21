@@ -1,5 +1,5 @@
-"""Pipeline 3: a model with a small context reads the paper in passages, after the DOME Copilot
-paper. Lifted from DOME Registry v3, where it drafts with the AI4EOSC model.
+"""The short context mode: a model with a small context reads the paper in passages, after the
+DOME Copilot paper. Lifted from DOME Registry v3, where it drafts with the AI4EOSC model.
 
 The passages are indexed with the embedding model of the provider, or by their words alone when it
 has none. One call writes a card of the paper's own work, and is also the machine learning check.
@@ -19,7 +19,16 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..providers import LostCall
-from . import hostile, mode_large, parse, prompts, prompts_short_context, retrieve
+from . import (
+    hostile,
+    mode_large,
+    modes,
+    parse,
+    promptfiles,
+    prompts,
+    prompts_short_context,
+    retrieve,
+)
 from .cost import estimate_tokens
 from .errors import RunError
 from .fields import NULL_TEXT, PATHS
@@ -29,35 +38,36 @@ from .textutil import fold
 
 log = logging.getLogger("dome_copilot.run")
 
-# Two at a time, so that one run never crowds the research cloud.
-PARALLEL_FIELDS = 2
+_SETTINGS = promptfiles.settings("short-context")
 # The most passages a field reads, taken best first while they fit in the call.
-FIELD_MOST = 8
-CARD_TOKENS = 1_500
-LEAST_CARD = 500
-FIELD_TOKENS = 2_000
-LEAST_FIELD = 600
+FIELD_MOST = _SETTINGS["field_most"]
+# Two at a time, so that one run never crowds the research cloud.
+PARALLEL_FIELDS = _SETTINGS["parallel_fields"]
+CARD_TOKENS = _SETTINGS["card_tokens"]
+LEAST_CARD = _SETTINGS["least_card"]
+FIELD_TOKENS = _SETTINGS["field_tokens"]
+LEAST_FIELD = _SETTINGS["least_field"]
 # AI4EOSC's Mistral server refuses more than 11,008 tokens of input (December 2026). Every call
 # is kept within this many characters, about 8,500 tokens of dense scientific text, with room for
 # the markers and the title.
-INPUT_CHARS = 28_000
-MARGIN = 600
+INPUT_CHARS = _SETTINGS["input_chars"]
+MARGIN = _SETTINGS["margin"]
 # The card reads the first pages and the passages closest to a few questions about the work.
-CARD_FRONT = 8_000
-CARD_PASSAGES = 24_000
-CARD_TOP = 3
-MAX_TEXT = 400
-MAX_NAMES = 12
-MAX_NAME = 160
+CARD_FRONT = _SETTINGS["card_front"]
+CARD_PASSAGES = _SETTINGS["card_passages"]
+CARD_TOP = _SETTINGS["card_top"]
+MAX_TEXT = _SETTINGS["max_text"]
+MAX_NAMES = _SETTINGS["max_names"]
+MAX_NAME = _SETTINGS["max_name"]
 # Seconds a field waits before it asks again, when the provider is not answering.
-DOWN_WAITS = (30, 45, 60)
+DOWN_WAITS = tuple(_SETTINGS["down_waits"])
 # Fields in a row that the provider did not answer before the run stops asking.
-DOWN_FIELDS = 3
+DOWN_FIELDS = _SETTINGS["down_fields"]
 # Seconds before the end of the run's time when no new field is asked for, so that the drafts so
 # far are sent before the run is stopped. The longest wait and one slow call fit in it.
-LATE_MARGIN = 150
+LATE_MARGIN = _SETTINGS["late_margin"]
 LATE = "The run was near its time limit, so Copilot stopped asking."
-LEAST_NAME = 3
+LEAST_NAME = _SETTINGS["least_name"]
 
 
 @dataclass(frozen=True)
@@ -133,9 +143,9 @@ def read_field(text: str, path: str) -> parse.Answer:
 class Run3(Run2):
     """Passages, a card and one call a field. No final check."""
 
-    version = prompts_short_context.PROMPT_VERSION
+    MODE = modes.SHORT_CONTEXT.id
     # The stricter machine learning check turned away real papers on a small model.
-    STRICT_GATE = False
+    STRICT_GATE = promptfiles.settings(MODE)["strict_check"]
 
     def __init__(self, *args: Any) -> None:
         super().__init__(*args)
@@ -382,16 +392,9 @@ class Run3(Run2):
         log.info("the same text in several fields was made blank")
 
 
-def make(job: Any, emit: Any, pipeline: str) -> Run:
-    # The details have their own words and read the whole paper in every pipeline.
-    if pipeline == "3" and job.task != "details":
+def make(job: Any, emit: Any, mode: str) -> Run:
+    """The run of a mode, named by its id or its old number."""
+    # The details have their own words and read the whole paper in every mode.
+    if modes.of(mode) is modes.SHORT_CONTEXT and job.task != "details":
         return Run3(job, emit)
-    return mode_large.make(job, emit, pipeline)
-
-
-def prompt_version(pipeline: str) -> str:
-    return (
-        prompts_short_context.PROMPT_VERSION
-        if pipeline == "3"
-        else mode_large.prompt_version(pipeline)
-    )
+    return mode_large.make(job, emit, mode)

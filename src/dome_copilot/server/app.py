@@ -36,6 +36,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .. import envnames
+from ..core import modes
 from ..resources import data
 from . import labels, report
 from .services import (
@@ -533,9 +534,9 @@ def build_app(
             fields = {k: v for k, v in form.multi_items() if isinstance(v, str)}
             files = [v for k, v in form.multi_items() if k == "pdf" and not isinstance(v, str)]
             choice = choice_from(fields, model_needed=True)
-            pipeline = fields.get("pipeline") or "2"
-            if pipeline not in ("1", "2", "3"):
-                raise ServiceError("The pipeline is 1, 2 or 3.")
+            mode = modes.of(fields.get("mode") or fields.get("pipeline") or "large")
+            if mode is None:
+                raise ServiceError("The mode is large, small or short-context.")
             pdfs = await read_files(files)
         finally:
             await form.close()
@@ -549,7 +550,7 @@ def build_app(
         job = RunRequest(
             run_id=run_id,
             choice=choice,
-            pipeline=pipeline,
+            mode=mode.id,
             pdfs=pdfs,
             text=None if pdfs else found.text if found else None,
             title=(found.publication.get("title") if found else None) or None,

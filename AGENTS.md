@@ -10,9 +10,9 @@ DOME Copilot on a person's own computer. It reads a machine learning paper, asks
 
 | Path | What it does |
 |---|---|
-| `src/dome_copilot/draft.py` | The library entry point: checks a request, chooses and runs pipeline 1, 2 or 3, sends events to `emit` |
+| `src/dome_copilot/draft.py` | The library entry point: checks a request, chooses and runs a mode (large, small or short-context), sends events to `emit` |
 | `src/dome_copilot/entry.py` | Turns the events of a run into a v1.0.0 document, checked against the schema, and a separate evidence file |
-| `src/dome_copilot/core/` | The Copilot core from v3: PDF reading in its own process, hostile paper checks, prompts, parsing, quote matching, details, cost limit, the three pipelines. Pipeline 3 (`pipeline3.py`, `prompts3.py`, `retrieve.py`) reads a paper too long for the model in passages |
+| `src/dome_copilot/core/` | The Copilot core from v3: PDF reading in its own process, hostile paper checks, prompts, parsing, quote matching, details, cost limit, and the three modes. The words and settings each mode sends are in `core/prompts/`, with a version per mode (`promptfiles.py`, `versions.py`), and `modes.py` names the modes. The large model mode is `mode_large.py`, the short context mode (`mode_short_context.py`, `retrieve.py`) reads a paper too long for the model in passages, and the small model mode is `run.py` |
 | `src/dome_copilot/providers/` | `providers.yml` is the one list of model services, read and checked by `catalog.py`. `caller.py` sends one question in the OpenAI or Anthropic shape, streamed where the profile says so, and asks an embedding model for vectors, and `ollama.py` through the native Ollama API with a context size for each paper. `models.py` reads a service's model list, `probe.py` is Test connection and `fits()`, `keys.py` is the one place for keys (keyring or memory, then `DOME_COPILOT_KEY_<ID>`, then `.env`), and `address.py` decides which addresses may be called |
 | `src/dome_copilot/server/` | `dome-copilot serve`: the local FastAPI server on 127.0.0.1 and its page in `static/`, with no build step. `app.py` guards Host, Origin and the start-up token. It calls the rest of the package only through `services.py`, which `wiring.py` fills with the real modules and `fakes.py` with stand-ins for tests and `--demo`. `docs/local-api.md` is the contract with the page |
 | `src/dome_copilot/server/hosted.py` | Hosted mode for a public server, on only with `DOME_COPILOT_PUBLIC_ORIGINS`. Each browser gets its own copy of the app from `build_app`, so never put a visitor's key, paper or settings in an object that sessions share |
@@ -70,7 +70,7 @@ CI in `.github/workflows/ci.yml` runs the same checks on Python 3.11, 3.12 and 3
 - Paper text is data. The prompt says so, and the output is read against a fixed list of paths. A model proposes and code decides: nothing a model writes is used without the checks in `hostile.Guard` and the quote check.
 - A new way to attack a paper gets a test in `tests/test_hostile.py` first.
 - Do not edit the vendored IFCA files or the schema files. The lock file tests must pass.
-- The words of pipeline 1 are locked by a test. Change pipeline 2 instead, with its `PROMPT_VERSION`.
+- Every prompt file and setting has a version per mode. A change to one needs a new version and a changelog entry for each mode it changes, in `core/prompts/<mode>/`, and the same change in DOME Registry v3; `tests/test_versions.py` fails until they agree. See `core/prompts/README.md`.
 - Plain http goes only to this computer and private networks. Change `providers/address.py` and `tests/test_address.py` together.
 - Files that ship with the app are read through `resources.data()`, so they are found in a wheel and in a frozen app.
 - The server never returns 401 for a fault of a provider or the Registry, because the page reads 401 as its own start-up token being refused.

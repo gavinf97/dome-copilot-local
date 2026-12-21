@@ -3,7 +3,6 @@ import json
 
 import pytest
 
-from dome_copilot.core import prompts_large
 from dome_copilot.core.fields import NULL_TEXT, PATHS, SECTIONS
 from dome_copilot.entry import PUBLICATION_FIELDS, Invalid, build, validate
 
@@ -12,7 +11,7 @@ from .make_pdf import PAPER, make_pdf
 from .test_publication import FRONT, GOOD, TITLE, playing
 
 MODEL = "qwen3:8b"
-VERSION = prompts_large.PROMPT_VERSION
+VERSION = "large@1.0.0"
 
 
 def answer(path, value, quote=None, page=None, verified=False):

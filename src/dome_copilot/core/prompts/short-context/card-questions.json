@@ -1,0 +1,6 @@
+[
+  "What new model or method do the authors propose, build or train, and what does it predict?",
+  "Which data set was the model trained, validated and tested on?",
+  "How was the model evaluated, with which measures, and which methods was it compared with?",
+  "Which existing tools, models, software or databases does the paper use as input or cite?"
+]

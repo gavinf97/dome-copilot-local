@@ -20,11 +20,12 @@ from typing import Any
 
 import httpx
 
+from .core import modes
 from .core import run as core_run
 from .core.cost import Ledger, now_utc, rate_for
 from .core.details import schema as details_schema
 from .core.errors import RunError
-from .core.mode_short_context import make, prompt_version
+from .core.mode_short_context import make
 from .core.pdf import MAX_CHARACTERS, has_magic, read_paper
 from .core.run import Job
 from .providers import Caller, Provider, Refused, address, caller, new_http_client, provider_for
@@ -37,9 +38,10 @@ MAX_FILE = 20 * 1024 * 1024
 MAX_TOTAL = 200 * 1024 * 1024
 MAX_TEXT = 4 * 1024 * 1024
 MAX_TITLE = 1000
-PIPELINES = ("1", "2", "3")
+# The modes, by id. The pipeline numbers they had before, 1, 2 and 3, are still accepted.
+MODES = modes.IDS
 TASKS = ("answers", "details")
-DEFAULT_PIPELINE = "2"
+DEFAULT_MODE = modes.LARGE.id
 RUN_SECONDS_ENV = "DOME_COPILOT_RUN_SECONDS"
 CALL_SECONDS_ENV = "DOME_COPILOT_CALL_SECONDS"
 MAX_SECONDS = 7 * 24 * 60 * 60
@@ -189,22 +191,29 @@ def _caller(client: httpx.AsyncClient, chosen: Model, call_limit: float) -> Any:
     )
 
 
-def version(pipeline: str = DEFAULT_PIPELINE) -> str:
-    """The prompt version that a run of this pipeline reports in `started`."""
-    return prompt_version(pipeline)
+def mode_of(mode: str) -> str:
+    """The id of a mode named by its id or its old pipeline number."""
+    found = modes.of(mode) if isinstance(mode, str) else None
+    if found is None:
+        raise BadRequest("The mode must be large, small or short-context.")
+    return found.id
+
+
+def version(mode: str = DEFAULT_MODE, task: str = "answers") -> str:
+    """The mode and prompt version that a run reports in `started`, such as large@1.0.0."""
+    return modes.prompt_version(modes.DETAILS if task == "details" else mode_of(mode))
 
 
 def _check(
     pdfs: Sequence[bytes],
     text: str | None,
     title: str | None,
-    pipeline: str,
+    mode: str,
     task: str,
     publication: Any,
     max_cost_usd: Any,
 ) -> None:
-    if pipeline not in PIPELINES:
-        raise BadRequest("The pipeline must be 1, 2 or 3.")
+    mode_of(mode)
     if task not in TASKS:
         raise BadRequest("The task must be answers or details.")
     if not isinstance(publication, bool):
@@ -243,7 +252,7 @@ async def draft(
     pdfs: Sequence[bytes] = (),
     text: str | None = None,
     title: str | None = None,
-    pipeline: str = DEFAULT_PIPELINE,
+    mode: str = DEFAULT_MODE,
     task: str = "answers",
     publication: bool = False,
     known: Mapping[str, str] | None = None,
@@ -255,16 +264,17 @@ async def draft(
 ) -> None:
     """Runs to the end and sends every event to `emit`.
 
-    The first PDF is the paper and the others are supplements. `publication` asks pipelines 2 and 3
-    for the title, authors and identifiers printed in the paper. `known` holds the details of a
-    paper looked up by its identifier, and a warning says when its DOI or title is not on the first
-    pages of the PDF. `max_cost_usd` is a spending limit,
+    The first PDF is the paper and the others are supplements. `mode` is large, small or
+    short-context, or an old pipeline number. `publication` asks the large model and short context
+    modes for the title, authors and identifiers printed in the paper. `known` holds the details
+    of a paper looked up by its identifier, and a warning says when its DOI or title is not on the
+    first pages of the PDF. `max_cost_usd` is a spending limit,
     and it holds only for a model whose price is in models.json; without one the run has no cost.
     A server that runs several drafts passes one `http` client and one `pdf_gate` to all of them,
     so that only one PDF is read at a time. `run_seconds` and `call_seconds` are the longest the
     run and one call may take; time_limits() says what holds when they are not given.
     """
-    _check(pdfs, text, title, pipeline, task, publication, max_cost_usd)
+    _check(pdfs, text, title, mode, task, publication, max_cost_usd)
     try:
         run_limit, call_limit = time_limits(chosen, run_seconds, call_seconds)
     except Refused as refused:
@@ -302,7 +312,7 @@ async def draft(
                 thinking=chosen.thinking,
                 run_seconds=run_limit,
             )
-            await make(job, emit, pipeline).execute()
+            await make(job, emit, mode_of(mode)).execute()
     finally:
         if own_client:
             await client.aclose()
@@ -348,37 +358,39 @@ async def _characters(pdfs: Sequence[bytes], gate: asyncio.Semaphore) -> int | N
     return total
 
 
-async def choose_pipeline(
+async def choose_mode(
     chosen: Model,
-    pipeline: str = DEFAULT_PIPELINE,
+    mode: str = DEFAULT_MODE,
     *,
     pdfs: Sequence[bytes] = (),
     text: str | None = None,
     pdf_gate: asyncio.Semaphore | None = None,
     http: httpx.AsyncClient | None = None,
 ) -> tuple[str, str | None]:
-    """The pipeline that suits this paper in this model, and a sentence when it was changed.
+    """The mode that suits this paper in this model, by id, and a sentence when it was changed.
 
     When the service says how much context the model takes, the paper is measured with
     providers.probe.fits(). A paper that leaves too little room for one long answer is drafted
-    one section at a time with pipeline 1. A paper longer than the model takes is read in passages
-    with pipeline 3. Raises BadRequest, with how many tokens it needs, when not even a call of
-    pipeline 3 fits. Without a known context the pipeline stays as asked.
+    one section at a time, in the small model mode. A paper longer than the model takes is read in
+    passages, in the short context mode. Raises BadRequest, with how many tokens it needs, when not
+    even a call of the short context mode fits. Without a known context the mode stays as asked.
     """
+    mode = mode_of(mode)
     context = await context_of(chosen, http)
     if context is None:
-        return pipeline, None
+        return mode, None
     if text is not None:
         size: int | None = len(text)
     else:
         size = await _characters(pdfs, pdf_gate or asyncio.Semaphore(1))
     if size is None:
-        return pipeline, None  # The run itself says why the paper cannot be read.
+        return mode, None  # The run itself says why the paper cannot be read.
     found = fits(size, context)
     if found.choice == "too_small":
         raise BadRequest(found.message)
-    if found.choice == "pipeline3_passages" and pipeline != "3":
-        return "3", found.message
-    if found.choice == "pipeline1_sections" and pipeline == "2":
-        return "1", found.message
-    return pipeline, None
+    short, small = modes.SHORT_CONTEXT.id, modes.SMALL.id
+    if found.choice == short and mode != short:
+        return short, found.message
+    if found.choice == small and mode == modes.LARGE.id:
+        return small, found.message
+    return mode, None

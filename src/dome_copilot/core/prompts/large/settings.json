@@ -1,0 +1,10 @@
+{
+  "strict_check": true,
+  "all_tokens": 10000,
+  "least_all": 6000,
+  "review_tokens": 5000,
+  "least_review": 1500,
+  "max_changes": 21,
+  "max_notes": 10,
+  "max_reason": 240
+}

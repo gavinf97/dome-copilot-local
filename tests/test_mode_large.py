@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from dome_copilot.core import hostile, mode_large, parse, prompts, prompts_large
+from dome_copilot.core import hostile, mode_large, parse, prompts_large
 from dome_copilot.core.cost import now_utc, rate_for
 from dome_copilot.core.fields import NULL_TEXT, PATHS, SECTIONS
 from dome_copilot.draft import BadRequest
@@ -13,7 +13,6 @@ from .conftest import of, own
 from .fake_provider import GATE, FakeProvider, good_answers, openai_reply
 from .make_pdf import CANARY_SENTENCE, hiding
 
-PIPELINE_1 = "4a4c6ce7b634dd5242d7436b90aac6531e5beb6cc06ed60b7910f8bb731b617f"
 REVIEW = "Another step has filled the form"
 ALL = "Fill every field."
 REAL = "The area under the curve on the test set was 0.91."
@@ -35,7 +34,7 @@ def all_answers():
 
 
 def playing(fake, review=None, whole=None):
-    """Answers the calls of pipeline 2. `review` and `whole` may be a dict or raw text."""
+    """Answers the calls of the large model mode. `review` and `whole` may be a dict or raw text."""
 
     def text(value):
         return value if isinstance(value, str) else json.dumps(value)
@@ -60,19 +59,10 @@ def answers_of(events):
     return {e["path"]: e for e in of(events, "answer")}
 
 
-def test_the_words_of_pipeline_1_have_not_changed():
-    import hashlib
-
-    words = prompts.system_prompt() + prompts.gate_task()
-    words += "".join(prompts.section_task(s) for s in SECTIONS)
-    assert prompts.PROMPT_VERSION == "ifca-e157c7b/w3"
-    assert hashlib.sha256(words.encode()).hexdigest() == PIPELINE_1
-
-
 def test_a_whole_run(service2, fake):
     playing(fake)
     events = service2.run()
-    assert of(events, "started")[0]["promptVersion"] == prompts_large.PROMPT_VERSION
+    assert of(events, "started")[0]["promptVersion"] == "large@1.0.0"
     stages = [e["stage"] for e in of(events, "stage")]
     assert stages == ["reading", "checking", "drafting", "reviewing"]
     assert [e["path"] for e in of(events, "answer")] == list(PATHS)
@@ -81,23 +71,25 @@ def test_a_whole_run(service2, fake):
     assert kinds(fake) == ["other", "all", "review"]
 
 
-def test_pipeline_1_is_still_there(service2, service, fake):
-    events = service2.run(pipeline="1")
-    assert of(events, "started")[0]["promptVersion"] == prompts.PROMPT_VERSION
+def test_the_small_model_mode_can_be_chosen(service2, service, fake):
+    events = service2.run(mode="small")
+    assert of(events, "started")[0]["promptVersion"] == "small@1.0.0"
     assert kinds(fake) == ["other"] * 5
-    assert of(service.run(), "started")[0]["promptVersion"] == prompts.PROMPT_VERSION
+    assert of(service.run(), "started")[0]["promptVersion"] == "small@1.0.0"
+    assert of(service2.run(mode="1"), "started")[0]["promptVersion"] == "small@1.0.0"
 
 
 def test_details_stay_as_they_are(service2, fake):
     events = service2.run(task="details")
-    assert of(events, "started")[0]["promptVersion"] == prompts.PROMPT_VERSION
+    assert of(events, "started")[0]["promptVersion"] == "details@1.0.0"
     assert of(events, "detail")
     assert events[-1]["type"] == "done"
 
 
-def test_an_unknown_pipeline_is_refused(service):
-    with pytest.raises(BadRequest):
-        service.run(pipeline="4")
+def test_an_unknown_mode_is_refused(service):
+    for mode in ("4", "medium"):
+        with pytest.raises(BadRequest):
+            service.run(mode=mode)
 
 
 def test_the_paper_and_the_questions_come_first_in_every_call(service2, fake):

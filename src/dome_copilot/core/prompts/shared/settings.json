@@ -1,0 +1,19 @@
+{
+  "parallel_sections": 2,
+  "busy_waits": [
+    30,
+    45,
+    60
+  ],
+  "gate_tokens": 4000,
+  "section_tokens": 12000,
+  "short_section": 4000,
+  "thinking_extra": 12000,
+  "least_gate": 500,
+  "least_section": 4000,
+  "least_short": 2000,
+  "long_paper": 60000,
+  "paper_start": 30000,
+  "room": 2000,
+  "max_notes": 20
+}

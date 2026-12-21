@@ -156,23 +156,23 @@ def test_tuned_profiles():
 @pytest.mark.parametrize(
     ("chars", "context", "choice"),
     [
-        (60_000, 128_000, "mode_large"),
-        (60_000, 37_000, "mode_large"),
-        (60_000, 30_000, "pipeline1_sections"),
-        (60_000, 16_000, "pipeline3_passages"),
-        (60_000, 11_008, "pipeline3_passages"),  # AI4EOSC's Mistral model, December 2026
+        (60_000, 128_000, "large"),
+        (60_000, 37_000, "large"),
+        (60_000, 30_000, "small"),
+        (60_000, 16_000, "short-context"),
+        (60_000, 11_008, "short-context"),  # AI4EOSC's Mistral model, December 2026
         (60_000, 8_192, "too_small"),
         (60_000, 4_096, "too_small"),
-        (300_000, 128_000, "mode_large"),
-        (300_000, 110_000, "pipeline1_sections"),
-        (300_000, 32_000, "pipeline3_passages"),
+        (300_000, 128_000, "large"),
+        (300_000, 110_000, "small"),
+        (300_000, 32_000, "short-context"),
         (60_000, None, "unknown"),
     ],
 )
 def test_fits(chars, context, choice):
     found = fits(chars, context)
     assert found.choice == choice
-    assert found.needed_sections < found.needed_pipeline2
+    assert found.needed_sections < found.needed_whole
     assert "—" not in found.message
 
 
@@ -183,13 +183,13 @@ def test_fits_says_the_numbers_when_too_small():
 
 
 def test_fits_edges():
-    whole = fits(60_000, None).needed_pipeline2
-    assert fits(60_000, whole).choice == "mode_large"
-    assert fits(60_000, whole - 1).choice == "pipeline1_sections"
+    whole = fits(60_000, None).needed_whole
+    assert fits(60_000, whole).choice == "large"
+    assert fits(60_000, whole - 1).choice == "small"
     sections = fits(60_000, None).needed_sections
-    assert fits(60_000, sections - 1).choice == "pipeline3_passages"
+    assert fits(60_000, sections - 1).choice == "short-context"
     assert fits(60_000, 9_982).choice == "too_small"
-    assert fits(60_000, 9_983).choice == "pipeline3_passages"
+    assert fits(60_000, 9_983).choice == "short-context"
     assert fits(-5, None).needed_sections > 0
 
 

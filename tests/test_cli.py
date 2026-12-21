@@ -79,8 +79,12 @@ def test_a_run_saves_the_entry_evidence_and_events(fake, files, capsys):
     assert CANARY_SENTENCE not in err
 
 
-def test_pipeline_1_and_thinking_can_be_chosen(fake, files):
-    assert run(fake, files, "--pipeline", "1", "--thinking") == 0
+def test_the_small_model_mode_and_thinking_can_be_chosen(fake, files):
+    assert run(fake, files, "--mode", "small", "--thinking") == 0
+
+
+def test_the_old_pipeline_option_still_works(fake, files):
+    assert run(fake, files, "--pipeline", "1") == 0
     assert json.loads((files / "entry.json").read_text())["isAiGenerated"] is True
     assert not (files / "evidence.json").exists()
 
@@ -204,7 +208,7 @@ def test_serve_passes_its_options_on(monkeypatch, capsys):
 
 def test_a_run_can_name_a_provider_from_the_list(fake, files, monkeypatch):
     base = ["run", str(files / "paper.pdf"), "--model", "m-1", "--out", str(files / "e.json")]
-    assert main([*base, "--provider", "ollama", "--base-url", fake.url, "--pipeline", "1"]) == 0
+    assert main([*base, "--provider", "ollama", "--base-url", fake.url, "--mode", "small"]) == 0
     chats = [r for r in fake.requests if r["path"] == "/api/chat"]
     assert chats
     assert all("Authorization" not in r["headers"] for r in chats)
@@ -212,7 +216,7 @@ def test_a_run_can_name_a_provider_from_the_list(fake, files, monkeypatch):
     fake.requests.clear()
     monkeypatch.setenv("DOME_COPILOT_KEY_LMSTUDIO", KEY)
     code = main(
-        [*base, "--provider", "lmstudio", "--base-url", f"{fake.url}/v1", "--pipeline", "1"]
+        [*base, "--provider", "lmstudio", "--base-url", f"{fake.url}/v1", "--mode", "small"]
     )
     assert code == 0
     assert {r["headers"]["Authorization"] for r in fake.requests} == {f"Bearer {KEY}"}

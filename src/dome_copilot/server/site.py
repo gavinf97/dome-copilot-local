@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..core import modes
 from ..resources import data
 
 PAGES = data("server", "pages")
@@ -58,6 +59,95 @@ LOGOS = {
     "Ubuntu and Debian": ("ubuntu", "debian"),
     "Other Linux": ("tux",),
 }
+# What each mode suits and its steps, for the How it works page. The prompts README says the same.
+MODE_ICONS = {"large": "publication", "small": "filter", "short-context": "search"}
+MODE_SUITS = {
+    "large": "The usual choice, for online models such as DeepSeek, GPT, Claude, Gemini, GLM or "
+    "Mistral Large.",
+    "small": "For weaker models that can still take the whole paper, such as one on a laptop.",
+    "short-context": "For models with a small input limit, such as the AI4EOSC model, which takes "
+    "11,008 tokens.",
+}
+MODE_STEPS = {
+    "large": (
+        "Copilot reads the text of the paper and its supplements.",
+        "One call checks that the paper builds or tests a machine learning model, with a strict "
+        "check that turns away reviews, protocols and papers that only mention machine learning.",
+        "One call drafts all 21 answers from the whole paper, each with a quote. If that call "
+        "fails, Copilot asks for one DOME area at a time instead.",
+        "A final check reads all the answers against the paper. It may change an answer, but only "
+        "with a quote that is found in the paper.",
+        "Copilot looks for every quote in the paper and marks the ones it cannot find.",
+    ),
+    "small": (
+        "Copilot reads the text of the paper and its supplements.",
+        "One call checks that the paper uses machine learning. A blank or broken reply is asked "
+        "again, never read as no.",
+        "One call for each DOME area, Data, Optimisation, Model and Evaluation, two at a time. "
+        "Each call holds the whole paper and asks for that area only, so each reply is short.",
+        "There is no end check. An area that fails leaves the others drafted.",
+        "Copilot looks for every quote in the paper and marks the ones it cannot find.",
+    ),
+    "short-context": (
+        "Copilot reads the text of the paper and cuts it into passages of about 4,000 characters.",
+        "It indexes the passages by meaning, with the provider's embedding model, and by their "
+        "words. With no embedding model it uses their words alone.",
+        "One call writes a short card of the paper's own work: what its model does, its data, how "
+        "it was tested, and the tools it only uses or cites. This call is also the machine "
+        "learning check.",
+        "For each of the 21 answers, Copilot gives the model the passages closest to the question, "
+        "best first, as many as fit and up to 8, with the card. Two answers are asked at a time.",
+        "A blank reply means the provider is busy, so Copilot waits 30, 45 and then 60 seconds and "
+        "asks again. If three answers in a row get no reply, the run stops and keeps the drafts "
+        "so far.",
+        "There is no end check. Copilot looks for every quote in the paper and marks the ones it "
+        "cannot find.",
+    ),
+}
+
+
+def _modes() -> str:
+    """The modes on the How it works page: a card for each, then its steps and its prompt files."""
+    cards = "".join(
+        f'<a class="info-card mode-card" href="#{m.id}"><h3><span class="chip">'
+        f"{_icon(MODE_ICONS[m.id])}</span>{m.label}</h3><p>{_words(MODE_SUITS[m.id])}</p></a>"
+        for m in modes.MODES
+    )
+    found = [
+        '<section class="band"><div class="band-inner">'
+        f'<h2><span class="badge">{_icon("cogs")}</span>Three ways to draft</h2>'
+        "<p>Choose the way that suits your model under Edit how Copilot drafts. Copilot changes "
+        "it for you when a paper is too long for the model.</p>"
+        f'<div class="cards">{cards}</div></div></section>'
+    ]
+    for m in modes.MODES:
+        version = modes.version(m.id)
+        tag = f"{REPOSITORY}/tree/prompts-{m.id}-{version}/src/dome_copilot/core/prompts"
+        files = f"{REPOSITORY}/blob/prompts-{m.id}-{version}/src/dome_copilot/core/prompts/{m.id}"
+        steps = "".join(f"<li>{_words(step)}</li>" for step in MODE_STEPS[m.id])
+        links = (
+            ("Its prompt files", f"{tag}/{m.id}"),
+            ("The prompt files of every mode", f"{tag}/shared"),
+            ("Its settings", f"{files}/settings.json"),
+            ("What changed in each version", f"{files}/CHANGELOG.md"),
+        )
+        items = "".join(
+            f'<li><a href="{href}" target="_blank" rel="noopener">{label}'
+            f"{_icon('external-link-alt')}"
+            '<span class="visually-hidden"> (opens in a new tab)</span></a></li>'
+            for label, href in links
+        )
+        found.append(
+            f'<section class="band mode-band" id="{m.id}"><div class="band-inner">'
+            f'<h2><span class="badge">{_icon(MODE_ICONS[m.id])}</span>{m.label}</h2>'
+            f'<p class="mode-version">Prompts version {version}</p>'
+            f"<p>{_words(MODE_SUITS[m.id])}</p>"
+            f'<ol class="mode-steps">{steps}</ol>'
+            f'<ul class="mode-links">{items}</ul></div></section>'
+        )
+    return "".join(found)
+
+
 # The sidebar of the About section, in order.
 ABOUT = (
     Page("/about", "overview", "Overview", "bullseye", "What DOME Copilot is and who makes it."),
@@ -276,8 +366,10 @@ def pages(providers: int, offered: list[Program]) -> dict[str, str]:
         text = PAGES.joinpath(f"{page.file}.html").read_text(encoding="utf-8")
         if page is not HOME:
             text = text.replace("<h1>", f'<h1 class="titled is-orange">{_icon(page.icon)}', 1)
-        return text.replace("{{providers}}", str(providers)).replace(
-            "{{programs}}", _offers(offered)
+        return (
+            text.replace("{{providers}}", str(providers))
+            .replace("{{programs}}", _offers(offered))
+            .replace("{{modes}}", _modes())
         )
 
     home = f'<main id="main">{words(HOME)}</main>'

@@ -174,16 +174,27 @@ def test_cancel_with_nothing_running(client):
     assert response.json() == {"cancelled": False}
 
 
-@pytest.mark.parametrize("pipeline", ["1", "2", "3"])
-def test_every_pipeline_is_accepted(client, services, pipeline):
+@pytest.mark.parametrize(
+    ("field", "value", "mode"),
+    [
+        ("mode", "large", "large"),
+        ("mode", "small", "small"),
+        ("mode", "short-context", "short-context"),
+        # The pipeline numbers of older pages still work.
+        ("pipeline", "2", "large"),
+        ("pipeline", "1", "small"),
+        ("pipeline", "3", "short-context"),
+    ],
+)
+def test_every_mode_is_accepted(client, services, field, value, mode):
     files = [("pdf", ("paper.pdf", pdf(), "application/pdf"))]
-    response = client.post("/api/runs", data=FORM | {"pipeline": pipeline}, files=files)
+    response = client.post("/api/runs", data=FORM | {field: value}, files=files)
     stream = events(response)
     check_shape(stream)
-    assert any(e["type"] == "review" for e in stream) is (pipeline != "1")
-    assert any(e.get("stage") == "indexing" for e in stream) is (pipeline == "3")
-    bad = client.post("/api/runs", data=FORM | {"pipeline": "4"}, files=files)
-    assert bad.status_code == 400
+    assert any(e["type"] == "review" for e in stream) is (mode != "small")
+    assert any(e.get("stage") == "indexing" for e in stream) is (mode == "short-context")
+    for bad in ({"pipeline": "4"}, {"mode": "medium"}):
+        assert client.post("/api/runs", data=FORM | bad, files=files).status_code == 400
 
 
 def test_two_starts_at_once_give_one_run_and_one_409(services, store):

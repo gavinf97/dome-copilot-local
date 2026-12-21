@@ -430,7 +430,7 @@ def test_lists_the_catalogue():
 def test_drafts_with_a_local_model(fake, pdf_file):
     found = run(
         tools.draft_with_model(
-            [str(pdf_file)], f"{fake.url}/v1/chat/completions", "qwen3:8b", pipeline="1"
+            [str(pdf_file)], f"{fake.url}/v1/chat/completions", "qwen3:8b", mode="small"
         )
     )
     assert found["finished"] is True
@@ -460,7 +460,7 @@ def test_the_key_comes_from_the_environment_and_is_never_returned(fake, pdf_file
         ({"key_env": "sk-a-real-key-by-mistake"}, "name of an environment variable"),
         ({"pdf_paths": []}, "1 to 10 PDFs"),
         ({"base_url": "http://8.8.8.8/v1"}, "use https"),
-        ({"pipeline": "4"}, "pipeline"),
+        ({"mode": "4"}, "mode"),
         ({"max_cost_usd": float("nan")}, "number of dollars"),
     ],
 )
@@ -478,7 +478,7 @@ def test_draft_with_model_refuses_before_any_call(fake, pdf_file, over, words):
 
 def test_drafts_with_ollama_by_its_id(fake, pdf_file):
     found = run(
-        tools.draft_with_model([str(pdf_file)], fake.url, "m-1", pipeline="1", provider="ollama")
+        tools.draft_with_model([str(pdf_file)], fake.url, "m-1", mode="small", provider="ollama")
     )
     assert found["finished"] is True
     assert any(r["path"] == "/api/chat" for r in fake.requests)

@@ -1,0 +1,15 @@
+{
+  "yes_no": "not_reported",
+  "integer": "1200",
+  "text": "a short phrase",
+  "text_list": [
+    "one thing",
+    "another"
+  ],
+  "url_list": [
+    "https://example.org/data"
+  ],
+  "licence_list": [
+    "CC-BY-4.0"
+  ]
+}

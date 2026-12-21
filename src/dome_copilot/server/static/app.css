@@ -1004,6 +1004,22 @@ select.input {
   color: var(--dome-muted);
 }
 
+/* A link to how a mode drafts, at the end of its choice. */
+.mode-about {
+  margin-left: auto;
+  padding-left: var(--space-2);
+  flex: none;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+/* The mode and prompt version of a run, under its count. */
+.run-mode {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--dome-muted);
+}
+
 .choice-tag {
   margin-left: var(--space-1);
   padding: 2px var(--space-2);

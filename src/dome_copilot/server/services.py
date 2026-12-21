@@ -89,7 +89,8 @@ class RunRequest:
 
     run_id: str
     choice: ModelChoice
-    pipeline: str = "2"
+    # How Copilot drafts: large, small or short-context.
+    mode: str = "large"
     pdfs: list[bytes] = field(default_factory=list, repr=False)
     text: str | None = field(default=None, repr=False)
     title: str | None = None

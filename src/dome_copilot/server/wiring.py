@@ -246,9 +246,9 @@ class RealServices:
             # When the service says how much context the model takes, the paper is measured
             # first, and a paper that would not leave room for all answers at once is drafted
             # one section at a time. One that does not fit at all is refused with its size.
-            pipeline, note = await library.choose_pipeline(
+            mode, note = await library.choose_mode(
                 chosen,
-                request.pipeline,
+                request.mode,
                 pdfs=request.pdfs,
                 text=request.text,
                 pdf_gate=self._pdf_gate,
@@ -261,7 +261,7 @@ class RealServices:
                 pdfs=request.pdfs,
                 text=request.text,
                 title=request.title,
-                pipeline=pipeline,
+                mode=mode,
                 publication=request.publication is None,
                 known=request.publication if request.pdfs else None,
                 pdf_gate=self._pdf_gate,

@@ -195,19 +195,19 @@ def test_a_probe_gives_the_context_within_the_limit_and_the_run_asks_the_way_tha
     assert found.message == "m-1 answered with a JSON schema."
 
 
-def ollama_run(fake, pipeline="2", cap=None):
+def ollama_run(fake, mode="large", cap=None):
     events = []
 
     async def emit(event):
         events.append(event)
 
     choice = ModelChoice("ollama", "m-1", fake.url, cap=cap)
-    asyncio.run(RealServices().start_run(RunRequest("r1", choice, pipeline, [paper()]), emit))
+    asyncio.run(RealServices().start_run(RunRequest("r1", choice, mode, [paper()]), emit))
     return events
 
 
 def test_a_paper_that_fits_runs_as_asked_through_the_native_ollama_api(fake):
-    events = ollama_run(fake, "1")
+    events = ollama_run(fake, "small")
     assert events[-1]["type"] == "done", events[-1]
     chats = [r for r in fake.requests if r["path"] == "/api/chat"]
     assert chats
@@ -223,7 +223,7 @@ def test_a_paper_with_little_room_is_drafted_one_section_at_a_time(fake):
     assert notes[0]["fatal"] is False
     assert "one section at a time" in notes[0]["message"]
     started = next(e for e in events if e["type"] == "started")
-    assert started["promptVersion"] == library_version("1")
+    assert started["promptVersion"] == library_version("small")
     assert events[-1]["type"] == "done", events[-1]
 
 
@@ -239,13 +239,13 @@ def test_a_paper_longer_than_the_model_takes_is_read_in_passages(fake):
         events.append(event)
 
     choice = ModelChoice("custom", "m-1", fake.url, KEY)
-    request = RunRequest("r1", choice, "2", [], text=text)
+    request = RunRequest("r1", choice, "large", [], text=text)
     asyncio.run(RealServices().start_run(request, emit))
     notes = [e for e in events if e["type"] == "error"]
     assert notes[0]["fatal"] is False
     assert "passages" in notes[0]["message"]
     started = next(e for e in events if e["type"] == "started")
-    assert started["promptVersion"] == library_version("3")
+    assert started["promptVersion"] == library_version("short-context")
     stages = [e["stage"] for e in events if e["type"] == "stage"]
     assert stages[:2] == ["reading", "indexing"]
     assert not any(r["path"].endswith("/embeddings") for r in fake.requests)

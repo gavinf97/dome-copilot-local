@@ -1,0 +1,23 @@
+Read the paper data and write a short card of the paper's own work. Later steps answer each
+question from a few passages of the paper, and the card tells them which model is the paper's own.
+The paper data holds the first pages of the paper and some passages from the rest.
+
+{{ preprocessing }}
+Put that answer in isMachineLearning, as true or false, with one short sentence in reason.
+
+* task: what the paper's own model predicts or does, in one sentence.
+* ownModels: the short names of the models or methods that the authors built or trained in this
+  paper, as the paper names them. A method with no name is described in a few words.
+* data: the data that the paper's own model was trained and tested on, in one sentence.
+* evaluation: how the paper's own model was evaluated, in one sentence.
+* usedOrCitedOnly: the models, tools and databases that the paper only uses as input, compares
+  against or cites, each with its short name and how the paper uses it. For example, a paper that
+  predicts binding sites from structures made by a structure prediction tool lists that tool here,
+  with the use "predicts the input structures". The paper's own models are never listed here.
+* Leave a field "" or [] when the paper data does not say.
+* Use only the paper data, and do not copy more than a few words of it.
+{{ publication }}
+{{ reminder }}
+
+Return one json object in this form, and nothing else. The values are examples:
+{{ example }}

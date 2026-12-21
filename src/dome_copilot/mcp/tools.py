@@ -454,14 +454,16 @@ async def draft_with_model(
     base_url: str,
     model: str,
     key_env: str = "",
-    pipeline: str = drafting.DEFAULT_PIPELINE,
+    mode: str = drafting.DEFAULT_MODE,
     max_cost_usd: float | None = None,
     publication: Mapping[str, Any] | None = None,
     provider: str = "",
 ) -> dict[str, Any]:
-    """Runs the Copilot pipeline on the PDFs with the chosen model and builds the entry.
+    """Runs Copilot on the PDFs with the chosen model and builds the entry.
 
     `provider` is an id from list_providers, such as ollama, and then base_url may be empty.
+    `mode` is how Copilot drafts: large for most online models, small for a weaker model that can
+    take the whole paper, short-context for a model with a small input limit.
     """
     if not isinstance(pdf_paths, list) or not pdf_paths or len(pdf_paths) > MAX_FILES:
         raise ToolError("Give the paths of 1 to 10 PDFs, the paper first.")
@@ -493,7 +495,7 @@ async def draft_with_model(
         events.append(event)
 
     try:
-        await drafting.draft(chosen, emit, pdfs=pdfs, pipeline=pipeline, max_cost_usd=max_cost_usd)
+        await drafting.draft(chosen, emit, pdfs=pdfs, mode=mode, max_cost_usd=max_cost_usd)
     except drafting.BadRequest as bad:
         raise ToolError(bad.message) from None
     errors = [

@@ -72,6 +72,7 @@ def test_a_key_from_the_environment_is_used_and_not_shown(client, monkeypatch):
         {"keys": "sk-plain"},
         {"baseUrl": "ftp://example.org"},
         {"pipeline": "4"},
+        {"mode": "medium"},
         {"noticeSeen": "yes"},
     ],
 )
