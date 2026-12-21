@@ -331,7 +331,14 @@ class Run:
         waits = iter(BUSY_WAITS)
         suffix = ""
         while True:
-            result = await self._ask(task + suffix, schema, wanted, least, paper)
+            try:
+                result = await self._ask(task + suffix, schema, wanted, least, paper)
+            except RunError as error:
+                # The line that asks again can take a paper that only just fitted past the limit
+                # of the model. Then this part has no usable answer, and the rest goes on.
+                if not suffix or error.code != "too_long":
+                    raise
+                break
             if result.declined:
                 raise RunError(
                     "internal", "The model declined to answer, please try another model."
