@@ -90,7 +90,8 @@ jobs:
             if curl -fsS http://127.0.0.1:18765/health > /dev/null 2>&1; then break; fi
             sleep 1
           done
-          curl -fsS http://127.0.0.1:18765/ | grep -q 'id="screen-setup"'
+          curl -fsS http://127.0.0.1:18765/use | grep -q 'id="screen-setup"'
+          curl -fsS http://127.0.0.1:18765/ | grep -q 'class="navbar"'
           kill $!
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "app-${{ matrix.name }}", path: out/*, if-no-files-found: error }
