@@ -29,7 +29,7 @@ def test_a_local_model_with_no_key_drafts_all_answers(fake):
     assert events[-1] == {"type": "done", "answers": len(PATHS)}
     started = of(events, "started")[0]
     assert started["model"] == "qwen3:8b"
-    assert started["promptVersion"] == "large@1.0.0" == version()
+    assert started["promptVersion"] == "large@1.1.0" == version()
     answers = of(events, "answer")
     assert [a["path"] for a in answers] == list(PATHS)
     assert all(set(a) == ANSWER_KEYS for a in answers)

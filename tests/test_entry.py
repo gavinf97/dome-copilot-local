@@ -11,7 +11,7 @@ from .make_pdf import PAPER, make_pdf
 from .test_publication import FRONT, GOOD, TITLE, playing
 
 MODEL = "qwen3:8b"
-VERSION = "large@1.0.0"
+VERSION = "large@1.1.0"
 
 
 def answer(path, value, quote=None, page=None, verified=False):

@@ -10,3 +10,5 @@
   penalty, pruning or early stopping. Cleaning, cropping or choosing data is not.
 * Read the whole paper, with tables, legends, methods and supplementary parts, before you say that
   it gives no information.
+* Put each link, URL, DOI or accession on its own line, as its own bullet or nested bullet, with
+  its name or what it holds. Never put two links on one line or in one sentence.

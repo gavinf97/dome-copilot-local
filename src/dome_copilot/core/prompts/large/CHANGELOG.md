@@ -1,5 +1,11 @@
 # Large model mode
 
+## 1.1.0
+
+21 December 2026.
+
+- Each link, URL, DOI or accession goes on its own line, as its own bullet, never two on one line.
+
 ## 1.0.0
 
 21 December 2026. Before, pipeline 2, prompt version ifca-e157c7b/p2.5.
