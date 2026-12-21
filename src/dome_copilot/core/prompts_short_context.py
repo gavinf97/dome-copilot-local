@@ -11,7 +11,7 @@ import secrets
 from functools import lru_cache
 from typing import Any
 
-from . import prompts, prompts2
+from . import prompts, prompts_large
 from .fields import NULL_TEXT, PATHS, SECTIONS
 from .retrieve import QUERY_PREFIX
 
@@ -60,7 +60,7 @@ FIELD_WORDS = {
 # of the answers and quotes, or adds a note of low confidence. Kinds of the contract only.
 KINDS = ("other_model", "wrong", "unsupported", "contradiction", "repeated", "wrong_field")
 ACTIONS = ("keep", "clear", "repair", "flag")
-REMINDER = prompts2.REMINDER
+REMINDER = prompts_large.REMINDER
 
 # What the card is written from, besides the first pages.
 CARD_QUERIES = (
@@ -236,7 +236,7 @@ def card_task(publication: bool) -> str:
         example["publication"] = dict.fromkeys(
             ("title", "authors", "year", "doi", "pmid", "pmcid"), ""
         )
-        extra = f"\n{prompts2.PUBLICATION_FIELDS}\n"
+        extra = f"\n{prompts_large.PUBLICATION_FIELDS}\n"
     return _CARD.format(
         preprocessing=prompts.preprocessing(),
         publication=extra,
@@ -259,7 +259,7 @@ def card_schema(publication: bool) -> dict[str, Any]:
         "usedOrCitedOnly": {"type": "array", "items": used},
     }
     if publication:
-        properties["publication"] = prompts2.gate_schema()["properties"]["publication"]
+        properties["publication"] = prompts_large.gate_schema()["properties"]["publication"]
     return prompts.object_schema(properties)
 
 

@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from dome_copilot.core import hostile, parse, pipeline2, prompts, prompts2
+from dome_copilot.core import hostile, mode_large, parse, prompts, prompts_large
 from dome_copilot.core.cost import now_utc, rate_for
 from dome_copilot.core.fields import NULL_TEXT, PATHS, SECTIONS
 from dome_copilot.draft import BadRequest
@@ -72,7 +72,7 @@ def test_the_words_of_pipeline_1_have_not_changed():
 def test_a_whole_run(service2, fake):
     playing(fake)
     events = service2.run()
-    assert of(events, "started")[0]["promptVersion"] == prompts2.PROMPT_VERSION
+    assert of(events, "started")[0]["promptVersion"] == prompts_large.PROMPT_VERSION
     stages = [e["stage"] for e in of(events, "stage")]
     assert stages == ["reading", "checking", "drafting", "reviewing"]
     assert [e["path"] for e in of(events, "answer")] == list(PATHS)
@@ -106,10 +106,10 @@ def test_the_paper_and_the_questions_come_first_in_every_call(service2, fake):
     tasks = [FakeProvider.task(r) for r in fake.requests]
     start = tasks[0].index("=== END PAPER DATA")
     assert len({t[:start] for t in tasks}) == 1
-    questions = prompts2.all_questions()
+    questions = prompts_large.all_questions()
     assert tasks[1].index(questions) == tasks[2].index(questions)
     for task in tasks[1:]:
-        assert task.index("=== END PAPER DATA") < task.index(prompts2.REMINDER)
+        assert task.index("=== END PAPER DATA") < task.index(prompts_large.REMINDER)
 
 
 def test_a_change_with_a_real_quote_is_used(service2, fake):
@@ -181,7 +181,7 @@ def test_notes_are_passed_on_and_dropped_for_changed_answers(service2, fake):
 
 def test_a_reason_copied_from_the_example_is_left_out(service2, fake):
     notes = [
-        {"paths": ["dataset/splits"], "kind": "repeated", "reason": prompts2.EXAMPLE_REASON},
+        {"paths": ["dataset/splits"], "kind": "repeated", "reason": prompts_large.EXAMPLE_REASON},
         {"paths": ["model/output"], "kind": "repeated", "reason": "One short sentence says it."},
     ]
     playing(fake, {"changes": [], "notes": notes})
@@ -228,14 +228,14 @@ def test_a_review_that_fails_costs_no_answer(service2, fake, review):
     ],
 )
 def test_odd_reviews_are_read_safely(review):
-    changes, notes = pipeline2.read_review(json.dumps(review))
+    changes, notes = mode_large.read_review(json.dumps(review))
     assert len(changes) <= 1
     assert notes == []
 
 
 def test_a_path_changes_once():
     rows = [change("model/output", str(i)) for i in range(100)]
-    changes, _ = pipeline2.read_review(json.dumps({"changes": rows, "notes": []}))
+    changes, _ = mode_large.read_review(json.dumps({"changes": rows, "notes": []}))
     assert [c.answer.value for c in changes] == ["0"]
 
 
@@ -272,7 +272,7 @@ def test_the_cost_limit_holds_and_keeps_the_drafts(service2, fake):
 
     rate = rate_for("deepseek-flash", now_utc())
     # Room for the check and the big call, and not for the review.
-    limit = rate.cost(20_000, 0, 200) + rate.cost(28_000, 0, pipeline2.LEAST_ALL)
+    limit = rate.cost(20_000, 0, 200) + rate.cost(28_000, 0, mode_large.LEAST_ALL)
     fake.script = script
     events = service2.run(maxCostUsd=limit)
     assert events[-1] == {"type": "done", "answers": 21}
@@ -317,7 +317,7 @@ def test_own_keys_use_it_too(service2, fake, host):
 
 def test_reasons_are_bounded():
     row = change("model/output", "x", reason="y" * 5000)
-    changes, _ = pipeline2.read_review(json.dumps({"changes": [row]}))
-    assert len(changes[0].reason) == pipeline2.MAX_REASON
+    changes, _ = mode_large.read_review(json.dumps({"changes": [row]}))
+    assert len(changes[0].reason) == mode_large.MAX_REASON
     assert isinstance(changes[0].answer, parse.Answer)
     assert hostile.LINK.search(changes[0].reason) is None

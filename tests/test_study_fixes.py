@@ -6,7 +6,15 @@ large models only, and passages fill the room best first.
 
 import json
 
-from dome_copilot.core import parse, pipeline2, pipeline3, prompts, prompts2, prompts3, run
+from dome_copilot.core import (
+    mode_large,
+    mode_short_context,
+    parse,
+    prompts,
+    prompts_large,
+    prompts_short_context,
+    run,
+)
 from dome_copilot.core.fields import NULL_TEXT, PATHS
 from dome_copilot.core.retrieve import Index
 
@@ -37,22 +45,22 @@ def test_every_pipeline_asks_for_markdown_lists():
     assert "Entry" not in prompts.SAMPLE
     for schema in (
         prompts.section_schema("dataset"),
-        prompts2.draft_all_schema(),
-        prompts3.field_schema("dataset/splits"),
+        prompts_large.draft_all_schema(),
+        prompts_short_context.field_schema("dataset/splits"),
     ):
         assert json.dumps(prompts.LINES) in json.dumps(schema)
-    assert prompts.SAMPLE in prompts2.draft_all_task()
-    assert prompts.SAMPLE in prompts3.field_task("dataset/splits", "")
+    assert prompts.SAMPLE in prompts_large.draft_all_task()
+    assert prompts.SAMPLE in prompts_short_context.field_task("dataset/splits", "")
 
 
 def test_the_strict_check_is_for_large_models_only():
     assert STRICT in prompts.gate_task(True)
     assert STRICT not in prompts.gate_task()
-    assert STRICT in prompts2.gate_task(True)
+    assert STRICT in prompts_large.gate_task(True)
     assert run.Run.STRICT_GATE is False
-    assert pipeline2.Run2.STRICT_GATE is True
-    assert pipeline3.Run3.STRICT_GATE is False
-    assert STRICT not in prompts3.card_task(False)
+    assert mode_large.Run2.STRICT_GATE is True
+    assert mode_short_context.Run3.STRICT_GATE is False
+    assert STRICT not in prompts_short_context.card_task(False)
 
 
 def test_passages_fill_the_room_best_first():
@@ -70,4 +78,4 @@ def test_passages_fill_the_room_best_first():
 
 
 def test_every_field_has_its_words():
-    assert set(prompts3.FIELD_WORDS) == set(PATHS)
+    assert set(prompts_short_context.FIELD_WORDS) == set(PATHS)

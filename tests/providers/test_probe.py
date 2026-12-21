@@ -1,6 +1,6 @@
 import pytest
 
-from dome_copilot.core import pipeline3
+from dome_copilot.core import mode_short_context
 from dome_copilot.providers import probe as probe_module
 from dome_copilot.providers.caller import Provider
 from dome_copilot.providers.catalog import load
@@ -156,14 +156,14 @@ def test_tuned_profiles():
 @pytest.mark.parametrize(
     ("chars", "context", "choice"),
     [
-        (60_000, 128_000, "pipeline2"),
-        (60_000, 37_000, "pipeline2"),
+        (60_000, 128_000, "mode_large"),
+        (60_000, 37_000, "mode_large"),
         (60_000, 30_000, "pipeline1_sections"),
         (60_000, 16_000, "pipeline3_passages"),
         (60_000, 11_008, "pipeline3_passages"),  # AI4EOSC's Mistral model, December 2026
         (60_000, 8_192, "too_small"),
         (60_000, 4_096, "too_small"),
-        (300_000, 128_000, "pipeline2"),
+        (300_000, 128_000, "mode_large"),
         (300_000, 110_000, "pipeline1_sections"),
         (300_000, 32_000, "pipeline3_passages"),
         (60_000, None, "unknown"),
@@ -184,7 +184,7 @@ def test_fits_says_the_numbers_when_too_small():
 
 def test_fits_edges():
     whole = fits(60_000, None).needed_pipeline2
-    assert fits(60_000, whole).choice == "pipeline2"
+    assert fits(60_000, whole).choice == "mode_large"
     assert fits(60_000, whole - 1).choice == "pipeline1_sections"
     sections = fits(60_000, None).needed_sections
     assert fits(60_000, sections - 1).choice == "pipeline3_passages"
@@ -194,8 +194,8 @@ def test_fits_edges():
 
 
 def test_the_room_of_pipeline_3_follows_its_calls():
-    assert probe_module.PASSAGES_PROMPT_CHARS == pipeline3.INPUT_CHARS
-    assert probe_module.PASSAGES_OUTPUT == pipeline3.LEAST_FIELD
+    assert probe_module.PASSAGES_PROMPT_CHARS == mode_short_context.INPUT_CHARS
+    assert probe_module.PASSAGES_OUTPUT == mode_short_context.LEAST_FIELD
 
 
 def test_the_test_of_ai4eosc_is_not_streamed_and_its_profile_is_kept(fake):

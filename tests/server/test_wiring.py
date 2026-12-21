@@ -230,7 +230,7 @@ def test_a_paper_with_little_room_is_drafted_one_section_at_a_time(fake):
 def test_a_paper_longer_than_the_model_takes_is_read_in_passages(fake):
     # A typed address with no embedding model finds the passages by their words.
     fake.models = [{"id": "m-1", "object": "model", "context_window": 16_000}]
-    from ..test_pipeline3 import long_text
+    from ..test_mode_short_context import long_text
 
     text = long_text(600)
     events = []

@@ -3,7 +3,7 @@ import tempfile
 
 import pytest
 
-from dome_copilot.core import prompts2
+from dome_copilot.core import prompts_large
 from dome_copilot.core.fields import PATHS
 from dome_copilot.draft import BadRequest, draft, model, time_limits, version
 
@@ -30,7 +30,7 @@ def test_a_local_model_with_no_key_drafts_all_answers(fake):
     assert events[-1] == {"type": "done", "answers": len(PATHS)}
     started = of(events, "started")[0]
     assert started["model"] == "qwen3:8b"
-    assert started["promptVersion"] == prompts2.PROMPT_VERSION == version()
+    assert started["promptVersion"] == prompts_large.PROMPT_VERSION == version()
     answers = of(events, "answer")
     assert [a["path"] for a in answers] == list(PATHS)
     assert all(set(a) == ANSWER_KEYS for a in answers)

@@ -24,8 +24,8 @@ from .core import run as core_run
 from .core.cost import Ledger, now_utc, rate_for
 from .core.details import schema as details_schema
 from .core.errors import RunError
+from .core.mode_short_context import make, prompt_version
 from .core.pdf import MAX_CHARACTERS, has_magic, read_paper
-from .core.pipeline3 import make, prompt_version
 from .core.run import Job
 from .providers import Caller, Provider, Refused, address, caller, new_http_client, provider_for
 from .providers.ollama import OllamaCaller

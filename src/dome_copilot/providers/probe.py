@@ -223,11 +223,11 @@ async def probe(
 # the longest section task of pipeline 1 is 7,100 with a schema of 2,500.
 PIPELINE2_PROMPT_CHARS = 30_000
 SECTION_PROMPT_CHARS = 13_000
-# The least room for an answer that core/pipeline2.py and core/run.py accept.
+# The least room for an answer that core/mode_large.py and core/run.py accept.
 PIPELINE2_OUTPUT = 6_000
 SECTION_OUTPUT = 4_000
 # Pipeline 3 reads passages, so its calls do not grow with the paper. These are INPUT_CHARS and
-# LEAST_FIELD of core/pipeline3.py, and a test keeps them the same.
+# LEAST_FIELD of core/mode_short_context.py, and a test keeps them the same.
 PASSAGES_PROMPT_CHARS = 28_000
 PASSAGES_OUTPUT = 600
 
@@ -239,7 +239,7 @@ def _tokens(chars: int) -> int:
 
 @dataclass(frozen=True)
 class Fit:
-    # "pipeline2", "pipeline1_sections", "pipeline3_passages", "too_small", or "unknown" when the
+    # "mode_large", "pipeline1_sections", "pipeline3_passages", "too_small", or "unknown" when the
     # length is not known.
     choice: str
     needed_pipeline2: int
@@ -265,7 +265,7 @@ def fits(paper_chars: int, context_tokens: int | None) -> Fit:
         return Fit("unknown", whole, sections, words)
     if context_tokens >= whole:
         words = "The paper fits, so Copilot drafts all answers in one pass."
-        return Fit("pipeline2", whole, sections, words)
+        return Fit("mode_large", whole, sections, words)
     if context_tokens >= sections:
         words = (
             "The paper fits but leaves little room for answers, so Copilot drafts one section "

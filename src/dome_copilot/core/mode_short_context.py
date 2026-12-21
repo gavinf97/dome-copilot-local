@@ -8,7 +8,7 @@ the card and one call. Every call stays within the input limit of AI4EOSC's mode
 that streams, as AI4EOSC does, streams its answer.
 
 There is no final check over all the answers. On this model it emptied right answers and added
-notes that said nothing (study of December 2026), so its words are kept in prompts3 for later only.
+notes that said nothing (study of December 2026), so its words are kept for later only.
 """
 
 import asyncio
@@ -19,11 +19,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..providers import LostCall
-from . import hostile, parse, pipeline2, prompts, prompts3, retrieve
+from . import hostile, mode_large, parse, prompts, prompts_short_context, retrieve
 from .cost import estimate_tokens
 from .errors import RunError
 from .fields import NULL_TEXT, PATHS
-from .pipeline2 import Run2
+from .mode_large import Run2
 from .run import RUN_SECONDS, Run
 from .textutil import fold
 
@@ -133,7 +133,7 @@ def read_field(text: str, path: str) -> parse.Answer:
 class Run3(Run2):
     """Passages, a card and one call a field. No final check."""
 
-    version = prompts3.PROMPT_VERSION
+    version = prompts_short_context.PROMPT_VERSION
     # The stricter machine learning check turned away real papers on a small model.
     STRICT_GATE = False
 
@@ -153,7 +153,7 @@ class Run3(Run2):
             # The provider has no embedding model, so the passages are found by their words.
             return
         texts = [self._passages.text(p) for p in self._passages.passages]
-        questions = [prompts3.query(q) for q in prompts3.CARD_QUERIES]
+        questions = [prompts_short_context.query(q) for q in prompts_short_context.CARD_QUERIES]
         vectors = await self._embed(texts + questions)
         if vectors is not None:
             self._passages.add_vectors(vectors[: len(texts)])
@@ -202,19 +202,20 @@ class Run3(Run2):
         return "\n".join(lines)
 
     def _card_paper(self) -> str:
-        vectors = self._card_vectors or [None] * len(prompts3.CARD_QUERIES)
+        vectors = self._card_vectors or [None] * len(prompts_short_context.CARD_QUERIES)
         found = [
             passage
-            for question, vector in zip(prompts3.CARD_QUERIES, vectors, strict=True)
+            for question, vector in zip(prompts_short_context.CARD_QUERIES, vectors, strict=True)
             for passage in self._passages.search(question, vector, CARD_TOP)
         ]
         room = self._room(
-            prompts3.card_task(self._job.publication), prompts3.card_schema(self._job.publication)
+            prompts_short_context.card_task(self._job.publication),
+            prompts_short_context.card_schema(self._job.publication),
         )
         front = self._front(min(CARD_FRONT, room * 2 // 5))
         rest = max(0, min(CARD_PASSAGES, room - len(front) - 2))
         text = f"{front}\n\n{self._passages.render(retrieve.merge(found), rest)}"
-        return prompts3.passages_block(text, self._title)
+        return prompts_short_context.passages_block(text, self._title)
 
     def _room(self, task: str, schema: dict[str, Any]) -> int:
         """The characters of paper that one call can hold with this task and schema."""
@@ -223,7 +224,10 @@ class Run3(Run2):
 
     async def _ask_gate(self) -> tuple[bool, str]:
         publication = self._job.publication
-        task, schema = prompts3.card_task(publication), prompts3.card_schema(publication)
+        task, schema = (
+            prompts_short_context.card_task(publication),
+            prompts_short_context.card_schema(publication),
+        )
         paper = self._card_paper()
         for wait in (*DOWN_WAITS, None):
             try:
@@ -269,7 +273,7 @@ class Run3(Run2):
 
     def _query(self, path: str) -> str:
         own = "; ".join(self._card.own_models)
-        query = prompts3.field_query(path)
+        query = prompts_short_context.field_query(path)
         # The model's name helps only where the question is about the model. Elsewhere it pulls
         # in passages about the model instead of the data or the results.
         about_model = (
@@ -281,7 +285,7 @@ class Run3(Run2):
         queries = [self._query(p) for p in PATHS]
         vectors: list[list[float] | None] = [None] * len(PATHS)
         if self._by_meaning:
-            found = await self._embed([prompts3.query(q) for q in queries])
+            found = await self._embed([prompts_short_context.query(q) for q in queries])
             vectors = list(found) if found is not None else vectors
         slots = asyncio.Semaphore(PARALLEL_FIELDS)
         failed: list[RunError] = []
@@ -316,11 +320,16 @@ class Run3(Run2):
                 failed.append(RunError("provider_down", said))
                 await self._progress()
                 return
-            task, schema = prompts3.field_task(path, self._card.text()), prompts3.field_schema(path)
+            task, schema = (
+                prompts_short_context.field_task(path, self._card.text()),
+                prompts_short_context.field_schema(path),
+            )
             room = self._room(task, schema)
-            words = f"{query} {prompts3.FIELD_WORDS.get(path, '')}"
+            words = f"{query} {prompts_short_context.FIELD_WORDS.get(path, '')}"
             found = self._passages.search_fill(words, vector, room, FIELD_MOST)
-            paper = prompts3.passages_block(self._passages.render(found, room), self._title)
+            paper = prompts_short_context.passages_block(
+                self._passages.render(found, room), self._title
+            )
             for wait in (*DOWN_WAITS, None):
                 try:
                     answer = await self._ask_json(
@@ -377,8 +386,12 @@ def make(job: Any, emit: Any, pipeline: str) -> Run:
     # The details have their own words and read the whole paper in every pipeline.
     if pipeline == "3" and job.task != "details":
         return Run3(job, emit)
-    return pipeline2.make(job, emit, pipeline)
+    return mode_large.make(job, emit, pipeline)
 
 
 def prompt_version(pipeline: str) -> str:
-    return prompts3.PROMPT_VERSION if pipeline == "3" else pipeline2.prompt_version(pipeline)
+    return (
+        prompts_short_context.PROMPT_VERSION
+        if pipeline == "3"
+        else mode_large.prompt_version(pipeline)
+    )

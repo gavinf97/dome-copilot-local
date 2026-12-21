@@ -26,10 +26,10 @@ def no_proxy(monkeypatch):
 @pytest.fixture(autouse=True)
 def short_waits(monkeypatch):
     """The waits after a blank reply or a provider that is down are cut short in tests."""
-    from dome_copilot.core import pipeline3, run
+    from dome_copilot.core import mode_short_context, run
 
     monkeypatch.setattr(run, "BUSY_WAITS", (0, 0, 0))
-    monkeypatch.setattr(pipeline3, "DOWN_WAITS", (0, 0, 0))
+    monkeypatch.setattr(mode_short_context, "DOWN_WAITS", (0, 0, 0))
 
 
 @pytest.fixture(autouse=True)

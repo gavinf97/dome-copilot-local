@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from dome_copilot.core import prompts2, publication
+from dome_copilot.core import prompts_large, publication
 from dome_copilot.draft import BadRequest
 
 from .conftest import of
@@ -153,7 +153,7 @@ def test_a_planted_order_is_not_a_title(service2, fake):
 def test_bad_flag_is_refused(service2):
     with pytest.raises(BadRequest):
         service2.run(publication="yes")
-    assert "guess" in prompts2.gate_task()
+    assert "guess" in prompts_large.gate_task()
 
 
 def test_a_looked_up_paper_that_fits_the_pdf_gives_no_warning():

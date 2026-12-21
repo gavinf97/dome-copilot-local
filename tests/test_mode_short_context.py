@@ -8,7 +8,7 @@ from dataclasses import replace
 
 import pytest
 
-from dome_copilot.core import pipeline3, prompts2, prompts3
+from dome_copilot.core import mode_short_context, prompts_large, prompts_short_context
 from dome_copilot.core.fields import NULL_TEXT, PATHS, SECTIONS
 from dome_copilot.draft import Model, choose_pipeline, draft, version
 from dome_copilot.providers.catalog import load
@@ -125,8 +125,11 @@ def test_a_whole_run(fake):
     playing(fake)
     events = run(fake)
     started = of(events, "started")[0]
-    assert (started["model"], started["promptVersion"]) == (MODEL, prompts3.PROMPT_VERSION)
-    assert version("3") == prompts3.PROMPT_VERSION
+    assert (started["model"], started["promptVersion"]) == (
+        MODEL,
+        prompts_short_context.PROMPT_VERSION,
+    )
+    assert version("3") == prompts_short_context.PROMPT_VERSION
     stages = [e["stage"] for e in of(events, "stage")]
     # No final check: it emptied right answers on AI4EOSC (study of December 2026).
     assert stages == ["reading", "indexing", "checking", "drafting"]
@@ -151,7 +154,9 @@ def test_the_calls_go_to_the_ai4eosc_models_with_the_key(fake):
     assert all(1 <= len(r["body"]["input"]) <= 10 for r in embeds)
     texts = [t for r in embeds for t in r["body"]["input"]]
     assert texts[-1].startswith("Instruct: Given a question about a scientific paper")
-    assert not any(t.startswith("Instruct:") for t in texts[: -len(prompts3.CARD_QUERIES)])
+    assert not any(
+        t.startswith("Instruct:") for t in texts[: -len(prompts_short_context.CARD_QUERIES)]
+    )
     assert chat["path"] == "/chat/completions"
     body = chat["body"]
     assert body["model"] == MODEL
@@ -182,7 +187,7 @@ def test_the_card_is_sent_to_every_field_call_and_never_in_an_event(fake):
         assert '"ownModels": [\n"MarbleForest"\n]' in task
         assert "AlphaFold2" in task
         assert "usedOrCitedOnly is never the model you describe" in task
-        assert task.index("=== END PAPER DATA") < task.index(prompts2.REMINDER)
+        assert task.index("=== END PAPER DATA") < task.index(prompts_large.REMINDER)
     assert "MarbleForest" in tasks[-1]
     assert "MarbleForest" not in json.dumps(events)
 
@@ -223,7 +228,7 @@ def test_odd_cards_are_read_safely():
             task=["a", "b"],
         )
     )
-    found, proposed = pipeline3.read_card(text)
+    found, proposed = mode_short_context.read_card(text)
     assert found.own_models == ()
     assert [n for n, _ in found.used_only] == ["AlphaFold2", "x" * 160]
     assert found.task == "a b"
@@ -343,10 +348,10 @@ def test_details_read_the_whole_paper(fake):
 def test_every_section_is_asked_for():
     assert {p.split("/")[0] for p in PATHS} == set(SECTIONS)
     for path in PATHS:
-        task = prompts3.field_task(path, "{}")
+        task = prompts_short_context.field_task(path, "{}")
         assert f'### Field "{path}"' in task
         assert task.count("### Field") == 1
-        assert prompts3.field_query(path)
+        assert prompts_short_context.field_query(path)
 
 
 def test_every_call_of_a_long_paper_fits_the_input_limit_of_ai4eosc(fake):
@@ -358,10 +363,12 @@ def test_every_call_of_a_long_paper_fits_the_input_limit_of_ai4eosc(fake):
     assert len(found) == 22
     for r in found:
         size = sum(len(m["content"]) for m in r["body"]["messages"])
-        assert size <= pipeline3.INPUT_CHARS
+        assert size <= mode_short_context.INPUT_CHARS
         assert r["body"]["stream"] is True
     field = next(r for r in found if FIELD in FakeProvider.task(r))
-    assert field["body"]["messages"][1]["content"].count("[Passage ") <= pipeline3.FIELD_MOST
+    assert (
+        field["body"]["messages"][1]["content"].count("[Passage ") <= mode_short_context.FIELD_MOST
+    )
 
 
 # The choice of pipeline, from the context the service says the model takes.
@@ -383,9 +390,11 @@ def test_a_long_paper_for_a_small_model_is_read_in_passages(fake):
     playing(fake)
     events = run(fake, text=text, pipeline=pipeline)
     assert events[-1] == {"type": "done", "answers": 21}
-    assert of(events, "started")[0]["promptVersion"] == prompts3.PROMPT_VERSION
+    assert of(events, "started")[0]["promptVersion"] == prompts_short_context.PROMPT_VERSION
     for r in chats(fake):
-        assert sum(len(m["content"]) for m in r["body"]["messages"]) <= pipeline3.INPUT_CHARS
+        assert (
+            sum(len(m["content"]) for m in r["body"]["messages"]) <= mode_short_context.INPUT_CHARS
+        )
 
 
 def test_a_paper_that_fits_stays_as_asked(fake):
@@ -403,7 +412,7 @@ def test_a_model_too_small_even_for_passages_is_refused(fake):
 
 def test_near_the_time_limit_the_drafts_so_far_are_sent(fake, monkeypatch):
     # Every field is past the soft end, so none is asked for and the run still ends in order.
-    monkeypatch.setattr(pipeline3, "LATE_MARGIN", 10**9)
+    monkeypatch.setattr(mode_short_context, "LATE_MARGIN", 10**9)
     playing(fake)
     events = run(fake)
     assert events[-1] == {"type": "done", "answers": 0}

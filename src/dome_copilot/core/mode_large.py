@@ -9,7 +9,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from . import hostile, parse, prompts, prompts2, publication
+from . import hostile, parse, prompts, prompts_large, publication
 from .cost import now_utc
 from .errors import RunError
 from .fields import NULL_TEXT, PATHS, SECTIONS
@@ -49,7 +49,7 @@ def read_review(text: str) -> tuple[list[Change], list[Note]]:
     changes: dict[str, Change] = {}
     for item in _items(data.get("changes"), 2 * MAX_CHANGES):
         path, kind = item.get("path"), item.get("kind")
-        if path not in PATHS or kind not in prompts2.KINDS or path in changes:
+        if path not in PATHS or kind not in prompts_large.KINDS or path in changes:
             continue
         answer = parse.answer(path, item)
         changes[path] = Change(answer, kind, _reason(item))
@@ -58,7 +58,7 @@ def read_review(text: str) -> tuple[list[Change], list[Note]]:
         given = item.get("paths")
         paths = [p for p in given if p in PATHS] if isinstance(given, list) else []
         paths = tuple(dict.fromkeys(paths))
-        if paths and item.get("kind") in prompts2.NOTE_KINDS and len(notes) < MAX_NOTES:
+        if paths and item.get("kind") in prompts_large.NOTE_KINDS and len(notes) < MAX_NOTES:
             notes.append(Note(paths, item["kind"], _reason(item)))
     return list(changes.values()), notes
 
@@ -81,7 +81,7 @@ def _reason(item: dict[str, Any]) -> str:
 class Run2(Run):
     """All 21 answers in one call, or one call a section when that fails."""
 
-    version = prompts2.PROMPT_VERSION
+    version = prompts_large.PROMPT_VERSION
     STRICT_GATE = True
 
     def __init__(self, *args: Any) -> None:
@@ -92,8 +92,8 @@ class Run2(Run):
         if not self._job.publication:
             return await super()._ask_gate()
         answer, reason, proposed = await self._ask_json(
-            prompts2.gate_task(self.STRICT_GATE),
-            prompts2.gate_schema(),
+            prompts_large.gate_task(self.STRICT_GATE),
+            prompts_large.gate_schema(),
             GATE_TOKENS,
             LEAST_GATE,
             read_gate,
@@ -127,8 +127,8 @@ class Run2(Run):
         short = self._job.ledger.priced and not self._job.thinking
         try:
             answers = await self._ask_json(
-                prompts2.draft_all_task(),
-                prompts2.draft_all_schema(),
+                prompts_large.draft_all_task(),
+                prompts_large.draft_all_schema(),
                 ALL_TOKENS if short else ALL_TOKENS * 2,
                 LEAST_ALL,
                 self._read_all,
@@ -152,7 +152,7 @@ class Run2(Run):
         return answers
 
     def _section_prompt(self, name: str) -> str:
-        return prompts2.section_task(name)
+        return prompts_large.section_task(name)
 
     async def _keep(self, answer: parse.Answer) -> None:
         self._drafts[answer.path] = answer
@@ -175,8 +175,8 @@ class Run2(Run):
         short = self._job.ledger.priced and not self._job.thinking
         try:
             changes, notes = await self._ask_json(
-                prompts2.review_task(rows),
-                prompts2.review_schema(),
+                prompts_large.review_task(rows),
+                prompts_large.review_schema(),
                 REVIEW_TOKENS if short else REVIEW_TOKENS * 3,
                 LEAST_REVIEW,
                 read_review,
@@ -218,7 +218,7 @@ class Run2(Run):
         self, kind: str, paths: tuple[str, ...], reason: str, changed: bool
     ) -> dict[str, Any]:
         reason = hostile.LINK.sub(hostile.LINK_MARK, reason)
-        copied = fold(reason).lower() == fold(prompts2.EXAMPLE_REASON).lower()
+        copied = fold(reason).lower() == fold(prompts_large.EXAMPLE_REASON).lower()
         if copied or self._guard.refuses(reason, None):
             reason = ""
         return {
@@ -245,4 +245,4 @@ def make(job: Any, emit: Any, pipeline: str) -> Run:
 
 
 def prompt_version(pipeline: str) -> str:
-    return prompts.PROMPT_VERSION if pipeline == "1" else prompts2.PROMPT_VERSION
+    return prompts.PROMPT_VERSION if pipeline == "1" else prompts_large.PROMPT_VERSION
