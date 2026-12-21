@@ -92,6 +92,7 @@ Upkeep tasks are written as skills. Read the file and follow its steps when a ta
 | Skill | Path | Use for |
 |---|---|---|
 | add-provider | `.claude/skills/add-provider/SKILL.md` | A provider not yet in the catalogue, or one whose API changed |
+| prompts-sync | `.claude/skills/prompts-sync/SKILL.md` | Changing a prompt or setting and keeping this repository and DOME Registry v3 in step, with the tag after a yes |
 | providers-refresh | `.claude/skills/providers-refresh/SKILL.md` | Checking providers' documents and model lists, never with a paid call |
 | run-local | `.claude/skills/run-local/SKILL.md` | Starting, checking and stopping the app |
 | release | `.claude/skills/release/SKILL.md` | Preparing a version, up to the tag |
