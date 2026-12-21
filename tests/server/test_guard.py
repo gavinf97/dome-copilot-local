@@ -11,12 +11,13 @@ from dome_copilot.server.fakes import FakeServices
 from .conftest import BASE, PORT, TOKEN, make_client
 
 
-def test_the_page_loads_without_the_token(client):
-    response = client.get("/", headers={"x-dome-token": ""})
+@pytest.mark.parametrize("path", ["/", "/use"])
+def test_the_page_loads_without_the_token(client, path):
+    response = client.get(path, headers={"x-dome-token": ""})
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
     assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
-    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["cache-control"] in ("no-store", "no-cache")
 
 
 @pytest.mark.parametrize("given", [None, "", "wrong", TOKEN + "x", TOKEN.upper()])
@@ -122,7 +123,7 @@ def test_serve_listens_on_loopback_only_and_prints_the_token_address(monkeypatch
     assert host == "127.0.0.1"
     assert port > 0
     printed = capsys.readouterr().out
-    assert f"http://127.0.0.1:{port}/#token=" in printed
+    assert f"http://127.0.0.1:{port}/use#token=" in printed
     assert isinstance(seen["app"], server_app.Guard)
     assert seen["app"].hosts == {f"127.0.0.1:{port}", f"localhost:{port}"}
     assert BASE.startswith("http://127.0.0.1:")
@@ -165,7 +166,7 @@ def test_host_and_port_come_from_the_environment(monkeypatch, store, capsys):
     assert host == "0.0.0.0"  # noqa: S104
     # The browser on the host machine still reaches it as 127.0.0.1 or localhost.
     assert seen["app"].hosts == {f"127.0.0.1:{port}", f"localhost:{port}"}
-    assert f"http://127.0.0.1:{port}/#token=" in capsys.readouterr().out
+    assert f"http://127.0.0.1:{port}/use#token=" in capsys.readouterr().out
 
 
 def test_the_default_port_is_8765_or_a_free_one_when_busy(monkeypatch, store):

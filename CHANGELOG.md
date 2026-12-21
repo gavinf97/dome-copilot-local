@@ -6,6 +6,9 @@ What changed for people in each version of DOME Copilot Local. The newest is fir
 
 The first version, not yet released.
 
+- DOME Copilot on your own computer has the same pages as the website: Home, About, How it works, Support and the menu, with the Copilot page at `/use`. Privacy, Your API key and Download say how the copy on your computer handles your paper and keys, and where to get newer versions. The provider list is the website's, with the models on your computer added.
+- DOME Copilot no longer offers drafting with DeepSeek or AI4EOSC through DOME Registry. One line points to DOME Registry's own Copilot, at registry.dome-ml.org/copilot. DeepSeek stays a provider you can use with your own key.
+
 - The three ways to draft have plain names: Large model, Small model and Short context, which was called passages mode. Each choice links to how it works, step by step, and the run shows which one it used with the version of its prompts. The command line takes `--mode large`, `small` or `short-context`, and `--pipeline` with the old numbers still works.
 - Every word and setting that Copilot sends to a model is in a prompt file in `src/dome_copilot/core/prompts/`, one folder for each mode, with a version and a changelog. A run records its mode and version, such as `large@1.0.0`, and each version is tagged on GitHub, so a draft can always be traced to the words that made it. The How it works page links to the files of each version.
 - Answers are Markdown lists, with a bold label for each item and the entries of an item, such as each data set or model, on their own lines. The check step shows them as lists. Copilot no longer copies the brackets of the answer formats. A field leaves only its empty items as "Not enough information is available". Prompt versions 1.0.0 of each mode.

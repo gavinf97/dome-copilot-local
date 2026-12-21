@@ -221,7 +221,7 @@ def test_the_health_check_needs_no_host(app):
 
 def test_the_page_says_that_it_is_hosted_and_keeps_its_headers(app):
     page = browser(app, start=False).get("/use")
-    assert "<html data-hosted " in page.text
+    assert "<html data-site data-hosted " in page.text
     assert 'aria-label="Main"' in page.text
     assert 'id="forget"' in page.text
     assert "frame-ancestors 'none'" in page.headers["content-security-policy"]

@@ -1,0 +1,53 @@
+<section class="band">
+<div class="band-inner">
+<h1>Your API key</h1>
+<p class="lead">How DOME Copilot on your computer handles your key, and what we advise you to do with it.</p>
+</div>
+</section>
+<section class="band" id="advice">
+<div class="band-inner">
+<h2><span class="badge"><span class="icon icon-check-circle" aria-hidden="true"></span></span>What we advise</h2>
+<ol>
+<li><strong>Make a new key</strong> on your provider's site, only for DOME Copilot.</li>
+<li><strong>Set a low spending limit</strong> on it, if your provider offers one.</li>
+<li><strong>Press "Remove the saved key"</strong> under the key on the Copilot page when you have finished, above all on a shared computer.</li>
+<li><strong>Delete the key on your provider's site</strong> once you have used it. Nobody can then use it again, whatever happens.</li>
+</ol>
+<p>Never send your key to anyone by email or chat. We never ask for it.</p>
+</div>
+</section>
+<section class="band" id="retention">
+<div class="band-inner">
+<h2><span class="badge"><span class="icon icon-history" aria-hidden="true"></span></span>Where it is kept</h2>
+<p>Your key never leaves this computer except to go to the provider you choose. Where it is kept depends on what you ask for:</p>
+<ul>
+<li>a key you save goes to the keyring of this computer, such as Keychain, Credential Manager or Secret Service, until you remove it</li>
+<li>with no keyring, it is kept in memory until you close DOME Copilot</li>
+<li>you can also give it in the environment variable that the page names, such as <code>DOME_COPILOT_KEY_OPENAI</code></li>
+</ul>
+</div>
+</section>
+<section class="band" id="safety">
+<div class="band-inner">
+<h2><span class="badge"><span class="icon icon-shield-alt" aria-hidden="true"></span></span>How it is protected</h2>
+<ul>
+<li>DOME Copilot answers only this computer, and only a browser tab opened with the address it gives at start.</li>
+<li>The key goes over https to the provider you choose, and is used only to list the models, test the connection and draft your answers.</li>
+<li>It is never written to the settings file or to a log.</li>
+<li>The page never shows a saved key again, not even to you.</li>
+</ul>
+<p>A personal token for DOME Registry is handled in the same way. It can save drafts only, and you can delete it on your account page there.</p>
+</div>
+</section>
+<section class="band">
+<div class="band-inner">
+<h2><span class="badge"><span class="icon icon-globe" aria-hidden="true"></span></span>What your provider keeps</h2>
+<p>Your provider receives the text of your paper and charges your account. How long it keeps the text, and whether it trains models on it, depends on its own terms, so read them before you send a paper that is not public.</p>
+</div>
+</section>
+<section class="band">
+<div class="band-inner">
+<h2><span class="badge"><span class="icon icon-lock" aria-hidden="true"></span></span>No key at all</h2>
+<p>A model on this computer, such as one in Ollama or LM Studio, needs no key, and the paper stays here. DOME Registry has its own Copilot, at <a href="https://registry.dome-ml.org/copilot" target="_blank" rel="noopener noreferrer">registry.dome-ml.org/copilot<span class="visually-hidden"> (opens in a new tab)</span></a>. See the <a href="/about/privacy">privacy policy</a> for everything else.</p>
+</div>
+</section>
