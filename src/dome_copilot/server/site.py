@@ -127,7 +127,7 @@ def _modes() -> str:
         steps = "".join(f"<li>{_words(step)}</li>" for step in MODE_STEPS[m.id])
         links = (
             ("Its prompt files", f"{tag}/{m.id}"),
-            ("The prompt files of every mode", f"{tag}/shared"),
+            ("The words every mode shares", f"{tag}/shared"),
             ("Its settings", f"{files}/settings.json"),
             ("What changed in each version", f"{files}/CHANGELOG.md"),
         )
