@@ -399,3 +399,15 @@ def test_a_model_too_small_even_for_passages_is_refused(fake):
 
     with pytest.raises(BadRequest, match="choose a model with a longer context"):
         choose(fake, 8_192, text=long_text(600))
+
+
+def test_near_the_time_limit_the_drafts_so_far_are_sent(fake, monkeypatch):
+    # Every field is past the soft end, so none is asked for and the run still ends in order.
+    monkeypatch.setattr(pipeline3, "LATE_MARGIN", 10**9)
+    playing(fake)
+    events = run(fake)
+    assert events[-1] == {"type": "done", "answers": 0}
+    errors = of(events, "error")
+    assert [e["fatal"] for e in errors] == [False]
+    assert "near its time limit" in errors[0]["message"]
+    assert kinds(fake).count("field") == 0

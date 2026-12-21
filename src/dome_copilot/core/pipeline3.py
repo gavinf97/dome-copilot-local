@@ -14,6 +14,7 @@ notes that said nothing (study of December 2026), so its words are kept in promp
 import asyncio
 import json
 import logging
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -23,7 +24,7 @@ from .cost import estimate_tokens
 from .errors import RunError
 from .fields import NULL_TEXT, PATHS
 from .pipeline2 import Run2
-from .run import Run
+from .run import RUN_SECONDS, Run
 from .textutil import fold
 
 log = logging.getLogger("dome_copilot.run")
@@ -52,6 +53,10 @@ MAX_NAME = 160
 DOWN_WAITS = (30, 45, 60)
 # Fields in a row that the provider did not answer before the run stops asking.
 DOWN_FIELDS = 3
+# Seconds before the end of the run's time when no new field is asked for, so that the drafts so
+# far are sent before the run is stopped. The longest wait and one slow call fit in it.
+LATE_MARGIN = 150
+LATE = "The run was near its time limit, so Copilot stopped asking."
 LEAST_NAME = 3
 
 
@@ -139,6 +144,7 @@ class Run3(Run2):
         self._by_meaning = False
         self._gave_up = False
         self._down_in_a_row = 0
+        self._started = time.monotonic()
 
     async def _index(self) -> None:
         await self._stage("indexing", "Finding the passages of the paper.")
@@ -302,10 +308,12 @@ class Run3(Run2):
         failed: list[RunError],
     ) -> None:
         async with slots:
-            if self._gave_up:
-                # The provider stopped answering: no more calls, the drafts so far are kept.
+            if self._gave_up or self._late():
+                # The provider stopped answering, or time is nearly up: no more calls, and the
+                # drafts so far are kept.
+                said = "The provider stopped answering." if self._gave_up else LATE
                 self._handled += 1
-                failed.append(RunError("provider_down", "The provider stopped answering."))
+                failed.append(RunError("provider_down", said))
                 await self._progress()
                 return
             task, schema = prompts3.field_task(path, self._card.text()), prompts3.field_schema(path)
@@ -342,6 +350,12 @@ class Run3(Run2):
                 break
         self._handled += 1
         await self._progress()
+
+    def _late(self) -> bool:
+        """True near the end of the run's time."""
+        return (
+            time.monotonic() > self._started + (self._job.run_seconds or RUN_SECONDS) - LATE_MARGIN
+        )
 
     def _blank_same_text(self) -> None:
         """The same long text in several fields is a sign of a paper that gives orders."""
