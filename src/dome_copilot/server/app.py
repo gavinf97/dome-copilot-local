@@ -10,6 +10,9 @@ it, on every request:
 - Every API call carries the start-up token in `X-Dome-Token`. The token is made at random when the
   server starts and is put in the address that the command line opens, after `#`, so the browser
   never sends it to any server. The page reads it from there. `/health` alone needs no token.
+
+The pages around the Copilot page, Home, About and Download, are the same as on the website, hold
+nothing of the person, and need no token either. Only the API does.
 """
 
 import asyncio
@@ -318,10 +321,53 @@ def create_app(
     max_file: int = MAX_FILE,
     max_total: int = MAX_TOTAL,
 ) -> ASGIApp:
-    """The page and the API, behind the guard. `port` is the port the server listens on."""
+    """The pages and the API, behind the guard. `port` is the port the server listens on."""
     store = settings if settings is not None else SettingsStore()
     app = build_app(services, store, max_file=max_file, max_total=max_total)
-    return Guard(app, port=port, token=token)
+    return Guard(LocalSite(app, services), port=port, token=token)
+
+
+class LocalSite:
+    """The pages of the website on a person's own computer: Home, About, Download and the Copilot
+    page at /use, with the menu and footer. The API, /static and /health go on to the app."""
+
+    def __init__(self, app: ASGIApp, services: Services) -> None:
+        self.app = app
+        self.services = services
+        self.pages: dict[str, str] = {}
+        self.missing = ""
+
+    def _build(self) -> None:
+        """Made at the first page asked for, so that a fault in the catalogue shows as a 500."""
+        from . import site
+
+        companies = sum(p.get("id") != "custom" for p in self.services.list_providers())
+        pages = site.pages(companies, [], local=True, version=_version())
+        page = (STATIC / "index.html").read_text(encoding="utf-8")
+        pages[site.USE] = site.copilot(page, local=True)
+        self.missing = site.missing(local=True)
+        self.pages = pages
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get("path", "")
+        if (
+            scope["type"] != "http"
+            or scope["method"] not in ("GET", "HEAD")
+            or path == "/health"
+            or path.startswith(("/api/", "/static/"))
+        ):
+            await self.app(scope, receive, send)
+            return
+        if not self.pages:
+            self._build()
+        found = self.pages.get(path if path == "/" else path.rstrip("/"))
+        page = Response(
+            self.missing if found is None else found,
+            404 if found is None else 200,
+            {"cache-control": "no-cache"},
+            "text/html; charset=utf-8",
+        )
+        await page(scope, receive, send)
 
 
 def build_app(
@@ -766,7 +812,7 @@ def serve(
         app = create_app(
             services or default_services(demo), token=token, port=chosen, settings=settings
         )
-    address = f"http://127.0.0.1:{chosen}/#token={token}"
+    address = f"http://127.0.0.1:{chosen}/use#token={token}"
     # No websockets: the guard refuses them, so uvicorn need not load a websocket library.
     config = uvicorn.Config(
         app,

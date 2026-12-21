@@ -13,7 +13,7 @@ The server listens on `127.0.0.1`, port 8765. `DOME_COPILOT_HOST` and `DOME_COPI
 | `Sec-Fetch-Site` | On `/api/` calls, when present: `same-origin` or `none` | 403 |
 | `X-Dome-Token` | On every `/api/` call, the start-up token. `/health` alone needs none | 401 |
 
-The start-up token is 32 random bytes, made when the server starts. The command line prints and opens `http://127.0.0.1:<port>/#token=<token>`. The part after `#` never leaves the browser. The page reads it, keeps it in `sessionStorage` for that tab, removes it from the address bar and sends it in `X-Dome-Token`. A 401 means the page was not opened from that address.
+The start-up token is 32 random bytes, made when the server starts. The command line prints and opens `http://127.0.0.1:<port>/use#token=<token>`, the Copilot page. Home, About and Download are around it, as on the website, and need no token, since they hold nothing of yours. An old address with `/#token=` goes on to `/use`. The part after `#` never leaves the browser. The page reads it, keeps it in `sessionStorage` for that tab, removes it from the address bar and sends it in `X-Dome-Token`. A 401 means the page was not opened from that address.
 
 `/`, `/static/...` and `/health` need no token, because they hold only the page. Every response carries a strict `Content-Security-Policy` (`'self'` only, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. API answers and `/` carry `Cache-Control: no-store`.
 

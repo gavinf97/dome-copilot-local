@@ -48,18 +48,6 @@
 
     <!-- 1. Paper and model -->
     <section id="screen-setup" class="screen" hidden aria-labelledby="title">
-      <!-- Only on a copy on the web, for people who have no key of their own. -->
-      <section id="no-key" class="card no-key" hidden aria-labelledby="no-key-title">
-        <div class="no-key-words">
-          <h2 id="no-key-title">No API key?</h2>
-          <p>Sign in to DOME Registry with LS Login and draft with its built-in Copilot, free for 5 runs a day with DeepSeek or AI4EOSC.</p>
-          <p class="no-key-models">
-            <img src="/static/logos/deepseek.svg" alt="DeepSeek" width="28" height="28">
-            <img src="/static/img/partners/ai4eosc.svg" alt="AI4EOSC" width="121" height="28">
-          </p>
-        </div>
-        <a id="no-key-link" class="ls-login no-key-button"><img src="/static/img/ls-login.webp" alt="Sign in to DOME Registry with LS Login" width="450" height="100"></a>
-      </section>
       <section id="notice" class="card notice-card" aria-labelledby="notice-title">
         <h2 id="notice-title" class="bar"><span class="badge icon icon-shield-alt" aria-hidden="true"></span>Before you start</h2>
         <ul>
@@ -97,7 +85,7 @@
         <h2 id="model-title" class="bar"><span class="badge icon icon-cogs" aria-hidden="true"></span>The model</h2>
         <div class="field">
           <span class="label" id="provider-label">Provider</span>
-          <p class="field-help" id="provider-help">A model that runs on this computer keeps the paper on it</p>
+          <p class="field-help" id="provider-help">Use a model on this computer, which keeps the paper here, or your own key with any of these providers</p>
           <!-- The choice is kept in this hidden list. The picker below shows it, because a long
                native list can close as soon as the mouse button is let go. -->
           <select id="provider" hidden tabindex="-1" aria-hidden="true"></select>
@@ -106,6 +94,7 @@
             <div id="provider-options" class="picker-panel" hidden></div>
           </div>
           <p class="field-note" id="provider-notes"></p>
+          <p class="field-help registry-copilot">DOME Registry has its own Copilot, at <a href="https://registry.dome-ml.org/copilot" target="_blank" rel="noopener noreferrer">registry.dome-ml.org/copilot<span class="visually-hidden"> (opens in a new tab)</span></a>.</p>
         </div>
 
         <div class="field">

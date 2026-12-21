@@ -38,6 +38,8 @@
 
   // A copy on the web gives each browser its own session in place of the start-up token.
   const HOSTED = document.documentElement.hasAttribute('data-hosted');
+  // The website's menu, footer and About pages are around the page, on the web and on a computer.
+  const SITE = document.documentElement.hasAttribute('data-site');
   const NOT_ANSWERING = HOSTED
     ? 'DOME Copilot is not answering, so check your connection and try again.'
     : 'DOME Copilot is not answering, so check that its window is still open.';
@@ -46,7 +48,7 @@
     : 'Open DOME Copilot from the address that the command line gave you.';
 
   // The ways Copilot drafts, by the id that a run reports with its version, such as large@1.0.0.
-  // A copy on the web explains them on its About pages, and a copy on a computer links to GitHub.
+  // The page explains them on its About pages, and the page on its own links to GitHub.
   const MODES = {
     large: { label: 'Large model', readme: 'large-model' },
     small: { label: 'Small model', readme: 'small-model' },
@@ -56,7 +58,7 @@
   const PROMPTS_README = 'https://github.com/gavinf97/dome-copilot-local/blob/main/src/dome_copilot/core/prompts/README.md';
 
   function modeAbout(id) {
-    return HOSTED ? `/about/how-it-works#${id}` : `${PROMPTS_README}#${MODES[id].readme}`;
+    return SITE ? `/about/how-it-works#${id}` : `${PROMPTS_README}#${MODES[id].readme}`;
   }
 
   // The mode and version of a run's prompts, or null for a version in another form.
@@ -449,7 +451,7 @@
         ),
       );
     }
-    if (HOSTED) {
+    if (SITE) {
       help.append(
         '. ',
         el(
@@ -1736,16 +1738,6 @@
     $('forget').hidden = false;
   }
 
-  // Someone with no key of their own can draft in the Registry, after signing in there.
-  function showNoKey() {
-    // The panel offers the built-in models of DOME Registry v3, so it is shown only for v3.
-    if (registryKind() !== 'v3') return;
-    const url = (state.settings.registryUrl || '').replace(/\/+$/, '');
-    if (!isAddress(url)) return;
-    $('no-key-link').href = url + '/sign-in?returnTo=%2Fsubmit';
-    $('no-key').hidden = false;
-  }
-
   async function forget() {
     try {
       await api('/api/forget', { method: 'POST', body: {} });
@@ -1789,7 +1781,6 @@
       state.info = info;
       state.providers = providers.providers;
       state.settings = settings;
-      // The panel for people without a key is off for now. Call showNoKey() here to show it again.
     } catch (problem) {
       if (!$('no-token').hidden) return;
       $('intro').textContent = problem.message;

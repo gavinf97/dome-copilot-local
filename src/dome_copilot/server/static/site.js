@@ -4,6 +4,12 @@
 
 document.documentElement.classList.add('js');
 
+// An address of a copy on a person's own computer with its start-up token, from before the
+// Copilot page moved to /use, still opens the Copilot page.
+if (window.location.pathname === '/' && /(?:^#|&)token=/.test(window.location.hash)) {
+  window.location.replace('/use' + window.location.hash);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const button = document.getElementById('menu-button');
   const menu = document.getElementById('site-menu');

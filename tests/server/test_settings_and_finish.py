@@ -296,7 +296,7 @@ def test_saving_without_a_title_or_identifier_asks_for_the_title(client):
 
 
 def test_the_finish_screen_shows_the_paper_for_editing(client):
-    page = client.get("/").text
+    page = client.get("/use").text
     for field in ("title", "doi", "pmid", "pmcid"):
         assert f'id="pub-{field}"' in page
     script = client.get("/static/app.js").text
@@ -306,7 +306,7 @@ def test_the_finish_screen_shows_the_paper_for_editing(client):
 
 
 def test_the_finish_screen_offers_the_entry_the_report_and_the_table(client):
-    page = client.get("/").text
+    page = client.get("/use").text
     script = client.get("/static/app.js").text
     for button in ("download-entry", "download-report", "download-table"):
         assert f'id="{button}"' in page

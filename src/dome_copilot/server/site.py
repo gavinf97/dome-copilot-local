@@ -1,7 +1,8 @@
-"""The pages around DOME Copilot on the web: the home page, the About section, navbar and footer.
+"""The pages around DOME Copilot: the home page, the About section, navbar and footer.
 
-Only hosted mode uses them. On a person's own computer the Copilot page stands alone. The words are
-in pages/, one file each, and the look follows DOME Registry.
+The website and the copy on a person's own computer show the same pages. The words are in pages/,
+one file each, and the look follows DOME Registry. Where the two differ, a page has a
+`<name>.local.html` of its own, or marks its lines with <!--web--> and <!--local-->.
 """
 
 import hashlib
@@ -246,11 +247,13 @@ def navbar(path: str) -> str:
     )
 
 
-def footer() -> str:
+def footer(local: bool = False) -> str:
     columns = []
     for title, links in FOOTER:
         items = []
         for icon, label, href in links:
+            if local and href == DOWNLOAD:
+                label = "Newer versions"
             out = ' target="_blank" rel="noopener noreferrer"' if href.startswith("http") else ""
             items.append(f'<li><a href="{href}"{out}>{_icon(icon)} {_words(label)}</a></li>')
         columns.append(f"<div><h2>{title}</h2><ul>{''.join(items)}</ul></div>")
@@ -283,7 +286,14 @@ def stamped(html: str) -> str:
     return re.sub(r'/static/([a-z0-9.-]+\.(?:css|js))"', mark, html)
 
 
-def _document(path: str, title: str, about: str, body: str) -> str:
+def _choose(text: str, local: bool) -> str:
+    """The lines of a page for the website or for a person's own computer."""
+    drop, keep = ("web", "local") if local else ("local", "web")
+    text = re.sub(rf"<!--{drop}-->.*?<!--/{drop}-->\n?", "", text, flags=re.S)
+    return text.replace(f"<!--{keep}-->", "").replace(f"<!--/{keep}-->", "")
+
+
+def _document(path: str, title: str, about: str, body: str, local: bool = False) -> str:
     return stamped(f"""<!DOCTYPE html>
 <html lang="en-GB">
 <head>
@@ -300,7 +310,7 @@ def _document(path: str, title: str, about: str, body: str) -> str:
 <a class="skip-link" href="#main">Skip to the content</a>
 {navbar(path)}
 {body}
-{footer()}
+{footer(local)}
 </body>
 </html>
 """)
@@ -359,43 +369,53 @@ def _offers(found: list[Program]) -> str:
     )
 
 
-def pages(providers: int, offered: list[Program]) -> dict[str, str]:
-    """Every page but the Copilot page itself, by path. `providers` is how many can be chosen."""
+def pages(
+    providers: int, offered: list[Program], local: bool = False, version: str = ""
+) -> dict[str, str]:
+    """Every page but the Copilot page itself, by path. `providers` is how many can be chosen.
+
+    With `local`, the pages are those of a person's own computer: no programs to download, and
+    the words of `<name>.local.html` where a page has one."""
 
     def words(page: Page) -> str:
-        text = PAGES.joinpath(f"{page.file}.html").read_text(encoding="utf-8")
+        own = PAGES.joinpath(f"{page.file}.local.html")
+        file = own if local and own.is_file() else PAGES.joinpath(f"{page.file}.html")
+        text = _choose(file.read_text(encoding="utf-8"), local)
         if page is not HOME:
             text = text.replace("<h1>", f'<h1 class="titled is-orange">{_icon(page.icon)}', 1)
         return (
             text.replace("{{providers}}", str(providers))
             .replace("{{programs}}", _offers(offered))
             .replace("{{modes}}", _modes())
+            .replace("{{version}}", _words(version))
         )
 
     home = f'<main id="main">{words(HOME)}</main>'
-    found = {"/": _document("/", "DOME Copilot", HOME.about, home)}
+    found = {"/": _document("/", "DOME Copilot", HOME.about, home, local)}
     get = f'<main id="main" class="alone">{words(GET)}</main>'
-    found[DOWNLOAD] = _document(DOWNLOAD, "Download - DOME Copilot", GET.about, get)
+    found[DOWNLOAD] = _document(DOWNLOAD, "Download - DOME Copilot", GET.about, get, local)
     for page in ABOUT:
         body = f'<div class="about">{_sidebar(page.path)}<main id="main">{words(page)}</main></div>'
         title = "About" if page.path == "/about" else page.title
-        found[page.path] = _document(page.path, f"{title} - DOME Copilot", page.about, body)
+        found[page.path] = _document(page.path, f"{title} - DOME Copilot", page.about, body, local)
     return found
 
 
-def missing() -> str:
+def missing(local: bool = False) -> str:
     body = (
         '<main id="main" class="page"><div class="card"><h1>Page not found</h1>'
         '<p>There is nothing at this address. Go to the <a href="/">home page</a> or '
         f'<a href="{USE}">use DOME Copilot</a>.</p></div></main>'
     )
-    return _document("", "Page not found - DOME Copilot", "Page not found.", body)
+    return _document("", "Page not found - DOME Copilot", "Page not found.", body, local)
 
 
-def copilot(html: str) -> str:
+def copilot(html: str, local: bool = False) -> str:
     """The Copilot page with the navbar and footer of the site. Its own footer line moves up into
-    the page, because it holds the button that ends the session."""
-    html = html.replace("<html ", "<html data-hosted ", 1)
+    the page, because it holds the button that ends the session. `data-site` tells the script that
+    the site is around it, and `data-hosted` that it runs on the web."""
+    marks = "data-site " if local else "data-site data-hosted "
+    html = html.replace("<html ", f"<html {marks}", 1)
     html = html.replace(
         '<link rel="stylesheet" href="/static/app.css">',
         '<link rel="stylesheet" href="/static/app.css">\n'
@@ -412,7 +432,7 @@ def copilot(html: str) -> str:
     )
     html = re.sub(
         r'<footer class="site-footer">\s*<p>(.*?)</p>\s*</footer>',
-        lambda found: f'<p class="session-line">{found.group(1)}</p>\n{footer()}',
+        lambda found: f'<p class="session-line">{found.group(1)}</p>\n{footer(local)}',
         html,
         count=1,
         flags=re.S,

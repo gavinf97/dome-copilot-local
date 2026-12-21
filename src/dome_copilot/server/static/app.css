@@ -1516,44 +1516,8 @@ select.input {
   box-shadow: 0 0 0 3px var(--dome-navy);
 }
 
-.no-key {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4) var(--space-5);
-  border-left: 4px solid var(--dome-orange);
-  background: var(--dome-pale-tint);
-}
-
-.no-key-words {
-  flex: 1 1 22rem;
-}
-
-.no-key h2 {
-  margin: 0 0 var(--space-2);
-  color: var(--dome-navy);
-  font-size: var(--text-lg);
-}
-
-.no-key p {
-  margin: 0 0 var(--space-2);
-}
-
-.no-key-models {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.no-key-models img {
-  width: auto;
-  height: 28px;
-}
-
-.no-key-button {
-  flex: 0 0 auto;
-  margin: 0;
+.registry-copilot {
+  margin-top: var(--space-2);
 }
 
 .ls-login:not([href]) {
