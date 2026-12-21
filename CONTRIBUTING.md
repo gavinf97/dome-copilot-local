@@ -39,6 +39,8 @@ The agent skill has its own tests and checks, with its requirements installed:
 
 CI runs the same checks on Python 3.11, 3.12 and 3.13, so write for Python 3.11.
 
+A change to a prompt or a setting must be made in DOME Registry v3 as well, with a new version and tag. The `prompts-sync` skill in `.claude/skills` has the steps.
+
 Tests make no network call and no paid call. `tests/fake_provider.py` stands in for every model, and `tests/make_pdf.py` makes invented papers. A change that needs a real model call waits for the maintainer to agree to it.
 
 ## Add a model provider
