@@ -6,7 +6,7 @@ What changed for people in each version of DOME Copilot Local. The newest is fir
 
 The first version, not yet released.
 
-- Answers are Markdown lists, with a bold label for each item and the entries of an item, such as each data set or model, on their own lines. Copilot no longer copies the brackets of the answer formats. A field leaves only its empty items as "Not enough information is available". Prompt versions w3, p2.5 and r3.6.
+- Answers are Markdown lists, with a bold label for each item and the entries of an item, such as each data set or model, on their own lines. The check step shows them as lists. Copilot no longer copies the brackets of the answer formats. A field leaves only its empty items as "Not enough information is available". Prompt versions w3, p2.5 and r3.6.
 - Passages mode no longer runs a last check over all the answers, since on AI4EOSC it emptied right answers and added notes that said nothing. Each answer now reads the closest passages that fit, best first, and only the questions about the model search with its name.
 - A blank reply from the model is taken as a busy provider: Copilot waits and asks again up to three times, and a field or area that still fails leaves the rest of the draft.
 - The stricter check that a paper uses machine learning, which turns away reviews and papers that only mention it, is used in large model mode only.

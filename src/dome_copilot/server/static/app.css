@@ -1340,9 +1340,27 @@ select.input {
 }
 
 .answer-value {
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin-bottom: var(--space-3);
+}
+
+.answer-value.is-plain {
+  white-space: pre-wrap;
+}
+
+.answer-value ul {
+  margin: 0;
+  padding-left: var(--space-4);
+  list-style: disc;
+}
+
+.answer-value ul ul {
+  list-style: circle;
+}
+
+.answer-value li + li,
+.answer-value li > ul {
+  margin-top: var(--space-1);
 }
 
 .answer-value.is-empty {

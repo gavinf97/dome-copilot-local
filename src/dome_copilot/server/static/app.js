@@ -1213,6 +1213,56 @@
     );
   }
 
+  // An answer as Copilot writes it: Markdown lists with bold labels. Built from elements only, so
+  // nothing in an answer is ever read as HTML. Other text keeps its lines.
+  function boldParts(text) {
+    const out = [];
+    let last = 0;
+    for (const m of text.matchAll(/\*\*(?=\S)(.{1,400}?)\*\*/g)) {
+      if (m.index > last) out.push(text.slice(last, m.index));
+      out.push(el('strong', {}, m[1]));
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) out.push(text.slice(last));
+    return out;
+  }
+
+  function answerBody(value, empty) {
+    const box = el('div', { class: empty ? 'answer-value is-empty' : 'answer-value' });
+    const lines = String(value).replace(/\r\n?/g, '\n').split('\n');
+    const item = /^(\s*)[-*•]\s+(.*)$/;
+    if (!lines.some((line) => item.test(line))) {
+      box.classList.add('is-plain');
+      box.append(...boldParts(String(value)));
+      return box;
+    }
+    // A stack of open lists, one for each indent seen so far.
+    const stack = [];
+    let paragraph = null;
+    for (const line of lines) {
+      const m = item.exec(line);
+      if (!m) {
+        if (!line.trim()) continue;
+        stack.length = 0;
+        paragraph = el('p', {}, ...boldParts(line.trim()));
+        box.append(paragraph);
+        continue;
+      }
+      const indent = m[1].length;
+      while (stack.length && stack[stack.length - 1].indent > indent) stack.pop();
+      let top = stack[stack.length - 1];
+      if (!top || top.indent < indent) {
+        const list = el('ul', {});
+        const parent = top && top.list.lastElementChild;
+        (parent || box).append(list);
+        top = { indent, list };
+        stack.push(top);
+      }
+      top.list.append(el('li', {}, ...boldParts(m[2])));
+    }
+    return box;
+  }
+
   function answerCard(field, editing) {
     const answer = answerFor(field.path);
     const id = field.path.replace('/', '-');
@@ -1248,7 +1298,7 @@
       return card;
     }
     card.append(
-      el('p', { class: isReported(answer) ? 'answer-value' : 'answer-value is-empty' }, answer.value || 'No answer'),
+      answerBody(answer.value || 'No answer', !isReported(answer)),
       evidence(answer),
       ...reviews.map((r) => el('p', { class: 'review-note' }, mark('caution', 'caution', 'Copilot check'), ` ${r.reason}`)),
     );
