@@ -9,14 +9,9 @@ from functools import cache
 from importlib.resources import files
 from typing import Any
 
-from jinja2 import StrictUndefined
-from jinja2.sandbox import SandboxedEnvironment
-
 ROOT = files(__package__).joinpath("prompts")
 # Files that describe a folder and are never part of a prompt.
 NOT_PROMPT = frozenset({"version.json", "CHANGELOG.md"})
-
-_ENV = SandboxedEnvironment(undefined=StrictUndefined, autoescape=False)
 
 
 @cache
@@ -31,7 +26,13 @@ def text(path: str) -> str:
 
 @cache
 def _template(path: str) -> Any:
-    return _ENV.from_string(text(path))
+    # Imported here, so that a module that only needs the names of the modes, such as the relay
+    # through its settings, holds no template engine.
+    from jinja2 import StrictUndefined
+    from jinja2.sandbox import SandboxedEnvironment
+
+    environment = SandboxedEnvironment(undefined=StrictUndefined, autoescape=False)
+    return environment.from_string(text(path))
 
 
 def render(path: str, /, **values: Any) -> str:
