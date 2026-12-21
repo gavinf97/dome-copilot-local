@@ -98,6 +98,8 @@ Upkeep tasks are written as skills. Read the file and follow its steps when a ta
 | release | `.claude/skills/release/SKILL.md` | Preparing a version, up to the tag |
 | copilot-eval-local | `.claude/skills/copilot-eval-local/SKILL.md` | Comparing models on checked papers, after approval for paid runs |
 
+Keep these skills current. A skill that describes an old flow is worse than none, because an agent will follow it. A change to a flow a skill describes updates that skill in the same pull request, and the report says so. In particular, a change to the prompt files, `version.json`, the versions tool, mode names or the tag format updates `prompts-sync` here and the matching skill and check script in DOME Registry v3. A new provider flow updates `add-provider` and `providers-refresh`, and a change to packaging or the release workflow updates `release`.
+
 <!-- dome-agent-skill:start -->
 ## DOME agent skill (`dome-agent-skill`)
 
